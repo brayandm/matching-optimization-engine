@@ -11,17 +11,17 @@ candidates used across runs. IDs must be non-null and stable. Each side has
 its own ID space, so the same ID can exist on the left and on the right.
 Assignment candidate IDs are unique within the base structure.
 
-| Engine method | Behavior |
-| --- | --- |
+| Engine method                                                                                                              | Behavior                                                                                            |
+| -------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
 | `new MatchingEngine<LID, A, RID, B, CID>(DeepCloneFunction<A> leftNodeDeepClone, DeepCloneFunction<B> rightNodeDeepClone)` | Creates an empty engine. Both functions are required. Solver selection happens when a run executes. |
-| `addLeftNode(LID id, A value, NodeOptions options)` | Registers a left node. Rejects duplicate left IDs. |
-| `addRightNode(RID id, B value, NodeOptions options)` | Registers a right node. Rejects duplicate right IDs. |
-| `updateLeftNode(LID id, A value)` | Replaces the value of an existing left node. Keeps its ID and options. |
-| `updateRightNode(RID id, B value)` | Replaces the value of an existing right node. Keeps its ID and options. |
-| `deleteLeftNode(LID id)` | Deletes an existing left node if no default assignment candidate references it. |
-| `deleteRightNode(RID id)` | Deletes an existing right node under the same rule. |
-| `addAssignmentCandidate(AssignmentCandidate<LID, RID, CID> assignmentCandidate)` | Registers a default assignment candidate. All referenced nodes must exist. |
-| `deleteAssignmentCandidate(CID id)` | Removes an existing default assignment candidate. |
+| `addLeftNode(LID id, A value, NodeOptions options)`                                                                        | Registers a left node. Rejects duplicate left IDs.                                                  |
+| `addRightNode(RID id, B value, NodeOptions options)`                                                                       | Registers a right node. Rejects duplicate right IDs.                                                |
+| `updateLeftNode(LID id, A value)`                                                                                          | Replaces the value of an existing left node. Keeps its ID and options.                              |
+| `updateRightNode(RID id, B value)`                                                                                         | Replaces the value of an existing right node. Keeps its ID and options.                             |
+| `deleteLeftNode(LID id)`                                                                                                   | Deletes an existing left node if no default assignment candidate references it.                     |
+| `deleteRightNode(RID id)`                                                                                                  | Deletes an existing right node under the same rule.                                                 |
+| `addAssignmentCandidate(AssignmentCandidate<LID, RID, CID> assignmentCandidate)`                                           | Registers a default assignment candidate. All referenced nodes must exist.                          |
+| `deleteAssignmentCandidate(CID id)`                                                                                        | Removes an existing default assignment candidate.                                                   |
 
 Updates and deletions reject unknown IDs. If a default assignment candidate
 references a node, remove the assignment candidate before deleting the node.
@@ -38,10 +38,10 @@ public record AssignmentCandidate<LID, RID, CID>(
 
 Create node options with `new NodeOptions()`.
 
-| Setter | Meaning |
-| --- | --- |
-| `setCapacity(int capacity)` | Maximum number of selected assignment candidates that may include the node. Defaults to `1`. |
-| `setPriority(long priority)` | Nonnegative cost bonus awarded once per covered node. Defaults to `0`. |
+| Setter                          | Meaning                                                                                             |
+| ------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `setCapacity(int capacity)`     | Maximum number of selected assignment candidates that may include the node. Defaults to `1`.        |
+| `setPriority(long priority)`    | Nonnegative cost bonus awarded once per covered node. Defaults to `0`.                              |
 | `setRequired(boolean required)` | Requires at least one selected assignment candidate when the node is in scope. Defaults to `false`. |
 
 An assignment candidate connects two nonempty subsets and is selected as a
@@ -52,29 +52,29 @@ signed cost for the entire group or pair.
 
 `prepareMatch` returns a `NodeFilterStage`. Node filters return the same stage.
 
-| Method | Behavior |
-| --- | --- |
-| `prepareMatch()` | Opens a run with the default preparation options. |
-| `prepareMatch(MatchPreparationOptions<LID, RID> options)` | Captures a run using the supplied preparation options. |
-| `addLeftNodeFilter(Predicate<A> filter)` | Narrows the selected left nodes. Multiple filters must all pass. |
-| `addRightNodeFilter(Predicate<B> filter)` | Narrows the selected right nodes. Multiple filters must all pass. |
+| Method                                                    | Behavior                                                          |
+| --------------------------------------------------------- | ----------------------------------------------------------------- |
+| `prepareMatch()`                                          | Opens a run with the default preparation options.                 |
+| `prepareMatch(MatchPreparationOptions<LID, RID> options)` | Captures a run using the supplied preparation options.            |
+| `addLeftNodeFilter(Predicate<A> filter)`                  | Narrows the selected left nodes. Multiple filters must all pass.  |
+| `addRightNodeFilter(Predicate<B> filter)`                 | Narrows the selected right nodes. Multiple filters must all pass. |
 
 Create preparation options with `new MatchPreparationOptions<>()`.
 
-| Setter | Values and default |
-| --- | --- |
-| `setLeftNodeSelection(NodeSelection<LID> selection)` | `NodeSelection.all()` (default) or `NodeSelection.only(Set<LID> ids)`. |
-| `setRightNodeSelection(NodeSelection<RID> selection)` | `NodeSelection.all()` (default) or `NodeSelection.only(Set<RID> ids)`. |
-| `setDefaultAssignmentCandidates(DefaultAssignmentCandidates mode)` | `INCLUDE` (default) or `EXCLUDE`. |
-| `setSnapshotMode(SnapshotMode mode)` | `GLOBAL_LOCK` (default) or `PER_ELEMENT_LOCK`. |
+| Setter                                                             | Values and default                                                     |
+| ------------------------------------------------------------------ | ---------------------------------------------------------------------- |
+| `setLeftNodeSelection(NodeSelection<LID> selection)`               | `NodeSelection.all()` (default) or `NodeSelection.only(Set<LID> ids)`. |
+| `setRightNodeSelection(NodeSelection<RID> selection)`              | `NodeSelection.all()` (default) or `NodeSelection.only(Set<RID> ids)`. |
+| `setDefaultAssignmentCandidates(DefaultAssignmentCandidates mode)` | `INCLUDE` (default) or `EXCLUDE`.                                      |
+| `setSnapshotMode(SnapshotMode mode)`                               | `GLOBAL_LOCK` (default) or `PER_ELEMENT_LOCK`.                         |
 
 An included default assignment candidate is eligible only if **every**
 participant remains in scope after node filtering. Required nodes outside the
 final scope are outside the run.
 
-| Snapshot mode | Guarantee |
-| --- | --- |
-| `GLOBAL_LOCK` | Holds a graph-wide read lock while copying all selected nodes and any included default assignment candidates. Adding, updating or deleting any base graph element must wait until copying finishes. The snapshot represents one revision. |
+| Snapshot mode      | Guarantee                                                                                                                                                                                                                                                                         |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GLOBAL_LOCK`      | Holds a graph-wide read lock while copying all selected nodes and any included default assignment candidates. Adding, updating or deleting any base graph element must wait until copying finishes. The snapshot represents one revision.                                         |
 | `PER_ELEMENT_LOCK` | Traverses IDs without a graph-wide lock. For each selected node and included default assignment candidate, the engine locks the live element against updates and deletion, copies it and releases the lock before continuing. Other elements can change throughout the traversal. |
 
 With either mode, an explicitly requested node ID must exist when the engine
@@ -94,19 +94,19 @@ The methods below return an `AssignmentCandidateStage`, which exposes
 operation fixes the node scope. The run can add explicit assignment candidates
 and generate pairs multiple times.
 
-| Method | Behavior |
-| --- | --- |
-| `addAssignmentCandidate(AssignmentCandidate<LID, RID, CID> assignmentCandidate)` | Adds a pair or group. All participants must be in the final scope. |
+| Method                                                                                          | Behavior                                                                                    |
+| ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `addAssignmentCandidate(AssignmentCandidate<LID, RID, CID> assignmentCandidate)`                | Adds a pair or group. All participants must be in the final scope.                          |
 | `generatePairAssignmentCandidates(PairAssignmentCandidateOptions<LID, A, RID, B, CID> options)` | Generates pair assignment candidates using the filters, cost and ID functions in `options`. |
 
 Create generation options with `new PairAssignmentCandidateOptions<>()`.
 
-| Setter | Behavior |
-| --- | --- |
-| `setLeftNodeFilter(Predicate<A> filter)` | Optional. Limits which left nodes participate in this generation. |
-| `setRightNodeFilter(Predicate<B> filter)` | Optional. Limits which right nodes participate in this generation. |
-| `setPairNodeFilter(BiPredicate<A, B> filter)` | Optional. Tests each combination after applying the node filters. |
-| `setPairNodeCost(ToLongBiFunction<A, B> cost)` | Required. Computes the cost from the two node values. |
+| Setter                                                   | Behavior                                                              |
+| -------------------------------------------------------- | --------------------------------------------------------------------- |
+| `setLeftNodeFilter(Predicate<A> filter)`                 | Optional. Limits which left nodes participate in this generation.     |
+| `setRightNodeFilter(Predicate<B> filter)`                | Optional. Limits which right nodes participate in this generation.    |
+| `setPairNodeFilter(BiPredicate<A, B> filter)`            | Optional. Tests each combination after applying the node filters.     |
+| `setPairNodeCost(ToLongBiFunction<A, B> cost)`           | Required. Computes the cost from the two node values.                 |
 | `setAssignmentCandidateId(BiFunction<LID, RID, CID> id)` | Required. Computes the assignment candidate ID from the two node IDs. |
 
 An omitted filter accepts all input at its stage. Every generated assignment
@@ -121,8 +121,8 @@ nodes pass.
 
 ## 4. Filter assignment candidates
 
-| Method | Behavior |
-| --- | --- |
+| Method                                                                               | Behavior                                                                                                                                           |
+| ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `addAssignmentCandidateFilter(Predicate<AssignmentCandidate<LID, RID, CID>> filter)` | Keeps assignment candidates that pass the filter, including default, explicit and generated assignment candidates. Multiple filters must all pass. |
 
 Call it from `NodeFilterStage` to filter defaults directly or from
@@ -135,9 +135,9 @@ current run.
 
 Each stage exposes both execution methods, so adding or filtering assignment candidates is optional.
 
-| Method | Behavior |
-| --- | --- |
-| `execute(Objective objective)` | Selects a compatible solver automatically from the final assignment candidates, node options and objective. |
+| Method                                            | Behavior                                                                                                                                |
+| ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `execute(Objective objective)`                    | Selects a compatible solver automatically from the final assignment candidates, node options and objective.                             |
 | `execute(Objective objective, SolverType solver)` | Forces `HUNGARIAN`, `MIN_COST_MAX_FLOW` or `MIP`. Throws `UnsupportedSolverException` if the requested solver cannot represent the run. |
 
 For pair-only runs, the engine considers Hungarian and min-cost max-flow. It
@@ -148,9 +148,9 @@ capacities greater than one when all assignment candidates are independent pairs
 Runs with atomic group assignment candidates use MIP. Forcing Hungarian for an N–M
 assignment candidate raises `UnsupportedSolverException` before solving.
 
-| Objective | Behavior |
-| --- | --- |
-| `MAXIMIZE_LEFT_COVERAGE_THEN_MINIMIZE_COST` | Maximizes the number of distinct left nodes covered, then minimizes adjusted cost. |
+| Objective                                    | Behavior                                                                            |
+| -------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `MAXIMIZE_LEFT_COVERAGE_THEN_MINIMIZE_COST`  | Maximizes the number of distinct left nodes covered, then minimizes adjusted cost.  |
 | `MAXIMIZE_RIGHT_COVERAGE_THEN_MINIMIZE_COST` | Maximizes the number of distinct right nodes covered, then minimizes adjusted cost. |
 
 Each objective counts distinct covered nodes on one side. A group assignment
@@ -187,48 +187,56 @@ Assume `matchingEngine` has type
 `MatchingEngine<Integer, Worker, Long, Job, String>`.
 
 ```java
-matchingEngine.addLeftNode(1, ana, new NodeOptions().setCapacity(2).setPriority(25));
-matchingEngine.addRightNode(10L, job1, new NodeOptions().setRequired(true));
-matchingEngine.addRightNode(20L, job2, new NodeOptions());
-matchingEngine.addAssignmentCandidate(new AssignmentCandidate<>(
-    "ana-job-1", Set.of(1), Set.of(10L), 30));
+void matchJobs(MatchingEngine<Integer, Worker, Long, Job, String> matchingEngine,
+               Worker ana, Job job1, Job job2) {
+    matchingEngine.addLeftNode(1, ana, new NodeOptions().setCapacity(2).setPriority(25));
+    matchingEngine.addRightNode(10L, job1, new NodeOptions().setRequired(true));
+    matchingEngine.addRightNode(20L, job2, new NodeOptions());
+    matchingEngine.addAssignmentCandidate(new AssignmentCandidate<>(
+        "ana-job-1", Set.of(1), Set.of(10L), 30));
 
-var result = matchingEngine.prepareMatch(
-    new MatchPreparationOptions<Integer, Long>()
-        .setLeftNodeSelection(NodeSelection.only(Set.of(1))))
-    .addLeftNodeFilter(Worker::isAvailable)
-    .generatePairAssignmentCandidates(
-        new PairAssignmentCandidateOptions<Integer, Worker, Long, Job, String>()
-            .setRightNodeFilter(Job::isOpenForNewAssignments)
-            .setPairNodeFilter(Worker::canDo)
-            .setPairNodeCost(Worker::estimatedMinutesFor)
-            .setAssignmentCandidateId((workerId, jobId) -> "generated:" + workerId + ":" + jobId))
-    .addAssignmentCandidateFilter(assignmentCandidate -> assignmentCandidate.cost() <= 60)
-    .execute(Objective.MAXIMIZE_RIGHT_COVERAGE_THEN_MINIMIZE_COST);
+    var result = matchingEngine.prepareMatch(
+        new MatchPreparationOptions<Integer, Long>()
+            .setLeftNodeSelection(NodeSelection.only(Set.of(1))))
+        .addLeftNodeFilter(Worker::isAvailable)
+        .generatePairAssignmentCandidates(
+            new PairAssignmentCandidateOptions<Integer, Worker, Long, Job, String>()
+                .setRightNodeFilter(Job::isOpenForNewAssignments)
+                .setPairNodeFilter(Worker::canDo)
+                .setPairNodeCost(Worker::estimatedMinutesFor)
+                .setAssignmentCandidateId((workerId, jobId) -> "generated:" + workerId + ":" + jobId))
+        .addAssignmentCandidateFilter(assignmentCandidate -> assignmentCandidate.cost() <= 60)
+        .execute(Objective.MAXIMIZE_RIGHT_COVERAGE_THEN_MINIMIZE_COST);
+}
 ```
 
 To maximize left-side coverage using only default assignment candidates:
 
 ```java
-var result = matchingEngine.prepareMatch()
-    .execute(Objective.MAXIMIZE_LEFT_COVERAGE_THEN_MINIMIZE_COST);
+void matchDefaults(MatchingEngine<Integer, Worker, Long, Job, String> matchingEngine) {
+    var result = matchingEngine.prepareMatch()
+        .execute(Objective.MAXIMIZE_LEFT_COVERAGE_THEN_MINIMIZE_COST);
+}
 ```
 
 To replace a node value, prepare a per-element snapshot, and then remove the node
 from the shared structure:
 
 ```java
-matchingEngine.updateLeftNode(1, updatedAna);
+void matchBeforeRemoval(MatchingEngine<Integer, Worker, Long, Job, String> matchingEngine,
+                        Worker updatedAna) {
+    matchingEngine.updateLeftNode(1, updatedAna);
 
-var run = matchingEngine.prepareMatch(
-    new MatchPreparationOptions<Integer, Long>()
-        .setLeftNodeSelection(NodeSelection.only(Set.of(1)))
-        .setSnapshotMode(SnapshotMode.PER_ELEMENT_LOCK));
+    var run = matchingEngine.prepareMatch(
+        new MatchPreparationOptions<Integer, Long>()
+            .setLeftNodeSelection(NodeSelection.only(Set.of(1)))
+            .setSnapshotMode(SnapshotMode.PER_ELEMENT_LOCK));
 
-matchingEngine.deleteAssignmentCandidate("ana-job-1");
-matchingEngine.deleteLeftNode(1);
+    matchingEngine.deleteAssignmentCandidate("ana-job-1");
+    matchingEngine.deleteLeftNode(1);
 
-var result = run.execute(Objective.MAXIMIZE_RIGHT_COVERAGE_THEN_MINIMIZE_COST);
+    var result = run.execute(Objective.MAXIMIZE_RIGHT_COVERAGE_THEN_MINIMIZE_COST);
+}
 ```
 
 ## Advanced example

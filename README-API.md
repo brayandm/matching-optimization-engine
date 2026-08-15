@@ -66,7 +66,7 @@ Create preparation options with `new MatchPreparationOptions<>()`.
 | `setLeftNodeSelection(NodeSelection<LID> selection)` | `NodeSelection.all()` (default) or `NodeSelection.only(Set<LID> ids)`. |
 | `setRightNodeSelection(NodeSelection<RID> selection)` | `NodeSelection.all()` (default) or `NodeSelection.only(Set<RID> ids)`. |
 | `setDefaultAssignmentCandidates(DefaultAssignmentCandidates mode)` | `INCLUDE` (default) or `EXCLUDE`. |
-| `setSnapshotMode(SnapshotMode mode)` | `CONSISTENT` (default) or `PER_NODE`. |
+| `setSnapshotMode(SnapshotMode mode)` | `GLOBAL_LOCK` (default) or `PER_ELEMENT_LOCK`. |
 
 An included default assignment candidate is eligible only if **every**
 participant remains in scope after node filtering. Required nodes outside the
@@ -74,8 +74,15 @@ final scope are outside the run.
 
 | Snapshot mode | Guarantee |
 | --- | --- |
-| `CONSISTENT` | Captures the selected nodes and included default assignment candidates, and clones the node values under one shared read lock. All writes coordinate with this lock. |
-| `PER_NODE` | Captures the selected node handles and included default assignment candidates under a short read lock. Then locks, clones and unlocks each selected node individually. Node values can come from different revisions. |
+| `GLOBAL_LOCK` | Holds a graph-wide read lock while copying all selected nodes and any included default assignment candidates. Adding, updating or deleting any base graph element must wait until copying finishes. The snapshot represents one revision. |
+| `PER_ELEMENT_LOCK` | Traverses IDs without a graph-wide lock. For each selected node and included default assignment candidate, the engine locks the live element against updates and deletion, copies it and releases the lock before continuing. Other elements can change throughout the traversal. |
+
+With either mode, an explicitly requested node ID must exist when the engine
+captures it. A missing ID fails preparation with its side and ID. With
+`PER_ELEMENT_LOCK`, an all-nodes traversal skips elements deleted before capture
+and may include concurrent additions. An assignment candidate is included only
+if all its participants were captured. The completed snapshot is isolated from
+later mutations even when its elements were observed at different times.
 
 The engine releases its locks before running caller filters or the solver.
 Updates and deletions after capture leave the prepared run's snapshot intact.
@@ -207,7 +214,7 @@ var result = matchingEngine.prepareMatch()
     .execute(Objective.MAXIMIZE_LEFT_COVERAGE_THEN_MINIMIZE_COST);
 ```
 
-To replace a node value, prepare a per-node snapshot, and then remove the node
+To replace a node value, prepare a per-element snapshot, and then remove the node
 from the shared structure:
 
 ```java
@@ -216,7 +223,7 @@ matchingEngine.updateLeftNode(1, updatedAna);
 var run = matchingEngine.prepareMatch(
     new MatchPreparationOptions<Integer, Long>()
         .setLeftNodeSelection(NodeSelection.only(Set.of(1)))
-        .setSnapshotMode(SnapshotMode.PER_NODE));
+        .setSnapshotMode(SnapshotMode.PER_ELEMENT_LOCK));
 
 matchingEngine.deleteAssignmentCandidate("ana-job-1");
 matchingEngine.deleteLeftNode(1);
@@ -306,7 +313,7 @@ void runDispatchExamples() {
             .setLeftNodeSelection(NodeSelection.only(Set.of(1)))
             .setRightNodeSelection(NodeSelection.only(Set.of(10L, 30L)))
             .setDefaultAssignmentCandidates(DefaultAssignmentCandidates.EXCLUDE)
-            .setSnapshotMode(SnapshotMode.PER_NODE))
+            .setSnapshotMode(SnapshotMode.PER_ELEMENT_LOCK))
         .generatePairAssignmentCandidates(
             new PairAssignmentCandidateOptions<Integer, Worker, Long, Job, String>()
                 .setPairNodeCost(Worker::costFor)

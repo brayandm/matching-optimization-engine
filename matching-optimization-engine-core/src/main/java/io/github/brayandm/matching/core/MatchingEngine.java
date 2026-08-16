@@ -11,7 +11,6 @@ import java.util.concurrent.locks.ReentrantLock;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
-import java.util.function.Function;
 
 /**
  * Stores left nodes, right nodes and registered assignment candidates across match runs.
@@ -38,8 +37,8 @@ public final class MatchingEngine<
    */
   public MatchingEngine(
       DeepCloneFunction<A> leftNodeDeepClone, DeepCloneFunction<B> rightNodeDeepClone) {
-    leftNodes = new NodeRegistry<>("left", leftNodeDeepClone, AssignmentCandidate::leftIds);
-    rightNodes = new NodeRegistry<>("right", rightNodeDeepClone, AssignmentCandidate::rightIds);
+    leftNodes = new NodeRegistry<>("left", leftNodeDeepClone);
+    rightNodes = new NodeRegistry<>("right", rightNodeDeepClone);
   }
 
   /**
@@ -261,7 +260,7 @@ public final class MatchingEngine<
     try {
       if (registry.nodes.get(id) != target) throw registry.unknown(id);
       if (target.deleting) throw registry.deleting(id);
-      referencingAssignmentCandidates = registry.referencingAssignmentCandidates(id);
+      referencingAssignmentCandidates = referencingAssignmentCandidates(id, registry);
       if (!referencingAssignmentCandidates.isEmpty()
           && !options.isDeleteReferencingAssignmentCandidates())
         throw new IllegalStateException("Referenced " + registry.name + " node: " + id);
@@ -276,12 +275,25 @@ public final class MatchingEngine<
     }
     target.lock.lock();
     try {
-      if (!registry.referencingAssignmentCandidates(id).isEmpty())
+      if (!referencingAssignmentCandidates(id, registry).isEmpty())
         throw new IllegalStateException("Referenced " + registry.name + " node: " + id);
       registry.writeIds(() -> registry.nodes.remove(id));
     } finally {
       target.lock.unlock();
     }
+  }
+
+  private <ID extends Comparable<? super ID>>
+      List<AssignmentCandidate<LID, RID, CID>> referencingAssignmentCandidates(
+          ID id, NodeRegistry<ID, ?> registry) {
+    boolean left = registry == leftNodes;
+    return assignmentCandidates.values().stream()
+        .filter(
+            assignmentCandidate ->
+                left
+                    ? assignmentCandidate.leftIds().contains(id)
+                    : assignmentCandidate.rightIds().contains(id))
+        .toList();
   }
 
   private void write(Runnable action) {
@@ -317,17 +329,12 @@ public final class MatchingEngine<
   private final class NodeRegistry<ID extends Comparable<? super ID>, T> {
     private final String name;
     private final DeepCloneFunction<T> copy;
-    private final Function<AssignmentCandidate<LID, RID, CID>, Set<ID>> assignmentCandidateNodeIds;
     private final ReentrantLock idsLock = new ReentrantLock();
     private final ConcurrentHashMap<ID, Node<T>> nodes = new ConcurrentHashMap<>();
 
-    NodeRegistry(
-        String name,
-        DeepCloneFunction<T> copy,
-        Function<AssignmentCandidate<LID, RID, CID>, Set<ID>> assignmentCandidateNodeIds) {
+    NodeRegistry(String name, DeepCloneFunction<T> copy) {
       this.name = name;
       this.copy = Objects.requireNonNull(copy);
-      this.assignmentCandidateNodeIds = assignmentCandidateNodeIds;
     }
 
     void add(ID id, T value, NodeOptions options) {
@@ -410,13 +417,6 @@ public final class MatchingEngine<
         if (failOnMissing) throw unknown(id);
       }
       return result;
-    }
-
-    List<AssignmentCandidate<LID, RID, CID>> referencingAssignmentCandidates(ID id) {
-      return assignmentCandidates.values().stream()
-          .filter(
-              assignmentCandidate -> assignmentCandidateNodeIds.apply(assignmentCandidate).contains(id))
-          .toList();
     }
 
     IllegalStateException deleting(ID id) {

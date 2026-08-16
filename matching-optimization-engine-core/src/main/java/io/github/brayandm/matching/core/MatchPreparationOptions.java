@@ -14,6 +14,7 @@ public final class MatchPreparationOptions<LID, RID> {
   private DefaultAssignmentCandidates defaultAssignmentCandidates =
       DefaultAssignmentCandidates.INCLUDE;
   private SnapshotMode snapshotMode = SnapshotMode.GLOBAL_LOCK;
+  private MissingNodePolicy missingNodePolicy = MissingNodePolicy.FAIL_IF_EXPLICIT;
 
   /**
    * Creates options that include all nodes and registered assignment candidates in one revision.
@@ -98,6 +99,26 @@ public final class MatchPreparationOptions<LID, RID> {
    */
   public MatchPreparationOptions<LID, RID> setSnapshotMode(SnapshotMode mode) {
     snapshotMode = Objects.requireNonNull(mode, "snapshotMode");
+    return this;
+  }
+
+  /**
+   * Returns the policy for missing selected nodes.
+   *
+   * @return the missing node policy
+   */
+  public MissingNodePolicy getMissingNodePolicy() {
+    return missingNodePolicy;
+  }
+
+  /**
+   * Sets how missing selected nodes are handled in either snapshot mode.
+   *
+   * @param policy the non-null missing node policy
+   * @return these options
+   */
+  public MatchPreparationOptions<LID, RID> setMissingNodePolicy(MissingNodePolicy policy) {
+    missingNodePolicy = Objects.requireNonNull(policy, "missingNodePolicy");
     return this;
   }
 }

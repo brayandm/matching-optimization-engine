@@ -20,11 +20,21 @@ Assignment candidate IDs are unique within the base structure.
 | `updateRightNode(RID id, B value)`                                                                                         | Replaces the value of an existing right node. Keeps its ID and options.                             |
 | `deleteLeftNode(LID id)`                                                                                                   | Deletes an existing left node if no default assignment candidate references it.                     |
 | `deleteRightNode(RID id)`                                                                                                  | Deletes an existing right node under the same rule.                                                 |
+| `deleteLeftNode(LID id, NodeDeletionOptions options)`                                                                      | Deletes the left node and optionally its referencing assignment candidates.                         |
+| `deleteRightNode(RID id, NodeDeletionOptions options)`                                                                     | Deletes the right node under the same policy.                                                       |
 | `addAssignmentCandidate(AssignmentCandidate<LID, RID, CID> assignmentCandidate)`                                           | Registers a default assignment candidate. All referenced nodes must exist.                          |
 | `deleteAssignmentCandidate(CID id)`                                                                                        | Removes an existing default assignment candidate.                                                   |
 
-Updates and deletions reject unknown IDs. If a default assignment candidate
-references a node, remove the assignment candidate before deleting the node.
+Updates and deletions reject unknown IDs. Node deletion rejects references by
+default. Pass `new NodeDeletionOptions().setDeleteReferencingAssignmentCandidates(true)`
+to remove the whole referencing assignment candidates and the node atomically.
+Other participant nodes and previously prepared runs keep their state.
+
+Left and right node IDs must implement `Comparable` with a stable natural order
+consistent with equality. Assignment candidate IDs only need stable equality and
+hashing. Operations that need multiple locks acquire the participating left nodes
+in ascending ID order, then the right nodes in ascending ID order, releasing in
+reverse. The participants protect the assignment candidate throughout the operation.
 
 ```java
 @FunctionalInterface
@@ -67,6 +77,7 @@ Create preparation options with `new MatchPreparationOptions<>()`.
 | `setRightNodeSelection(NodeSelection<RID> selection)`              | `NodeSelection.all()` (default) or `NodeSelection.only(Set<RID> ids)`. |
 | `setDefaultAssignmentCandidates(DefaultAssignmentCandidates mode)` | `INCLUDE` (default) or `EXCLUDE`.                                      |
 | `setSnapshotMode(SnapshotMode mode)`                               | `GLOBAL_LOCK` (default) or `PER_ELEMENT_LOCK`.                         |
+| `setMissingNodePolicy(MissingNodePolicy policy)` | `FAIL_IF_EXPLICIT` (default), `FAIL`, or `IGNORE`. |
 
 An included default assignment candidate is eligible only if **every**
 participant remains in scope after node filtering. Required nodes outside the
@@ -75,14 +86,18 @@ final scope are outside the run.
 | Snapshot mode      | Guarantee                                                                                                                                                                                                                                                                         |
 | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `GLOBAL_LOCK`      | Holds a graph-wide read lock while copying all selected nodes and any included default assignment candidates. Adding, updating or deleting any base graph element must wait until copying finishes. The snapshot represents one revision.                                         |
-| `PER_ELEMENT_LOCK` | Traverses IDs without a graph-wide lock. For each selected node and included default assignment candidate, the engine locks the live element against updates and deletion, copies it and releases the lock before continuing. Other elements can change throughout the traversal. |
+| `PER_ELEMENT_LOCK` | Collects IDs under a brief membership lock for each side that selects all nodes. After releasing those locks, copies each selected node under its own lock and reads immutable default assignment candidates from the concurrent registry. |
 
-With either mode, an explicitly requested node ID must exist when the engine
-captures it. A missing ID fails preparation with its side and ID. With
-`PER_ELEMENT_LOCK`, an all-nodes traversal skips elements deleted before capture
-and may include concurrent additions. An assignment candidate is included only
-if all its participants were captured. The completed snapshot is isolated from
-later mutations even when its elements were observed at different times.
+In either snapshot mode, `FAIL` throws an `IllegalArgumentException` with the
+side and ID of a missing node, and `IGNORE` skips it and continues.
+`FAIL_IF_EXPLICIT` preserves the default behavior: it fails for missing IDs
+from `NodeSelection.only(...)` and skips missing IDs from `NodeSelection.all()`.
+
+With `PER_ELEMENT_LOCK`, IDs added after the initial collection are outside
+the run. If a collected ID is missing when its node is captured, the policy
+applies. A default assignment candidate is eligible only if all its participants
+were captured. The completed snapshot is isolated from later mutations even when
+its elements were observed at different times.
 
 The engine releases its locks before running caller filters or the solver.
 Updates and deletions after capture leave the prepared run's snapshot intact.

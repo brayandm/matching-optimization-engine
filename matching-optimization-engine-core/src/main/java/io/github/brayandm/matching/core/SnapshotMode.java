@@ -8,9 +8,10 @@ public enum SnapshotMode {
    */
   GLOBAL_LOCK,
   /**
-   * Traverses the graph without a graph-wide lock. Each selected node and included default
-   * assignment candidate is protected against updates and deletion while it is copied. The
-   * resulting snapshot can contain elements observed at different times.
+   * Collects IDs under a brief membership lock for each side that selects all nodes. After
+   * releasing those locks, it copies each selected node under its own lock and reads immutable
+   * default assignment candidates from the concurrent registry. Elements can be observed at
+   * different times.
    */
   PER_ELEMENT_LOCK
 }

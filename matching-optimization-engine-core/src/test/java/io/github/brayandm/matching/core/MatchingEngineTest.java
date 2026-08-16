@@ -1,0 +1,201 @@
+package io.github.brayandm.matching.core;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+
+class MatchingEngineTest {
+  @ParameterizedTest
+  @EnumSource(SnapshotMode.class)
+  void captureOwnsValuesOptionsAndGroupMembership(SnapshotMode mode) {
+    var engine =
+        new MatchingEngine<Integer, List<String>, Integer, String, String>(ArrayList::new, v -> v);
+    var value = new ArrayList<>(List.of("available"));
+    var options = new NodeOptions().setCapacity(2);
+    engine.addLeftNode(1, value, options);
+    value.clear();
+    options.setCapacity(0);
+    engine.addRightNode(1, "one", options);
+    engine.addRightNode(2, "two", options);
+    var group = new AssignmentCandidate<>("group", Set.of(1), Set.of(1, 2), 4);
+    engine.addAssignmentCandidate(group);
+    assertThrows(IllegalArgumentException.class, () -> engine.addAssignmentCandidate(group));
+    assertThrows(IllegalArgumentException.class, () -> engine.addLeftNode(1, value, options));
+    assertThrows(IllegalStateException.class, () -> engine.deleteRightNode(2));
+    var prepared =
+        engine.prepareMatch(new MatchPreparationOptions<Integer, Integer>().setSnapshotMode(mode));
+    engine.updateLeftNode(1, List.of("busy"));
+    engine.updateRightNode(1, "changed");
+    engine.deleteAssignmentCandidate("group");
+    engine.deleteRightNode(2);
+    engine.deleteLeftNode(1);
+    assertEquals(List.of("available"), prepared.snapshot().left().get(1).value());
+    assertEquals(2, prepared.snapshot().left().get(1).capacity());
+    assertEquals("one", prepared.snapshot().right().get(1).value());
+    assertEquals(group, prepared.snapshot().assignmentCandidates().get("group"));
+    prepared.addLeftNodeFilter(v -> !v.isEmpty()).addRightNodeFilter("one"::equals);
+    assertTrue(prepared.snapshot().assignmentCandidates().isEmpty());
+    assertEquals(Set.of(1), prepared.snapshot().right().keySet());
+    assertTrue(engine.prepareMatch().snapshot().left().isEmpty());
+  }
+
+  @Test
+  void validatesSelectionAndCandidateParticipants() {
+    var engine = new MatchingEngine<Integer, String, Long, String, String>(v -> v, v -> v);
+    engine.addLeftNode(1, "left", new NodeOptions());
+    engine.addRightNode(1L, "right", new NodeOptions());
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            engine.addAssignmentCandidate(
+                new AssignmentCandidate<>("missing", Set.of(1), Set.of(2L), 0)));
+    engine.addAssignmentCandidate(new AssignmentCandidate<>("ok", Set.of(1), Set.of(1L), 0));
+    var opts =
+        new MatchPreparationOptions<Integer, Long>()
+            .setDefaultAssignmentCandidates(DefaultAssignmentCandidates.EXCLUDE);
+    assertTrue(engine.prepareMatch(opts).snapshot().assignmentCandidates().isEmpty());
+    opts.setLeftNodeSelection(NodeSelection.only(Set.of()));
+    assertTrue(engine.prepareMatch(opts).snapshot().left().isEmpty());
+    opts.setLeftNodeSelection(NodeSelection.only(Set.of(9)));
+    assertThrows(IllegalArgumentException.class, () -> engine.prepareMatch(opts));
+  }
+
+  @ParameterizedTest
+  @EnumSource(SnapshotMode.class)
+  void ignoreSkipsMissingExplicitIdsOnBothSides(SnapshotMode mode) {
+    var engine = new MatchingEngine<Integer, String, Integer, String, String>(v -> v, v -> v);
+    engine.addLeftNode(1, "left", new NodeOptions());
+    engine.addRightNode(2, "right", new NodeOptions());
+    var options =
+        new MatchPreparationOptions<Integer, Integer>()
+            .setSnapshotMode(mode)
+            .setLeftNodeSelection(NodeSelection.only(Set.of(1, 3)))
+            .setRightNodeSelection(NodeSelection.only(Set.of(2, 4)))
+            .setMissingNodePolicy(MissingNodePolicy.IGNORE);
+
+    var snapshot = engine.prepareMatch(options).snapshot();
+    assertEquals(Set.of(1), snapshot.left().keySet());
+    assertEquals(Set.of(2), snapshot.right().keySet());
+  }
+
+  @ParameterizedTest
+  @EnumSource(MissingNodePolicy.class)
+  void allNodeSelectionsFreezeBothSidesBeforeCopying(MissingNodePolicy policy) throws Exception {
+    var capturing = new AtomicBoolean();
+    var entered = new CountDownLatch(1);
+    var release = new CountDownLatch(1);
+    var engine =
+        new MatchingEngine<Integer, String, Integer, String, String>(
+            value -> {
+              if (capturing.get()) {
+                entered.countDown();
+                try {
+                  assertTrue(release.await(10, TimeUnit.SECONDS));
+                } catch (InterruptedException e) {
+                  throw new AssertionError(e);
+                }
+              }
+              return value;
+            },
+            v -> v);
+    engine.addLeftNode(1, "left", new NodeOptions());
+    engine.addRightNode(1, "deleted", new NodeOptions());
+    engine.addRightNode(2, "kept", new NodeOptions());
+    var options =
+        new MatchPreparationOptions<Integer, Integer>()
+            .setSnapshotMode(SnapshotMode.PER_ELEMENT_LOCK)
+            .setMissingNodePolicy(policy);
+    capturing.set(true);
+
+    try (var threads = Executors.newFixedThreadPool(2)) {
+      var prepared = threads.submit(() -> engine.prepareMatch(options));
+      try {
+        assertTrue(entered.await(5, TimeUnit.SECONDS));
+        threads
+            .submit(
+                () -> {
+                  engine.deleteRightNode(1);
+                  engine.addRightNode(3, "added", new NodeOptions());
+                })
+            .get(5, TimeUnit.SECONDS);
+      } finally {
+        release.countDown();
+      }
+      if (policy == MissingNodePolicy.FAIL) {
+        var failure =
+            assertThrows(ExecutionException.class, () -> prepared.get(5, TimeUnit.SECONDS));
+        assertTrue(failure.getCause() instanceof IllegalArgumentException);
+        assertEquals("Unknown right node: 1", failure.getCause().getMessage());
+      } else {
+        assertEquals(Set.of(2), prepared.get(5, TimeUnit.SECONDS).snapshot().right().keySet());
+      }
+    }
+  }
+
+  @ParameterizedTest
+  @EnumSource(SnapshotMode.class)
+  void unrelatedWriterCanProceedOnlyDuringPerElementCapture(SnapshotMode mode) throws Exception {
+    var capturing = new AtomicBoolean();
+    var entered = new CountDownLatch(1);
+    var release = new CountDownLatch(1);
+    var engine =
+        new MatchingEngine<Integer, String, Integer, String, String>(
+            value -> {
+              if (capturing.get()) {
+                entered.countDown();
+                try {
+                  if (!release.await(10, TimeUnit.SECONDS))
+                    throw new AssertionError("capture timed out");
+                } catch (InterruptedException e) {
+                  throw new AssertionError(e);
+                }
+              }
+              return value;
+            },
+            v -> v);
+    engine.addLeftNode(1, "old", new NodeOptions());
+    engine.addRightNode(2, "old", new NodeOptions());
+    capturing.set(true);
+    try (var threads = Executors.newFixedThreadPool(2)) {
+      var snapshot =
+          threads.submit(
+              () ->
+                  engine.prepareMatch(
+                      new MatchPreparationOptions<Integer, Integer>().setSnapshotMode(mode)));
+      try {
+        assertTrue(entered.await(5, TimeUnit.SECONDS));
+        var started = new CountDownLatch(1);
+        var update =
+            threads.submit(
+                () -> {
+                  started.countDown();
+                  engine.updateRightNode(2, "new");
+                });
+        assertTrue(started.await(5, TimeUnit.SECONDS));
+        if (mode == SnapshotMode.GLOBAL_LOCK) {
+          assertThrows(TimeoutException.class, () -> update.get(150, TimeUnit.MILLISECONDS));
+        } else {
+          update.get(5, TimeUnit.SECONDS);
+        }
+      } finally {
+        release.countDown();
+      }
+      assertEquals(
+          mode == SnapshotMode.GLOBAL_LOCK ? "old" : "new",
+          snapshot.get(5, TimeUnit.SECONDS).snapshot().right().get(2).value());
+    }
+  }
+}

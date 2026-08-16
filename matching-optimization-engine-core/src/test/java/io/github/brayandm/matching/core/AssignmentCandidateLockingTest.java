@@ -104,6 +104,76 @@ class AssignmentCandidateLockingTest {
   }
 
   @Test
+  void cascadeRejectsRegistrationWhileWaitingForAnAssignmentParticipant() throws Exception {
+    var capture = new AtomicBoolean();
+    var entered = new CountDownLatch(1);
+    var release = new CountDownLatch(1);
+    var engine =
+        new MatchingEngine<Integer, String, Integer, String, String>(
+            value -> {
+              if (capture.get() && value.equals("locked")) {
+                entered.countDown();
+                try {
+                  assertTrue(release.await(10, TimeUnit.SECONDS));
+                } catch (InterruptedException e) {
+                  throw new AssertionError(e);
+                }
+              }
+              return value;
+            },
+            value -> value);
+    engine.addLeftNode(1, "locked", new NodeOptions());
+    engine.addLeftNode(2, "free", new NodeOptions());
+    engine.addRightNode(1, "target", new NodeOptions());
+    engine.addAssignmentCandidate(new AssignmentCandidate<>("edge", Set.of(1), Set.of(1), 0));
+    var probe = new AssignmentCandidate<>("edge", Set.of(2), Set.of(1), 0);
+    var deletionOptions = new NodeDeletionOptions().setDeleteReferencingAssignmentCandidates(true);
+    capture.set(true);
+
+    try (var threads = Executors.newFixedThreadPool(3)) {
+      var snapshot =
+          threads.submit(
+              () ->
+                  engine.prepareMatch(
+                      new MatchPreparationOptions<Integer, Integer>()
+                          .setLeftNodeSelection(NodeSelection.only(Set.of(1)))
+                          .setSnapshotMode(SnapshotMode.PER_ELEMENT_LOCK)));
+      try {
+        assertTrue(entered.await(5, TimeUnit.SECONDS));
+        var deletion = threads.submit(() -> engine.deleteRightNode(1, deletionOptions));
+        var rejected =
+            threads.submit(
+                () -> {
+                  long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+                  while (System.nanoTime() < deadline) {
+                    try {
+                      engine.addAssignmentCandidate(probe);
+                      throw new AssertionError("registration unexpectedly succeeded");
+                    } catch (IllegalArgumentException e) {
+                      assertEquals("Duplicate assignment candidate ID: edge", e.getMessage());
+                    } catch (IllegalStateException e) {
+                      return e.getMessage();
+                    }
+                    Thread.yield();
+                  }
+                  throw new AssertionError("deletion never reserved the target node");
+                });
+        assertEquals("Deletion in progress for right node: 1", rejected.get(5, TimeUnit.SECONDS));
+        assertThrows(TimeoutException.class, () -> deletion.get(100, TimeUnit.MILLISECONDS));
+        release.countDown();
+        deletion.get(5, TimeUnit.SECONDS);
+      } finally {
+        release.countDown();
+      }
+      snapshot.get(5, TimeUnit.SECONDS);
+    }
+    var remaining = engine.prepareMatch().snapshot();
+    assertTrue(remaining.right().isEmpty());
+    assertTrue(remaining.assignmentCandidates().isEmpty());
+    assertEquals(Set.of(1, 2), remaining.left().keySet());
+  }
+
+  @Test
   void overlappingCascadesPreserveUnrelatedAssignmentCandidate() throws Exception {
     try (var threads = Executors.newFixedThreadPool(2)) {
       for (int run = 0; run < 30; run++) {

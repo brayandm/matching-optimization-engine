@@ -6,8 +6,8 @@ the ID types for the two sides, `A` and `B` are their domain value types, and
 
 ## 1. Manage nodes and default assignment candidates
 
-A `MatchingEngine<LID, A, RID, B, CID>` holds the base nodes and assignment
-candidates used across runs. IDs must be non-null and stable. Each side has
+A `MatchingEngine<LID, A, RID, B, CID>` holds the base nodes and assignment candidates
+used across runs. IDs must be non-null and stable. Each side has
 its own ID space, so the same ID can exist on the left and on the right.
 Assignment candidate IDs are unique within the base structure.
 
@@ -27,8 +27,11 @@ Assignment candidate IDs are unique within the base structure.
 
 Updates and deletions reject unknown IDs. Node deletion rejects references by
 default. Pass `new NodeDeletionOptions().setDeleteReferencingAssignmentCandidates(true)`
-to remove the whole referencing assignment candidates and the node atomically.
-Other participant nodes and previously prepared runs keep their state.
+to remove each referencing assignment candidate in full before deleting the node.
+While the deletion is in progress, direct additions and deletions of assignment candidates involving
+that node fail with `IllegalStateException`. A snapshot can capture the graph
+between individual removals. Other participant nodes and previously prepared
+runs keep their state.
 
 Left and right node IDs must implement `Comparable` with a stable natural order
 consistent with equality. Assignment candidate IDs only need stable equality and
@@ -124,8 +127,8 @@ Create generation options with `new PairAssignmentCandidateOptions<>()`.
 | `setPairNodeCost(ToLongBiFunction<A, B> cost)`           | Required. Computes the cost from the two node values.                 |
 | `setAssignmentCandidateId(BiFunction<LID, RID, CID> id)` | Required. Computes the assignment candidate ID from the two node IDs. |
 
-An omitted filter accepts all input at its stage. Every generated assignment
-candidate contains exactly one left node and one right node.
+An omitted filter accepts all input at its stage. Every generated assignment candidate
+contains exactly one left node and one right node.
 
 Default, explicit and generated assignment candidates can coexist, with unique
 assignment candidate IDs across the run. The generation filters apply only to
@@ -168,8 +171,8 @@ assignment candidate raises `UnsupportedSolverException` before solving.
 | `MAXIMIZE_LEFT_COVERAGE_THEN_MINIMIZE_COST`  | Maximizes the number of distinct left nodes covered, then minimizes adjusted cost.  |
 | `MAXIMIZE_RIGHT_COVERAGE_THEN_MINIMIZE_COST` | Maximizes the number of distinct right nodes covered, then minimizes adjusted cost. |
 
-Each objective counts distinct covered nodes on one side. A group assignment
-candidate can cover several nodes on that side, and a node counts once even
+Each objective counts distinct covered nodes on one side. A group assignment candidate
+can cover several nodes on that side, and a node counts once even
 if it participates in several selected assignment candidates.
 
 The solver must satisfy all in-scope required nodes. Adjusted cost equals the

@@ -53,7 +53,7 @@ class MatchingEngineTest {
   }
 
   @Test
-  void validatesSelectionAndCandidateParticipants() {
+  void validatesSelectionAndAssignmentCandidateParticipants() {
     var engine = new MatchingEngine<Integer, String, Long, String, String>(v -> v, v -> v);
     engine.addLeftNode(1, "left", new NodeOptions());
     engine.addRightNode(1L, "right", new NodeOptions());

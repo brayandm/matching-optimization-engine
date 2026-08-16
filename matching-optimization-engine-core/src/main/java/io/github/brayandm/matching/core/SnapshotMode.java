@@ -3,8 +3,8 @@ package io.github.brayandm.matching.core;
 /** Determines how a prepared match locks the base graph while copying its inputs. */
 public enum SnapshotMode {
   /**
-   * Holds one graph-wide read lock while copying selected nodes and included default assignment
-   * candidates. All graph mutations wait until the copy is complete.
+   * Holds one graph-wide read lock while copying selected nodes and included default assignment candidates.
+   * All graph mutations wait until the copy is complete.
    */
   GLOBAL_LOCK,
   /**

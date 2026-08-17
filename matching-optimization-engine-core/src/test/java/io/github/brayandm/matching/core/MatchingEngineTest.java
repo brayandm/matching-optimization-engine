@@ -145,6 +145,60 @@ class MatchingEngineTest {
     }
   }
 
+  @Test
+  void insertsOnTheSameSideCanProceedConcurrently() throws Exception {
+    var entered = new CountDownLatch(1);
+    var release = new CountDownLatch(1);
+    var firstHash = new AtomicBoolean(true);
+    class NodeId implements Comparable<NodeId> {
+      private final int value;
+
+      NodeId(int value) {
+        this.value = value;
+      }
+
+      @Override
+      public int compareTo(NodeId other) {
+        return Integer.compare(value, other.value);
+      }
+
+      @Override
+      public boolean equals(Object other) {
+        return other instanceof NodeId id && value == id.value;
+      }
+
+      @Override
+      public int hashCode() {
+        if (value == 1 && firstHash.getAndSet(false)) {
+          entered.countDown();
+          try {
+            assertTrue(release.await(10, TimeUnit.SECONDS));
+          } catch (InterruptedException e) {
+            throw new AssertionError(e);
+          }
+        }
+        return value;
+      }
+    }
+
+    var engine = new MatchingEngine<NodeId, String, Integer, String, String>(v -> v, v -> v);
+    var first = new NodeId(1);
+    var second = new NodeId(2);
+    try (var threads = Executors.newFixedThreadPool(2)) {
+      var insertion = threads.submit(() -> engine.addLeftNode(first, "first", new NodeOptions()));
+      try {
+        assertTrue(entered.await(5, TimeUnit.SECONDS));
+        threads
+            .submit(() -> engine.addLeftNode(second, "second", new NodeOptions()))
+            .get(5, TimeUnit.SECONDS);
+      } finally {
+        release.countDown();
+      }
+      insertion.get(5, TimeUnit.SECONDS);
+    }
+    assertEquals(Set.of(first, second), engine.prepareMatch().snapshot().left().keySet());
+  }
+
   @ParameterizedTest
   @EnumSource(SnapshotMode.class)
   void unrelatedWriterCanProceedOnlyDuringPerElementCapture(SnapshotMode mode) throws Exception {

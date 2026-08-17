@@ -88,16 +88,19 @@ final scope are outside the run.
 
 | Snapshot mode      | Guarantee                                                                                                                                                                                                                                                                         |
 | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GLOBAL_LOCK`      | Holds a graph-wide read lock while copying all selected nodes and any included default assignment candidates. Adding, updating or deleting any base graph element must wait until copying finishes. The snapshot represents one revision.                                         |
-| `PER_ELEMENT_LOCK` | Collects IDs under a brief membership lock for each side that selects all nodes. After releasing those locks, copies each selected node under its own lock and reads immutable default assignment candidates from the concurrent registry. |
+| `GLOBAL_LOCK`      | Holds the exclusive graph lock while copying all selected nodes and any included default assignment candidates. Adding, updating or deleting any base graph element must wait until copying finishes. The snapshot represents one revision.                                         |
+| `PER_ELEMENT_LOCK` | Copies the IDs of all-node selections from the concurrent registries, then copies each selected node under its own lock and reads immutable default assignment candidates from the concurrent registry. |
 
 In either snapshot mode, `FAIL` throws an `IllegalArgumentException` with the
 side and ID of a missing node, and `IGNORE` skips it and continues.
 `FAIL_IF_EXPLICIT` preserves the default behavior: it fails for missing IDs
 from `NodeSelection.only(...)` and skips missing IDs from `NodeSelection.all()`.
 
-With `PER_ELEMENT_LOCK`, IDs added after the initial collection are outside
-the run. If a collected ID is missing when its node is captured, the policy
+Mutations share the graph lock and can run concurrently. A global snapshot
+takes that lock exclusively.
+
+With `PER_ELEMENT_LOCK`, concurrent additions can appear while the IDs are
+being collected. IDs added after collection are outside the run. If a collected ID is missing when its node is captured, the policy
 applies. A default assignment candidate is eligible only if all its participants
 were captured. The completed snapshot is isolated from later mutations even when
 its elements were observed at different times.

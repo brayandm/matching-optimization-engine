@@ -23,7 +23,7 @@ import java.util.function.Consumer;
  */
 public final class MatchingEngine<
     LID extends Comparable<? super LID>, A, RID extends Comparable<? super RID>, B, CID> {
-  private final ReentrantReadWriteLock graph = new ReentrantReadWriteLock();
+  private final ReentrantReadWriteLock lock = new ReentrantReadWriteLock(true);
   private final NodeRegistry<LID, A> leftNodes;
   private final NodeRegistry<RID, B> rightNodes;
   private final ConcurrentHashMap<CID, AssignmentCandidate<LID, RID, CID>> assignmentCandidates =
@@ -201,21 +201,10 @@ public final class MatchingEngine<
         options.getDefaultAssignmentCandidates() == DefaultAssignmentCandidates.INCLUDE;
     var missingNodePolicy = options.getMissingNodePolicy();
     boolean global = options.getSnapshotMode() == SnapshotMode.GLOBAL_LOCK;
-    boolean lockLeftIds = !global && leftSelection.isAll();
-    boolean lockRightIds = !global && rightSelection.isAll();
-    Set<LID> leftIds = leftSelection.getIds();
-    Set<RID> rightIds = rightSelection.getIds();
-    if (global) graph.readLock().lock();
+    if (global) this.lock.writeLock().lock();
     try {
-      if (lockLeftIds) leftNodes.idsLock.lock();
-      if (lockRightIds) rightNodes.idsLock.lock();
-      try {
-        if (leftSelection.isAll()) leftIds = leftNodes.copyIds();
-        if (rightSelection.isAll()) rightIds = rightNodes.copyIds();
-      } finally {
-        if (lockRightIds) rightNodes.idsLock.unlock();
-        if (lockLeftIds) leftNodes.idsLock.unlock();
-      }
+      var leftIds = leftSelection.isAll() ? leftNodes.copyIds() : leftSelection.getIds();
+      var rightIds = rightSelection.isAll() ? rightNodes.copyIds() : rightSelection.getIds();
       var capturedLeft =
           leftNodes.capture(leftIds, global, missingNodePolicy.failsFor(leftSelection));
       var capturedRight =
@@ -232,13 +221,13 @@ public final class MatchingEngine<
       return new NodeFilterStage<>(
           new MatchSnapshot<>(capturedLeft, capturedRight, capturedAssignmentCandidates));
     } finally {
-      if (global) graph.readLock().unlock();
+      if (global) this.lock.writeLock().unlock();
     }
   }
 
   // Always acquire left nodes first, then right nodes; sort IDs within each side.
-  // The global write lock, when required, is acquired last. A GLOBAL_LOCK capture
-  // reads under the graph lock alone, so it never waits for participant locks.
+  // Mutations take the shared graph lock after any participant locks.
+  // A GLOBAL_LOCK capture uses the exclusive graph lock alone.
   private boolean withParticipantLocks(
       Set<LID> leftIds, Set<RID> rightIds, boolean allowDeleting, BooleanSupplier action) {
     List<ReentrantLock> held = new ArrayList<>();
@@ -277,7 +266,7 @@ public final class MatchingEngine<
     try {
       if (!referencingAssignmentCandidates(id, registry).isEmpty())
         throw new IllegalStateException("Referenced " + registry.name + " node: " + id);
-      registry.writeIds(() -> registry.nodes.remove(id));
+      write(() -> registry.nodes.remove(id));
     } finally {
       target.lock.unlock();
     }
@@ -297,11 +286,11 @@ public final class MatchingEngine<
   }
 
   private void write(Runnable action) {
-    graph.writeLock().lock();
+    this.lock.readLock().lock();
     try {
       action.run();
     } finally {
-      graph.writeLock().unlock();
+      this.lock.readLock().unlock();
     }
   }
 
@@ -329,7 +318,6 @@ public final class MatchingEngine<
   private final class NodeRegistry<ID extends Comparable<? super ID>, T> {
     private final String name;
     private final DeepCloneFunction<T> copy;
-    private final ReentrantLock idsLock = new ReentrantLock();
     private final ConcurrentHashMap<ID, Node<T>> nodes = new ConcurrentHashMap<>();
 
     NodeRegistry(String name, DeepCloneFunction<T> copy) {
@@ -341,7 +329,7 @@ public final class MatchingEngine<
       var node =
           new Node<>(
               Objects.requireNonNull(copy.deepClone(Objects.requireNonNull(value))), options);
-      writeIds(
+      MatchingEngine.this.write(
           () -> {
             if (nodes.putIfAbsent(id, node) != null)
               throw new IllegalArgumentException("Duplicate " + name + " node: " + id);
@@ -370,23 +358,13 @@ public final class MatchingEngine<
       if (node == null) throw unknown(id);
       node.lock.lock();
       try {
-        write(
+        MatchingEngine.this.write(
             () -> {
               if (nodes.get(id) != node) throw unknown(id);
               action.accept(node);
             });
       } finally {
         node.lock.unlock();
-      }
-    }
-
-    // Membership changes hold this side's lock before taking the graph write lock.
-    void writeIds(Runnable action) {
-      idsLock.lock();
-      try {
-        write(action);
-      } finally {
-        idsLock.unlock();
       }
     }
 

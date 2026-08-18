@@ -45,11 +45,40 @@ class MatchingEngineTest {
     assertEquals(List.of("available"), prepared.snapshot().left().get(1).value());
     assertEquals(2, prepared.snapshot().left().get(1).capacity());
     assertEquals("one", prepared.snapshot().right().get(1).value());
-    assertEquals(group, prepared.snapshot().assignmentCandidates().get("group"));
+    var capturedGroup = prepared.snapshot().assignmentCandidates().get("group");
+    assertEquals(group.id(), capturedGroup.id());
+    assertEquals(group.leftIds(), capturedGroup.leftIds());
+    assertEquals(group.rightIds(), capturedGroup.rightIds());
+    assertEquals(group.cost(), capturedGroup.cost());
     prepared.addLeftNodeFilter(v -> !v.isEmpty()).addRightNodeFilter("one"::equals);
     assertTrue(prepared.snapshot().assignmentCandidates().isEmpty());
     assertEquals(Set.of(1), prepared.snapshot().right().keySet());
     assertTrue(engine.prepareMatch().snapshot().left().isEmpty());
+  }
+
+  @ParameterizedTest
+  @EnumSource(SnapshotMode.class)
+  void updatingAssignmentCandidateCostPreservesPreparedSnapshots(SnapshotMode mode) {
+    var engine = new MatchingEngine<Integer, String, Integer, String, String>(v -> v, v -> v);
+    engine.addLeftNode(1, "left", new NodeOptions());
+    engine.addRightNode(2, "right", new NodeOptions());
+    var original = new AssignmentCandidate<>("pair", Set.of(1), Set.of(2), 4);
+    engine.addAssignmentCandidate(original);
+    var options = new MatchPreparationOptions<Integer, Integer>().setSnapshotMode(mode);
+
+    var before = engine.prepareMatch(options).snapshot();
+    engine.updateAssignmentCandidateCost("pair", -3);
+    var after = engine.prepareMatch(options).snapshot();
+
+    assertEquals(4, original.cost());
+    assertEquals(4, before.assignmentCandidates().get("pair").cost());
+    var updated = after.assignmentCandidates().get("pair");
+    assertEquals(original.id(), updated.id());
+    assertEquals(original.leftIds(), updated.leftIds());
+    assertEquals(original.rightIds(), updated.rightIds());
+    assertEquals(-3, updated.cost());
+    assertThrows(
+        IllegalArgumentException.class, () -> engine.updateAssignmentCandidateCost("missing", 0));
   }
 
   @Test

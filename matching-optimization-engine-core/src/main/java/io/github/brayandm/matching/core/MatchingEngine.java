@@ -136,7 +136,7 @@ public final class MatchingEngine<
               write(
                   () -> {
                     if (assignmentCandidates.putIfAbsent(
-                            assignmentCandidate.id(), assignmentCandidate)
+                            assignmentCandidate.id(), assignmentCandidate.deepCopy())
                         != null)
                       throw new IllegalArgumentException(
                           "Duplicate assignment candidate ID: " + assignmentCandidate.id());
@@ -144,6 +144,38 @@ public final class MatchingEngine<
               return true;
             });
     if (!added) throw new IllegalArgumentException("Unknown assignment candidate participant");
+  }
+
+  /**
+   * Replaces the cost of a registered assignment candidate while keeping its participants.
+   *
+   * @param id assignment candidate ID
+   * @param cost the new signed cost
+   */
+  public void updateAssignmentCandidateCost(CID id, long cost) {
+    var assignmentCandidate = assignmentCandidates.get(id);
+    if (assignmentCandidate == null)
+      throw new IllegalArgumentException("Unknown assignment candidate: " + id);
+
+    boolean updated =
+        withParticipantLocks(
+            assignmentCandidate.leftIds(),
+            assignmentCandidate.rightIds(),
+            false,
+            () -> {
+              var registeredAssignmentCandidate = assignmentCandidates.get(id);
+              if (registeredAssignmentCandidate == null)
+                throw new IllegalArgumentException("Unknown assignment candidate: " + id);
+              if (registeredAssignmentCandidate != assignmentCandidate)
+                throw new IllegalStateException("Assignment candidate replaced: " + id);
+              write(() -> assignmentCandidate.setCost(cost));
+              return true;
+            });
+    if (!updated) {
+      if (assignmentCandidates.get(id) == null)
+        throw new IllegalArgumentException("Unknown assignment candidate: " + id);
+      throw new IllegalStateException("Assignment candidate replaced: " + id);
+    }
   }
 
   /**
@@ -160,21 +192,28 @@ public final class MatchingEngine<
 
   private void deleteRegisteredAssignmentCandidate(
       AssignmentCandidate<LID, RID, CID> assignmentCandidate, boolean allowDeleting) {
+    var id = assignmentCandidate.id();
     boolean participantsLocked =
         withParticipantLocks(
             assignmentCandidate.leftIds(),
             assignmentCandidate.rightIds(),
             allowDeleting,
             () -> {
-              if (assignmentCandidates.get(assignmentCandidate.id()) == assignmentCandidate) {
-                write(() -> assignmentCandidates.remove(assignmentCandidate.id()));
+              var registeredAssignmentCandidate = assignmentCandidates.get(id);
+              if (registeredAssignmentCandidate == null) return true;
+              if (registeredAssignmentCandidate != assignmentCandidate) {
+                if (allowDeleting) return true;
+                throw new IllegalStateException("Assignment candidate replaced: " + id);
               }
+              write(() -> assignmentCandidates.remove(id));
               return true;
             });
-    if (!participantsLocked
-        && assignmentCandidates.get(assignmentCandidate.id()) == assignmentCandidate) {
-      throw new IllegalStateException(
-          "Missing participant for assignment candidate: " + assignmentCandidate.id());
+    if (!participantsLocked) {
+      var registeredAssignmentCandidate = assignmentCandidates.get(id);
+      if (registeredAssignmentCandidate == assignmentCandidate)
+        throw new IllegalStateException("Missing participant for assignment candidate: " + id);
+      if (!allowDeleting && registeredAssignmentCandidate != null)
+        throw new IllegalStateException("Assignment candidate replaced: " + id);
     }
   }
 
@@ -214,7 +253,7 @@ public final class MatchingEngine<
         for (var assignmentCandidate : assignmentCandidates.values()) {
           if (capturedLeft.keySet().containsAll(assignmentCandidate.leftIds())
               && capturedRight.keySet().containsAll(assignmentCandidate.rightIds())) {
-            capturedAssignmentCandidates.put(assignmentCandidate.id(), assignmentCandidate);
+            capturedAssignmentCandidates.put(assignmentCandidate.id(), assignmentCandidate.deepCopy());
           }
         }
       }

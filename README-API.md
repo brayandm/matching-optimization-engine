@@ -23,6 +23,7 @@ Assignment candidate IDs are unique within the base structure.
 | `deleteLeftNode(LID id, NodeDeletionOptions options)`                                                                      | Deletes the left node and optionally its referencing assignment candidates.                         |
 | `deleteRightNode(RID id, NodeDeletionOptions options)`                                                                     | Deletes the right node under the same policy.                                                       |
 | `addAssignmentCandidate(AssignmentCandidate<LID, RID, CID> assignmentCandidate)`                                           | Registers a default assignment candidate. All referenced nodes must exist.                          |
+| `updateAssignmentCandidateCost(CID id, long cost)` | Replaces the cost of a registered assignment candidate and keeps its participants. Prepared snapshots retain their captured cost. |
 | `deleteAssignmentCandidate(CID id)`                                                                                        | Removes an existing default assignment candidate.                                                   |
 
 Updates and deletions reject unknown IDs. Node deletion rejects references by
@@ -44,10 +45,12 @@ reverse. The participants protect the assignment candidate throughout the operat
 public interface DeepCloneFunction<T> {
     T deepClone(T value);
 }
-
-public record AssignmentCandidate<LID, RID, CID>(
-    CID id, Set<LID> leftIds, Set<RID> rightIds, long cost) {}
 ```
+
+Create an assignment candidate with
+`new AssignmentCandidate<>(id, leftIds, rightIds, cost)`. The engine stores a
+copy at registration and `deepCopy()` copies the current cost into a separate
+instance. The stable IDs and immutable ID sets can be shared.
 
 Create node options with `new NodeOptions()`.
 
@@ -89,7 +92,7 @@ final scope are outside the run.
 | Snapshot mode      | Guarantee                                                                                                                                                                                                                                                                         |
 | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `GLOBAL_LOCK`      | Holds the exclusive graph lock while copying all selected nodes and any included default assignment candidates. Adding, updating or deleting any base graph element must wait until copying finishes. The snapshot represents one revision.                                         |
-| `PER_ELEMENT_LOCK` | Copies the IDs of all-node selections from the concurrent registries, then copies each selected node under its own lock and reads immutable default assignment candidates from the concurrent registry. |
+| `PER_ELEMENT_LOCK` | Copies the IDs of all-node selections from the concurrent registries, then copies each selected node under its own lock and copies default assignment candidates from the concurrent registry. |
 
 In either snapshot mode, `FAIL` throws an `IllegalArgumentException` with the
 side and ID of a missing node, and `IGNORE` skips it and continues.

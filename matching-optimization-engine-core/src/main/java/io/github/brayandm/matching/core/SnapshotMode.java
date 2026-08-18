@@ -9,7 +9,7 @@ public enum SnapshotMode {
   GLOBAL_LOCK,
   /**
    * Copies selected IDs from the concurrent registries when selecting all nodes, then copies each
-   * selected node under its own lock. Reads immutable default assignment candidates from the
+   * selected node under its own lock. Copies default assignment candidates from the
    * concurrent registry. Elements can be observed at different times.
    */
   PER_ELEMENT_LOCK

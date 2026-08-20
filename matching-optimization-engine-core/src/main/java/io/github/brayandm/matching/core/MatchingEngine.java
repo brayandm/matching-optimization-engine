@@ -11,6 +11,7 @@ import java.util.concurrent.locks.ReentrantLock;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 /**
  * Stores left nodes, right nodes and registered assignment candidates across match runs.
@@ -99,7 +100,7 @@ public final class MatchingEngine<
    * @param options deletion options
    */
   public void deleteLeftNode(LID id, NodeDeletionOptions options) {
-    deleteNode(id, leftNodes, options);
+    deleteNode(id, leftNodes, AssignmentCandidate::leftIds, options);
   }
 
   /**
@@ -118,7 +119,7 @@ public final class MatchingEngine<
    * @param options deletion options
    */
   public void deleteRightNode(RID id, NodeDeletionOptions options) {
-    deleteNode(id, rightNodes, options);
+    deleteNode(id, rightNodes, AssignmentCandidate::rightIds, options);
   }
 
   /**
@@ -220,19 +221,19 @@ public final class MatchingEngine<
   /**
    * Captures all nodes and registered assignment candidates in one revision.
    *
-   * @return the prepared filtering stage
+   * @return the prepared match
    */
-  public NodeFilterStage<LID, A, RID, B, CID> prepareMatch() {
+  public PreparedMatch<LID, A, RID, B, CID> prepareMatch() {
     return prepareMatch(new MatchPreparationOptions<>());
   }
 
   /**
-   * Captures the requested inputs before returning a filtering stage.
+   * Captures the requested inputs before returning a prepared match.
    *
    * @param options selection and consistency settings
-   * @return the prepared filtering stage
+   * @return the prepared match
    */
-  public NodeFilterStage<LID, A, RID, B, CID> prepareMatch(
+  public PreparedMatch<LID, A, RID, B, CID> prepareMatch(
       MatchPreparationOptions<LID, RID> options) {
     var leftSelection = options.getLeftNodeSelection();
     var rightSelection = options.getRightNodeSelection();
@@ -257,7 +258,7 @@ public final class MatchingEngine<
           }
         }
       }
-      return new NodeFilterStage<>(
+      return new PreparedMatch<>(
           new MatchSnapshot<>(capturedLeft, capturedRight, capturedAssignmentCandidates));
     } finally {
       if (global) this.lock.writeLock().unlock();
@@ -280,7 +281,10 @@ public final class MatchingEngine<
   }
 
   private <ID extends Comparable<? super ID>, T> void deleteNode(
-      ID id, NodeRegistry<ID, T> registry, NodeDeletionOptions options) {
+      ID id,
+      NodeRegistry<ID, T> registry,
+      Function<AssignmentCandidate<LID, RID, CID>, Set<ID>> assignmentCandidateNodeIds,
+      NodeDeletionOptions options) {
     var target = registry.nodes.get(id);
     if (target == null) throw registry.unknown(id);
     List<AssignmentCandidate<LID, RID, CID>> referencingAssignmentCandidates;
@@ -288,7 +292,7 @@ public final class MatchingEngine<
     try {
       if (registry.nodes.get(id) != target) throw registry.unknown(id);
       if (target.deleting) throw registry.deleting(id);
-      referencingAssignmentCandidates = referencingAssignmentCandidates(id, registry);
+      referencingAssignmentCandidates = referencingAssignmentCandidates(id, assignmentCandidateNodeIds);
       if (!referencingAssignmentCandidates.isEmpty()
           && !options.isDeleteReferencingAssignmentCandidates())
         throw new IllegalStateException("Referenced " + registry.name + " node: " + id);
@@ -303,7 +307,7 @@ public final class MatchingEngine<
     }
     target.lock.lock();
     try {
-      if (!referencingAssignmentCandidates(id, registry).isEmpty())
+      if (!referencingAssignmentCandidates(id, assignmentCandidateNodeIds).isEmpty())
         throw new IllegalStateException("Referenced " + registry.name + " node: " + id);
       write(() -> registry.nodes.remove(id));
     } finally {
@@ -311,16 +315,11 @@ public final class MatchingEngine<
     }
   }
 
-  private <ID extends Comparable<? super ID>>
-      List<AssignmentCandidate<LID, RID, CID>> referencingAssignmentCandidates(
-          ID id, NodeRegistry<ID, ?> registry) {
-    boolean left = registry == leftNodes;
+  private <ID> List<AssignmentCandidate<LID, RID, CID>> referencingAssignmentCandidates(
+      ID id, Function<AssignmentCandidate<LID, RID, CID>, Set<ID>> assignmentCandidateNodeIds) {
     return assignmentCandidates.values().stream()
         .filter(
-            assignmentCandidate ->
-                left
-                    ? assignmentCandidate.leftIds().contains(id)
-                    : assignmentCandidate.rightIds().contains(id))
+            assignmentCandidate -> assignmentCandidateNodeIds.apply(assignmentCandidate).contains(id))
         .toList();
   }
 

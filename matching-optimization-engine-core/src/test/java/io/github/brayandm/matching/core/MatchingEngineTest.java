@@ -82,6 +82,36 @@ class MatchingEngineTest {
   }
 
   @Test
+  void preparedMatchFiltersAndGeneratesInCallOrder() {
+    var engine = new MatchingEngine<Integer, String, Integer, String, String>(v -> v, v -> v);
+    engine.addLeftNode(1, "keep", new NodeOptions());
+    engine.addLeftNode(2, "drop", new NodeOptions());
+    engine.addRightNode(10, "job", new NodeOptions());
+    var run = engine.prepareMatch();
+    var options =
+        new PairAssignmentCandidateOptions<Integer, String, Integer, String, String>()
+            .setPairNodeCost((left, right) -> left.length() + right.length())
+            .setAssignmentCandidateId((left, right) -> left + ":" + right);
+
+    run.generatePairAssignmentCandidates(options);
+    assertEquals(Set.of("1:10", "2:10"), run.snapshot().assignmentCandidates().keySet());
+    run.addLeftNodeFilter("keep"::equals);
+    assertEquals(Set.of("1:10"), run.snapshot().assignmentCandidates().keySet());
+    assertEquals(7, run.snapshot().assignmentCandidates().get("1:10").cost());
+    assertThrows(IllegalArgumentException.class, () -> run.generatePairAssignmentCandidates(options));
+    assertEquals(Set.of("1:10"), run.snapshot().assignmentCandidates().keySet());
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> run.addAssignmentCandidate(new AssignmentCandidate<>("outside", Set.of(2), Set.of(10), 0)));
+
+    run.addAssignmentCandidateFilter(assignmentCandidate -> false)
+        .generatePairAssignmentCandidates(options)
+        .addAssignmentCandidate(new AssignmentCandidate<>("explicit", Set.of(1), Set.of(10), 0));
+    assertEquals(Set.of("1:10", "explicit"), run.snapshot().assignmentCandidates().keySet());
+    assertTrue(engine.prepareMatch().snapshot().assignmentCandidates().isEmpty());
+  }
+
+  @Test
   void validatesSelectionAndAssignmentCandidateParticipants() {
     var engine = new MatchingEngine<Integer, String, Long, String, String>(v -> v, v -> v);
     engine.addLeftNode(1, "left", new NodeOptions());

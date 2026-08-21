@@ -53,7 +53,7 @@ public final class PreparedMatch<LID, A, RID, B, CID> {
   public PreparedMatch<LID, A, RID, B, CID> addAssignmentCandidate(
       AssignmentCandidate<LID, RID, CID> assignmentCandidate) {
     Objects.requireNonNull(assignmentCandidate);
-    if (!containsParticipants(snapshot.left(), snapshot.right(), assignmentCandidate)) {
+    if (hasMissingParticipants(snapshot.left(), snapshot.right(), assignmentCandidate)) {
       throw new IllegalArgumentException(
           "Assignment candidate participants are outside the match: " + assignmentCandidate.id());
     }
@@ -134,16 +134,16 @@ public final class PreparedMatch<LID, A, RID, B, CID> {
       Map<LID, MatchSnapshot.NodeValue<A>> left, Map<RID, MatchSnapshot.NodeValue<B>> right) {
     var kept = new HashMap<>(snapshot.assignmentCandidates());
     kept.values().removeIf(
-        assignmentCandidate -> !containsParticipants(left, right, assignmentCandidate));
+        assignmentCandidate -> hasMissingParticipants(left, right, assignmentCandidate));
     snapshot = new MatchSnapshot<>(left, right, kept);
   }
 
-  private boolean containsParticipants(
+  private boolean hasMissingParticipants(
       Map<LID, MatchSnapshot.NodeValue<A>> left,
       Map<RID, MatchSnapshot.NodeValue<B>> right,
       AssignmentCandidate<LID, RID, CID> assignmentCandidate) {
-    return left.keySet().containsAll(assignmentCandidate.leftIds())
-        && right.keySet().containsAll(assignmentCandidate.rightIds());
+    return !left.keySet().containsAll(assignmentCandidate.leftIds())
+        || !right.keySet().containsAll(assignmentCandidate.rightIds());
   }
 
   MatchSnapshot<LID, A, RID, B, CID> snapshot() {

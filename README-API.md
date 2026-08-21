@@ -11,20 +11,20 @@ used across runs. IDs must be non-null and stable. Each side has
 its own ID space, so the same ID can exist on the left and on the right.
 Assignment candidate IDs are unique within the base structure.
 
-| Engine method                                                                                                              | Behavior                                                                                            |
-| -------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `new MatchingEngine<LID, A, RID, B, CID>(DeepCloneFunction<A> leftNodeDeepClone, DeepCloneFunction<B> rightNodeDeepClone)` | Creates an empty engine. Both functions are required. |
-| `addLeftNode(LID id, A value, NodeOptions options)`                                                                        | Registers a left node. Rejects duplicate left IDs.                                                  |
-| `addRightNode(RID id, B value, NodeOptions options)`                                                                       | Registers a right node. Rejects duplicate right IDs.                                                |
-| `updateLeftNode(LID id, A value)`                                                                                          | Replaces the value of an existing left node. Keeps its ID and options.                              |
-| `updateRightNode(RID id, B value)`                                                                                         | Replaces the value of an existing right node. Keeps its ID and options.                             |
-| `deleteLeftNode(LID id)`                                                                                                   | Deletes an existing left node if no default assignment candidate references it.                     |
-| `deleteRightNode(RID id)`                                                                                                  | Deletes an existing right node under the same rule.                                                 |
-| `deleteLeftNode(LID id, NodeDeletionOptions options)`                                                                      | Deletes the left node and optionally its referencing assignment candidates.                         |
-| `deleteRightNode(RID id, NodeDeletionOptions options)`                                                                     | Deletes the right node under the same policy.                                                       |
-| `addAssignmentCandidate(AssignmentCandidate<LID, RID, CID> assignmentCandidate)`                                           | Registers a default assignment candidate. All referenced nodes must exist.                          |
-| `updateAssignmentCandidateCost(CID id, long cost)` | Replaces the cost of a registered assignment candidate and keeps its participants. Prepared snapshots retain their captured cost. |
-| `deleteAssignmentCandidate(CID id)`                                                                                        | Removes an existing default assignment candidate.                                                   |
+| Engine method                                                                                                              | Behavior                                                                                                                          |
+| -------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `new MatchingEngine<LID, A, RID, B, CID>(DeepCloneFunction<A> leftNodeDeepClone, DeepCloneFunction<B> rightNodeDeepClone)` | Creates an empty engine. Both functions are required.                                                                             |
+| `addLeftNode(LID id, A value, NodeOptions options)`                                                                        | Registers a left node. Rejects duplicate left IDs.                                                                                |
+| `addRightNode(RID id, B value, NodeOptions options)`                                                                       | Registers a right node. Rejects duplicate right IDs.                                                                              |
+| `updateLeftNode(LID id, A value)`                                                                                          | Replaces the value of an existing left node. Keeps its ID and options.                                                            |
+| `updateRightNode(RID id, B value)`                                                                                         | Replaces the value of an existing right node. Keeps its ID and options.                                                           |
+| `deleteLeftNode(LID id)`                                                                                                   | Deletes an existing left node if no default assignment candidate references it.                                                   |
+| `deleteRightNode(RID id)`                                                                                                  | Deletes an existing right node under the same rule.                                                                               |
+| `deleteLeftNode(LID id, NodeDeletionOptions options)`                                                                      | Deletes the left node and optionally its referencing assignment candidates.                                                       |
+| `deleteRightNode(RID id, NodeDeletionOptions options)`                                                                     | Deletes the right node under the same policy.                                                                                     |
+| `addAssignmentCandidate(AssignmentCandidate<LID, RID, CID> assignmentCandidate)`                                           | Registers a default assignment candidate. All referenced nodes must exist.                                                        |
+| `updateAssignmentCandidateCost(CID id, long cost)`                                                                         | Replaces the cost of a registered assignment candidate and keeps its participants. Prepared snapshots retain their captured cost. |
+| `deleteAssignmentCandidate(CID id)`                                                                                        | Removes an existing default assignment candidate.                                                                                 |
 
 Updates and deletions reject unknown IDs. Node deletion rejects references by
 default. Pass `new NodeDeletionOptions().setDeleteReferencingAssignmentCandidates(true)`
@@ -70,7 +70,7 @@ signed cost for the entire group or pair.
 
 | Method                                                    | Behavior                                                          |
 | --------------------------------------------------------- | ----------------------------------------------------------------- |
-| `prepareMatch()`                                          | Prepares a match with the default options.                 |
+| `prepareMatch()`                                          | Prepares a match with the default options.                        |
 | `prepareMatch(MatchPreparationOptions<LID, RID> options)` | Captures a run using the supplied preparation options.            |
 | `addLeftNodeFilter(Predicate<A> filter)`                  | Narrows the selected left nodes. Multiple filters must all pass.  |
 | `addRightNodeFilter(Predicate<B> filter)`                 | Narrows the selected right nodes. Multiple filters must all pass. |
@@ -83,7 +83,7 @@ Create preparation options with `new MatchPreparationOptions<>()`.
 | `setRightNodeSelection(NodeSelection<RID> selection)`              | `NodeSelection.all()` (default) or `NodeSelection.only(Set<RID> ids)`. |
 | `setDefaultAssignmentCandidates(DefaultAssignmentCandidates mode)` | `INCLUDE` (default) or `EXCLUDE`.                                      |
 | `setSnapshotMode(SnapshotMode mode)`                               | `GLOBAL_LOCK` (default) or `PER_ELEMENT_LOCK`.                         |
-| `setMissingNodePolicy(MissingNodePolicy policy)` | `FAIL_IF_EXPLICIT` (default), `FAIL`, or `IGNORE`. |
+| `setMissingNodePolicy(MissingNodePolicy policy)`                   | `FAIL_IF_EXPLICIT` (default), `FAIL`, or `IGNORE`.                     |
 
 An included default assignment candidate is eligible only if **every**
 participant remains in scope after node filtering. Required nodes outside the
@@ -91,8 +91,8 @@ final scope are outside the run.
 
 | Snapshot mode      | Guarantee                                                                                                                                                                                                                                                                         |
 | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GLOBAL_LOCK`      | Holds the exclusive graph lock while copying all selected nodes and any included default assignment candidates. Adding, updating or deleting any base graph element must wait until copying finishes. The snapshot represents one revision.                                         |
-| `PER_ELEMENT_LOCK` | Copies the IDs of all-node selections from the concurrent registries, then copies each selected node under its own lock and copies default assignment candidates from the concurrent registry. |
+| `GLOBAL_LOCK`      | Holds the exclusive graph lock while copying all selected nodes and any included default assignment candidates. Adding, updating or deleting any base graph element must wait until copying finishes. The snapshot represents one revision.                                       |
+| `PER_ELEMENT_LOCK` | Copies the IDs of all-node selections from the concurrent registries, then copies each selected node under its own lock and copies default assignment candidates from the concurrent registry.                                                                                    |
 
 In either snapshot mode, `FAIL` throws an `IllegalArgumentException` with the
 side and ID of a missing node, and `IGNORE` skips it and continues.
@@ -120,7 +120,7 @@ participant, including previously generated pairs.
 
 | Method                                                                                          | Behavior                                                                                    |
 | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `addAssignmentCandidate(AssignmentCandidate<LID, RID, CID> assignmentCandidate)`                | Adds a pair or group. All participants must be in the current node scope.                          |
+| `addAssignmentCandidate(AssignmentCandidate<LID, RID, CID> assignmentCandidate)`                | Adds a pair or group. All participants must be in the current node scope.                   |
 | `generatePairAssignmentCandidates(PairAssignmentCandidateOptions<LID, A, RID, B, CID> options)` | Generates pair assignment candidates using the filters, cost and ID functions in `options`. |
 
 Create generation options with `new PairAssignmentCandidateOptions<>()`.
@@ -338,14 +338,13 @@ void runDispatchExamples() {
                 .setPairNodeCost(Worker::costFor)
                 .setAssignmentCandidateId((workerId, jobId) -> "quote:" + workerId + ":" + jobId));
 
-    // Capture all nodes and default assignment candidates before cleanup.
+    // Run 3. Capture the nodes and default assignment candidates before cleanup.
     var beforeCleanup = engine.prepareMatch();
     engine.deleteAssignmentCandidate("closed-job");
     engine.deleteRightNode(40L);
     engine.deleteLeftNode(3);
 
-    // Run 3. The prepared snapshot still contains both default assignment candidates.
-    var historicalDispatch = beforeCleanup;
+    // beforeCleanup still contains both default assignment candidates.
 
     // Run 4. A new run sees the cleaned-up structure.
     var defaultsOnly = engine.prepareMatch();

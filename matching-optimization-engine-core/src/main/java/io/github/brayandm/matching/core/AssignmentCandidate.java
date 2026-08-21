@@ -37,28 +37,28 @@ public final class AssignmentCandidate<LID, RID, CID> {
     }
 
     /**
-     * @return the assignment candidate ID
+     * {@return the assignment candidate ID}
      */
     public CID id() {
         return id;
     }
 
     /**
-     * @return the immutable left node IDs
+     * {@return the immutable left node IDs}
      */
     public Set<LID> leftIds() {
         return leftIds;
     }
 
     /**
-     * @return the immutable right node IDs
+     * {@return the immutable right node IDs}
      */
     public Set<RID> rightIds() {
         return rightIds;
     }
 
     /**
-     * @return the current signed cost
+     * {@return the current signed cost}
      */
     public long cost() {
         return cost;

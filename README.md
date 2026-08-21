@@ -7,9 +7,9 @@ optimization. The modules are set up for development.
 
 ## Modules
 
-| Module | Planned Java package |
-| --- | --- |
-| `matching-optimization-engine-core` | `io.github.brayandm.matching.core` |
+| Module                                         | Planned Java package                         |
+| ---------------------------------------------- | -------------------------------------------- |
+| `matching-optimization-engine-core`            | `io.github.brayandm.matching.core`           |
 | `matching-optimization-engine-mincost-maxflow` | `io.github.brayandm.matching.mincostmaxflow` |
 
 ## Use with Gradle

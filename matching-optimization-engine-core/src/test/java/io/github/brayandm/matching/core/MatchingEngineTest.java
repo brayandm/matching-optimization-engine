@@ -112,6 +112,48 @@ class MatchingEngineTest {
   }
 
   @Test
+  void preparedMatchSerializesFilteringAndSnapshotReads() throws Exception {
+    var engine = new MatchingEngine<Integer, String, Integer, String, String>(v -> v, v -> v);
+    engine.addLeftNode(1, "left", new NodeOptions());
+    var match = engine.prepareMatch();
+    var filterEntered = new CountDownLatch(1);
+    var releaseFilter = new CountDownLatch(1);
+    var readStarted = new CountDownLatch(1);
+
+    try (var threads = Executors.newFixedThreadPool(2)) {
+      var filtering =
+          threads.submit(
+              () ->
+                  match.addLeftNodeFilter(
+                      value -> {
+                        filterEntered.countDown();
+                        try {
+                          assertTrue(releaseFilter.await(10, TimeUnit.SECONDS));
+                        } catch (InterruptedException e) {
+                          throw new AssertionError(e);
+                        }
+                        return false;
+                      }));
+      try {
+        assertTrue(filterEntered.await(5, TimeUnit.SECONDS));
+        var reading =
+            threads.submit(
+                () -> {
+                  readStarted.countDown();
+                  return match.snapshot();
+                });
+        assertTrue(readStarted.await(5, TimeUnit.SECONDS));
+        assertThrows(TimeoutException.class, () -> reading.get(100, TimeUnit.MILLISECONDS));
+        releaseFilter.countDown();
+        assertTrue(reading.get(5, TimeUnit.SECONDS).left().isEmpty());
+        filtering.get(5, TimeUnit.SECONDS);
+      } finally {
+        releaseFilter.countDown();
+      }
+    }
+  }
+
+  @Test
   void validatesSelectionAndAssignmentCandidateParticipants() {
     var engine = new MatchingEngine<Integer, String, Long, String, String>(v -> v, v -> v);
     engine.addLeftNode(1, "left", new NodeOptions());

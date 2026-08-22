@@ -193,7 +193,9 @@ Each options setter mutates its object and returns `this` for chaining. The
 engine copies the settings when it registers a node, prepares a run or receives
 a generation call. Later setter calls affect only future uses. Configure each
 options object from one thread at a time, including when passing it to the engine.
-Use each prepared match from one thread at a time.
+Operations on the same prepared match run one at a time, including their
+callbacks. Each call is synchronized independently. A chain of calls can
+interleave with calls from another thread.
 
 The generation snapshot copies function references. Filters, cost functions and
 ID functions should use immutable captured data or other thread-safe state.

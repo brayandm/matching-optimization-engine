@@ -1,7 +1,7 @@
-package io.github.brayandm.matching.core;
+package io.github.brayandm.matching.core.policies;
 
 /** Determines how a prepared match locks the base graph while copying its inputs. */
-public enum SnapshotMode {
+public enum SnapshotLockPolicy {
   /**
    * Holds one exclusive graph lock while copying selected nodes and included default assignment candidates.
    * All graph mutations wait until the copy is complete.

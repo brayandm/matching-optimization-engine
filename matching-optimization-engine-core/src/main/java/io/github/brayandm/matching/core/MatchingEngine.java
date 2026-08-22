@@ -1,5 +1,8 @@
 package io.github.brayandm.matching.core;
 
+import io.github.brayandm.matching.core.policies.DefaultAssignmentCandidatePolicy;
+import io.github.brayandm.matching.core.policies.MissingNodePolicy;
+import io.github.brayandm.matching.core.policies.SnapshotLockPolicy;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -238,17 +241,19 @@ public final class MatchingEngine<
     var leftSelection = options.getLeftNodeSelection();
     var rightSelection = options.getRightNodeSelection();
     boolean includeDefaultAssignmentCandidates =
-        options.getDefaultAssignmentCandidates() == DefaultAssignmentCandidates.INCLUDE;
+        options.getDefaultAssignmentCandidates() == DefaultAssignmentCandidatePolicy.INCLUDE;
     var missingNodePolicy = options.getMissingNodePolicy();
-    boolean global = options.getSnapshotMode() == SnapshotMode.GLOBAL_LOCK;
+    boolean global = options.getSnapshotMode() == SnapshotLockPolicy.GLOBAL_LOCK;
     if (global) this.lock.writeLock().lock();
     try {
       var leftIds = leftSelection.isAll() ? leftNodes.copyIds() : leftSelection.getIds();
       var rightIds = rightSelection.isAll() ? rightNodes.copyIds() : rightSelection.getIds();
       var capturedLeft =
-          leftNodes.capture(leftIds, global, missingNodePolicy.failsFor(leftSelection));
+          leftNodes.capture(
+              leftIds, global, failsForMissingNode(missingNodePolicy, leftSelection));
       var capturedRight =
-          rightNodes.capture(rightIds, global, missingNodePolicy.failsFor(rightSelection));
+          rightNodes.capture(
+              rightIds, global, failsForMissingNode(missingNodePolicy, rightSelection));
       var capturedAssignmentCandidates = new HashMap<CID, AssignmentCandidate<LID, RID, CID>>();
       if (includeDefaultAssignmentCandidates) {
         for (var assignmentCandidate : assignmentCandidates.values()) {
@@ -263,6 +268,12 @@ public final class MatchingEngine<
     } finally {
       if (global) this.lock.writeLock().unlock();
     }
+  }
+
+  private static boolean failsForMissingNode(
+      MissingNodePolicy policy, NodeSelection<?> selection) {
+    return policy == MissingNodePolicy.FAIL
+        || (policy == MissingNodePolicy.FAIL_IF_EXPLICIT && !selection.isAll());
   }
 
   // Always acquire left nodes first, then right nodes; sort IDs within each side.

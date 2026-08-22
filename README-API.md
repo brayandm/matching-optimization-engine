@@ -75,15 +75,16 @@ signed cost for the entire group or pair.
 | `addLeftNodeFilter(Predicate<A> filter)`                  | Narrows the selected left nodes. Multiple filters must all pass.  |
 | `addRightNodeFilter(Predicate<B> filter)`                 | Narrows the selected right nodes. Multiple filters must all pass. |
 
-Create preparation options with `new MatchPreparationOptions<>()`.
+Create preparation options with `new MatchPreparationOptions<>()`. Import the
+three policy enums from `io.github.brayandm.matching.core.policies`.
 
-| Setter                                                             | Values and default                                                     |
-| ------------------------------------------------------------------ | ---------------------------------------------------------------------- |
-| `setLeftNodeSelection(NodeSelection<LID> selection)`               | `NodeSelection.all()` (default) or `NodeSelection.only(Set<LID> ids)`. |
-| `setRightNodeSelection(NodeSelection<RID> selection)`              | `NodeSelection.all()` (default) or `NodeSelection.only(Set<RID> ids)`. |
-| `setDefaultAssignmentCandidates(DefaultAssignmentCandidates mode)` | `INCLUDE` (default) or `EXCLUDE`.                                      |
-| `setSnapshotMode(SnapshotMode mode)`                               | `GLOBAL_LOCK` (default) or `PER_ELEMENT_LOCK`.                         |
-| `setMissingNodePolicy(MissingNodePolicy policy)`                   | `FAIL_IF_EXPLICIT` (default), `FAIL`, or `IGNORE`.                     |
+| Setter                                                                  | Values and default                                                     |
+| ----------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `setLeftNodeSelection(NodeSelection<LID> selection)`                    | `NodeSelection.all()` (default) or `NodeSelection.only(Set<LID> ids)`. |
+| `setRightNodeSelection(NodeSelection<RID> selection)`                   | `NodeSelection.all()` (default) or `NodeSelection.only(Set<RID> ids)`. |
+| `setDefaultAssignmentCandidates(DefaultAssignmentCandidatePolicy mode)` | `INCLUDE` (default) or `EXCLUDE`.                                      |
+| `setSnapshotMode(SnapshotLockPolicy mode)`                              | `GLOBAL_LOCK` (default) or `PER_ELEMENT_LOCK`.                         |
+| `setMissingNodePolicy(MissingNodePolicy policy)`                        | `FAIL_IF_EXPLICIT` (default), `FAIL`, or `IGNORE`.                     |
 
 An included default assignment candidate is eligible only if **every**
 participant remains in scope after node filtering. Required nodes outside the
@@ -247,7 +248,7 @@ void matchBeforeRemoval(MatchingEngine<Integer, Worker, Long, Job, String> match
     var run = matchingEngine.prepareMatch(
         new MatchPreparationOptions<Integer, Long>()
             .setLeftNodeSelection(NodeSelection.only(Set.of(1)))
-            .setSnapshotMode(SnapshotMode.PER_ELEMENT_LOCK));
+            .setSnapshotMode(SnapshotLockPolicy.PER_ELEMENT_LOCK));
 
     matchingEngine.deleteAssignmentCandidate("ana-job-1");
     matchingEngine.deleteLeftNode(1);
@@ -333,8 +334,8 @@ void runDispatchExamples() {
         new MatchPreparationOptions<Integer, Long>()
             .setLeftNodeSelection(NodeSelection.only(Set.of(1)))
             .setRightNodeSelection(NodeSelection.only(Set.of(10L, 30L)))
-            .setDefaultAssignmentCandidates(DefaultAssignmentCandidates.EXCLUDE)
-            .setSnapshotMode(SnapshotMode.PER_ELEMENT_LOCK))
+            .setDefaultAssignmentCandidates(DefaultAssignmentCandidatePolicy.EXCLUDE)
+            .setSnapshotMode(SnapshotLockPolicy.PER_ELEMENT_LOCK))
         .generatePairAssignmentCandidates(
             new PairAssignmentCandidateOptions<Integer, Worker, Long, Job, String>()
                 .setPairNodeCost(Worker::costFor)

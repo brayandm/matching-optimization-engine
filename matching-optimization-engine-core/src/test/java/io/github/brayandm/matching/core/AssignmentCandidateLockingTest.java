@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.brayandm.matching.core.policies.DefaultAssignmentCandidatePolicy;
+import io.github.brayandm.matching.core.policies.SnapshotLockPolicy;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -74,8 +76,8 @@ class AssignmentCandidateLockingTest {
               () ->
                   engine.prepareMatch(
                       new MatchPreparationOptions<Integer, Integer>()
-                          .setDefaultAssignmentCandidates(DefaultAssignmentCandidates.EXCLUDE)
-                          .setSnapshotMode(SnapshotMode.PER_ELEMENT_LOCK)));
+                          .setDefaultAssignmentCandidates(DefaultAssignmentCandidatePolicy.EXCLUDE)
+                          .setSnapshotMode(SnapshotLockPolicy.PER_ELEMENT_LOCK)));
       try {
         assertTrue(entered.await(5, TimeUnit.SECONDS));
         var started = new CountDownLatch(1);
@@ -137,7 +139,7 @@ class AssignmentCandidateLockingTest {
                   engine.prepareMatch(
                       new MatchPreparationOptions<Integer, Integer>()
                           .setLeftNodeSelection(NodeSelection.only(Set.of(1)))
-                          .setSnapshotMode(SnapshotMode.PER_ELEMENT_LOCK)));
+                          .setSnapshotMode(SnapshotLockPolicy.PER_ELEMENT_LOCK)));
       try {
         assertTrue(entered.await(5, TimeUnit.SECONDS));
         var deletion = threads.submit(() -> engine.deleteRightNode(1, deletionOptions));

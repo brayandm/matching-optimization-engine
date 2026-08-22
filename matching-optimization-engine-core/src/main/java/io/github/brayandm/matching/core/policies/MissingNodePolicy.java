@@ -1,4 +1,4 @@
-package io.github.brayandm.matching.core;
+package io.github.brayandm.matching.core.policies;
 
 /** Determines what happens when a selected node is missing during match preparation. */
 public enum MissingNodePolicy {
@@ -7,9 +7,5 @@ public enum MissingNodePolicy {
   /** Fails preparation with the side and ID of the missing node. */
   FAIL,
   /** Skips missing nodes and continues preparation. */
-  IGNORE;
-
-  boolean failsFor(NodeSelection<?> selection) {
-    return this == FAIL || (this == FAIL_IF_EXPLICIT && !selection.isAll());
-  }
+  IGNORE
 }

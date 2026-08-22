@@ -1,5 +1,8 @@
 package io.github.brayandm.matching.core;
 
+import io.github.brayandm.matching.core.policies.DefaultAssignmentCandidatePolicy;
+import io.github.brayandm.matching.core.policies.MissingNodePolicy;
+import io.github.brayandm.matching.core.policies.SnapshotLockPolicy;
 import java.util.Objects;
 
 /**
@@ -11,9 +14,9 @@ import java.util.Objects;
 public final class MatchPreparationOptions<LID, RID> {
   private NodeSelection<LID> leftNodeSelection = NodeSelection.all();
   private NodeSelection<RID> rightNodeSelection = NodeSelection.all();
-  private DefaultAssignmentCandidates defaultAssignmentCandidates =
-      DefaultAssignmentCandidates.INCLUDE;
-  private SnapshotMode snapshotMode = SnapshotMode.GLOBAL_LOCK;
+  private DefaultAssignmentCandidatePolicy defaultAssignmentCandidates =
+      DefaultAssignmentCandidatePolicy.INCLUDE;
+  private SnapshotLockPolicy snapshotMode = SnapshotLockPolicy.GLOBAL_LOCK;
   private MissingNodePolicy missingNodePolicy = MissingNodePolicy.FAIL_IF_EXPLICIT;
 
   /**
@@ -66,7 +69,7 @@ public final class MatchPreparationOptions<LID, RID> {
    *
    * @return whether to include registered assignment candidates
    */
-  public DefaultAssignmentCandidates getDefaultAssignmentCandidates() {
+  public DefaultAssignmentCandidatePolicy getDefaultAssignmentCandidates() {
     return defaultAssignmentCandidates;
   }
 
@@ -77,7 +80,7 @@ public final class MatchPreparationOptions<LID, RID> {
    * @return these options
    */
   public MatchPreparationOptions<LID, RID> setDefaultAssignmentCandidates(
-      DefaultAssignmentCandidates mode) {
+      DefaultAssignmentCandidatePolicy mode) {
     defaultAssignmentCandidates = Objects.requireNonNull(mode, "defaultAssignmentCandidates");
     return this;
   }
@@ -87,7 +90,7 @@ public final class MatchPreparationOptions<LID, RID> {
    *
    * @return the snapshot consistency mode
    */
-  public SnapshotMode getSnapshotMode() {
+  public SnapshotLockPolicy getSnapshotMode() {
     return snapshotMode;
   }
 
@@ -97,7 +100,7 @@ public final class MatchPreparationOptions<LID, RID> {
    * @param mode the non-null snapshot mode
    * @return these options
    */
-  public MatchPreparationOptions<LID, RID> setSnapshotMode(SnapshotMode mode) {
+  public MatchPreparationOptions<LID, RID> setSnapshotMode(SnapshotLockPolicy mode) {
     snapshotMode = Objects.requireNonNull(mode, "snapshotMode");
     return this;
   }

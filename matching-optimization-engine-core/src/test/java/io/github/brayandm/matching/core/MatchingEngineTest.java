@@ -4,6 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.brayandm.matching.core.policies.DefaultAssignmentCandidatePolicy;
+import io.github.brayandm.matching.core.policies.MissingNodePolicy;
+import io.github.brayandm.matching.core.policies.SnapshotLockPolicy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -19,8 +22,8 @@ import org.junit.jupiter.params.provider.EnumSource;
 
 class MatchingEngineTest {
   @ParameterizedTest
-  @EnumSource(SnapshotMode.class)
-  void captureOwnsValuesOptionsAndGroupMembership(SnapshotMode mode) {
+  @EnumSource(SnapshotLockPolicy.class)
+  void captureOwnsValuesOptionsAndGroupMembership(SnapshotLockPolicy mode) {
     var engine =
         new MatchingEngine<Integer, List<String>, Integer, String, String>(ArrayList::new, v -> v);
     var value = new ArrayList<>(List.of("available"));
@@ -57,8 +60,8 @@ class MatchingEngineTest {
   }
 
   @ParameterizedTest
-  @EnumSource(SnapshotMode.class)
-  void updatingAssignmentCandidateCostPreservesPreparedSnapshots(SnapshotMode mode) {
+  @EnumSource(SnapshotLockPolicy.class)
+  void updatingAssignmentCandidateCostPreservesPreparedSnapshots(SnapshotLockPolicy mode) {
     var engine = new MatchingEngine<Integer, String, Integer, String, String>(v -> v, v -> v);
     engine.addLeftNode(1, "left", new NodeOptions());
     engine.addRightNode(2, "right", new NodeOptions());
@@ -166,7 +169,7 @@ class MatchingEngineTest {
     engine.addAssignmentCandidate(new AssignmentCandidate<>("ok", Set.of(1), Set.of(1L), 0));
     var opts =
         new MatchPreparationOptions<Integer, Long>()
-            .setDefaultAssignmentCandidates(DefaultAssignmentCandidates.EXCLUDE);
+            .setDefaultAssignmentCandidates(DefaultAssignmentCandidatePolicy.EXCLUDE);
     assertTrue(engine.prepareMatch(opts).snapshot().assignmentCandidates().isEmpty());
     opts.setLeftNodeSelection(NodeSelection.only(Set.of()));
     assertTrue(engine.prepareMatch(opts).snapshot().left().isEmpty());
@@ -175,8 +178,8 @@ class MatchingEngineTest {
   }
 
   @ParameterizedTest
-  @EnumSource(SnapshotMode.class)
-  void ignoreSkipsMissingExplicitIdsOnBothSides(SnapshotMode mode) {
+  @EnumSource(SnapshotLockPolicy.class)
+  void ignoreSkipsMissingExplicitIdsOnBothSides(SnapshotLockPolicy mode) {
     var engine = new MatchingEngine<Integer, String, Integer, String, String>(v -> v, v -> v);
     engine.addLeftNode(1, "left", new NodeOptions());
     engine.addRightNode(2, "right", new NodeOptions());
@@ -217,7 +220,7 @@ class MatchingEngineTest {
     engine.addRightNode(2, "kept", new NodeOptions());
     var options =
         new MatchPreparationOptions<Integer, Integer>()
-            .setSnapshotMode(SnapshotMode.PER_ELEMENT_LOCK)
+            .setSnapshotMode(SnapshotLockPolicy.PER_ELEMENT_LOCK)
             .setMissingNodePolicy(policy);
     capturing.set(true);
 
@@ -301,8 +304,8 @@ class MatchingEngineTest {
   }
 
   @ParameterizedTest
-  @EnumSource(SnapshotMode.class)
-  void unrelatedWriterCanProceedOnlyDuringPerElementCapture(SnapshotMode mode) throws Exception {
+  @EnumSource(SnapshotLockPolicy.class)
+  void unrelatedWriterCanProceedOnlyDuringPerElementCapture(SnapshotLockPolicy mode) throws Exception {
     var capturing = new AtomicBoolean();
     var entered = new CountDownLatch(1);
     var release = new CountDownLatch(1);
@@ -340,7 +343,7 @@ class MatchingEngineTest {
                   engine.updateRightNode(2, "new");
                 });
         assertTrue(started.await(5, TimeUnit.SECONDS));
-        if (mode == SnapshotMode.GLOBAL_LOCK) {
+        if (mode == SnapshotLockPolicy.GLOBAL_LOCK) {
           assertThrows(TimeoutException.class, () -> update.get(150, TimeUnit.MILLISECONDS));
         } else {
           update.get(5, TimeUnit.SECONDS);
@@ -349,7 +352,7 @@ class MatchingEngineTest {
         release.countDown();
       }
       assertEquals(
-          mode == SnapshotMode.GLOBAL_LOCK ? "old" : "new",
+          mode == SnapshotLockPolicy.GLOBAL_LOCK ? "old" : "new",
           snapshot.get(5, TimeUnit.SECONDS).snapshot().right().get(2).value());
     }
   }

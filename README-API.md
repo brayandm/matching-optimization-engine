@@ -4,6 +4,8 @@ Design draft for a reusable bipartite matching structure. `LID` and `RID` are
 the ID types for the two sides, `A` and `B` are their domain value types, and
 `CID` is the assignment candidate ID type.
 
+Import the four options classes from `io.github.brayandm.matching.core.options`.
+
 ## 1. Manage nodes and default assignment candidates
 
 A `MatchingEngine<LID, A, RID, B, CID>` holds the base nodes and assignment candidates

@@ -1,5 +1,6 @@
-package io.github.brayandm.matching.core;
+package io.github.brayandm.matching.core.options;
 
+import io.github.brayandm.matching.core.NodeSelection;
 import io.github.brayandm.matching.core.policies.DefaultAssignmentCandidatePolicy;
 import io.github.brayandm.matching.core.policies.MissingNodePolicy;
 import io.github.brayandm.matching.core.policies.SnapshotLockPolicy;

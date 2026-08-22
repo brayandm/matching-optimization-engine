@@ -1,5 +1,8 @@
 package io.github.brayandm.matching.core;
 
+import io.github.brayandm.matching.core.options.MatchPreparationOptions;
+import io.github.brayandm.matching.core.options.NodeDeletionOptions;
+import io.github.brayandm.matching.core.options.NodeOptions;
 import io.github.brayandm.matching.core.policies.DefaultAssignmentCandidatePolicy;
 import io.github.brayandm.matching.core.policies.MissingNodePolicy;
 import io.github.brayandm.matching.core.policies.SnapshotLockPolicy;

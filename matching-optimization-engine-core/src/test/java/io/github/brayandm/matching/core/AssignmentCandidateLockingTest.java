@@ -4,6 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.brayandm.matching.core.options.MatchPreparationOptions;
+import io.github.brayandm.matching.core.options.NodeDeletionOptions;
+import io.github.brayandm.matching.core.options.NodeOptions;
 import io.github.brayandm.matching.core.policies.DefaultAssignmentCandidatePolicy;
 import io.github.brayandm.matching.core.policies.SnapshotLockPolicy;
 import java.util.Set;

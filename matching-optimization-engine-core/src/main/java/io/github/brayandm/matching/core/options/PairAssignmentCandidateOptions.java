@@ -1,4 +1,4 @@
-package io.github.brayandm.matching.core;
+package io.github.brayandm.matching.core.options;
 
 import java.util.Objects;
 import java.util.function.BiFunction;
@@ -16,11 +16,11 @@ import java.util.function.ToLongBiFunction;
  * @param <CID> the assignment candidate ID type
  */
 public final class PairAssignmentCandidateOptions<LID, A, RID, B, CID> {
-  Predicate<A> leftNodeFilter = value -> true;
-  Predicate<B> rightNodeFilter = value -> true;
-  BiPredicate<A, B> pairNodeFilter = (left, right) -> true;
-  ToLongBiFunction<A, B> pairNodeCost;
-  BiFunction<LID, RID, CID> assignmentCandidateId;
+  private Predicate<A> leftNodeFilter = value -> true;
+  private Predicate<B> rightNodeFilter = value -> true;
+  private BiPredicate<A, B> pairNodeFilter = (left, right) -> true;
+  private ToLongBiFunction<A, B> pairNodeCost;
+  private BiFunction<LID, RID, CID> assignmentCandidateId;
 
   /** Creates options that accept every left node, right node and pair by default. */
   public PairAssignmentCandidateOptions() {}
@@ -83,5 +83,30 @@ public final class PairAssignmentCandidateOptions<LID, A, RID, B, CID> {
       BiFunction<LID, RID, CID> id) {
     assignmentCandidateId = Objects.requireNonNull(id);
     return this;
+  }
+
+  /** {@return the filter for left nodes} */
+  public Predicate<A> getLeftNodeFilter() {
+    return leftNodeFilter;
+  }
+
+  /** {@return the filter for right nodes} */
+  public Predicate<B> getRightNodeFilter() {
+    return rightNodeFilter;
+  }
+
+  /** {@return the filter for pairs of node values} */
+  public BiPredicate<A, B> getPairNodeFilter() {
+    return pairNodeFilter;
+  }
+
+  /** {@return the pair cost function, or null if unset} */
+  public ToLongBiFunction<A, B> getPairNodeCost() {
+    return pairNodeCost;
+  }
+
+  /** {@return the assignment candidate ID function, or null if unset} */
+  public BiFunction<LID, RID, CID> getAssignmentCandidateId() {
+    return assignmentCandidateId;
   }
 }

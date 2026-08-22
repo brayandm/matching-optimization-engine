@@ -1,5 +1,6 @@
 package io.github.brayandm.matching.core;
 
+import io.github.brayandm.matching.core.options.PairAssignmentCandidateOptions;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -75,11 +76,11 @@ public final class PreparedMatch<LID, A, RID, B, CID> {
    */
   public synchronized PreparedMatch<LID, A, RID, B, CID> generatePairAssignmentCandidates(
       PairAssignmentCandidateOptions<LID, A, RID, B, CID> options) {
-    var leftFilter = options.leftNodeFilter;
-    var rightFilter = options.rightNodeFilter;
-    var pairFilter = options.pairNodeFilter;
-    var cost = Objects.requireNonNull(options.pairNodeCost, "pairNodeCost");
-    var id = Objects.requireNonNull(options.assignmentCandidateId, "assignmentCandidateId");
+    var leftFilter = options.getLeftNodeFilter();
+    var rightFilter = options.getRightNodeFilter();
+    var pairFilter = options.getPairNodeFilter();
+    var cost = Objects.requireNonNull(options.getPairNodeCost(), "pairNodeCost");
+    var id = Objects.requireNonNull(options.getAssignmentCandidateId(), "assignmentCandidateId");
     var left = filtered(snapshot.left(), leftFilter);
     var right = filtered(snapshot.right(), rightFilter);
     var assignmentCandidates = new HashMap<>(snapshot.assignmentCandidates());

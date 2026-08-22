@@ -1,4 +1,4 @@
-package io.github.brayandm.matching.core;
+package io.github.brayandm.matching.core.options;
 
 /** Options for deleting a node that participates in default assignment candidates. */
 public final class NodeDeletionOptions {

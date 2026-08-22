@@ -1,4 +1,4 @@
-package io.github.brayandm.matching.core;
+package io.github.brayandm.matching.core.options;
 
 /** Mutable options for registering a left or right node. */
 public final class NodeOptions {

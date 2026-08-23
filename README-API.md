@@ -42,6 +42,8 @@ hashing. Operations that need multiple locks acquire the participating left node
 in ascending ID order, then the right nodes in ascending ID order, releasing in
 reverse. The participants protect the assignment candidate throughout the operation.
 
+Import `DeepCloneFunction` from `io.github.brayandm.matching.core.functions`.
+
 ```java
 @FunctionalInterface
 public interface DeepCloneFunction<T> {

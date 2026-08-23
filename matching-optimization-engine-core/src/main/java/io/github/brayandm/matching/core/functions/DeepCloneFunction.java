@@ -1,4 +1,4 @@
-package io.github.brayandm.matching.core;
+package io.github.brayandm.matching.core.functions;
 
 /**
  * Copies a node value without sharing mutable state with the input. Implementations must be safe to

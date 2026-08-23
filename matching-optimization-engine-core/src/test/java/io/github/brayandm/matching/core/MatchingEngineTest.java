@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.brayandm.matching.core.options.MatchPreparationOptions;
+import io.github.brayandm.matching.core.options.MatchPreparationOptions.NodeSelection;
 import io.github.brayandm.matching.core.options.NodeOptions;
 import io.github.brayandm.matching.core.options.PairAssignmentCandidateOptions;
 import io.github.brayandm.matching.core.policies.DefaultAssignmentCandidatePolicy;

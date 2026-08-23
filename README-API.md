@@ -79,7 +79,8 @@ signed cost for the entire group or pair.
 | `addLeftNodeFilter(Predicate<A> filter)`                  | Narrows the selected left nodes. Multiple filters must all pass.  |
 | `addRightNodeFilter(Predicate<B> filter)`                 | Narrows the selected right nodes. Multiple filters must all pass. |
 
-Create preparation options with `new MatchPreparationOptions<>()`. Import the
+Create preparation options with `new MatchPreparationOptions<>()`. Import
+`NodeSelection` from `io.github.brayandm.matching.core.options.MatchPreparationOptions.NodeSelection`. Import the
 three policy enums from `io.github.brayandm.matching.core.policies`.
 
 | Setter                                                                  | Values and default                                                     |

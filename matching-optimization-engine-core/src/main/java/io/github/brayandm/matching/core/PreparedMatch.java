@@ -1,6 +1,7 @@
 package io.github.brayandm.matching.core;
 
 import io.github.brayandm.matching.core.options.PairAssignmentCandidateOptions;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -153,5 +154,18 @@ public final class PreparedMatch<LID, A, RID, B, CID> {
 
   synchronized MatchSnapshot<LID, A, RID, B, CID> snapshot() {
     return snapshot;
+  }
+
+  record MatchSnapshot<LID, A, RID, B, CID>(
+      Map<LID, NodeValue<A>> left,
+      Map<RID, NodeValue<B>> right,
+      Map<CID, AssignmentCandidate<LID, RID, CID>> assignmentCandidates) {
+    MatchSnapshot {
+      left = Collections.unmodifiableMap(left);
+      right = Collections.unmodifiableMap(right);
+      assignmentCandidates = Collections.unmodifiableMap(assignmentCandidates);
+    }
+
+    record NodeValue<T>(T value, int capacity, long priority, boolean required) {}
   }
 }

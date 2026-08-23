@@ -1,5 +1,6 @@
 package io.github.brayandm.matching.core;
 
+import io.github.brayandm.matching.core.PreparedMatch.MatchSnapshot;
 import io.github.brayandm.matching.core.functions.DeepCloneFunction;
 import io.github.brayandm.matching.core.options.MatchPreparationOptions;
 import io.github.brayandm.matching.core.options.MatchPreparationOptions.NodeSelection;

@@ -70,7 +70,7 @@ signed cost for the entire group or pair.
 
 ## 2. Open a run and filter its nodes
 
-`prepareMatch` returns a `PreparedMatch`. All filters and assignment candidate operations return the same prepared match. Call them in any order.
+`prepareMatch` returns a `MatchingSession`. All filters and assignment candidate operations return the same prepared match. Call them in any order.
 
 | Method                                                    | Behavior                                                          |
 | --------------------------------------------------------- | ----------------------------------------------------------------- |
@@ -163,7 +163,7 @@ group assignment candidate is removed as a whole.
 ## 5. Planned execution API
 
 Solver integration is planned. These methods will use the nodes and assignment
-candidates present in `PreparedMatch` at the time of execution.
+candidates present in `MatchingSession` at the time of execution.
 
 | Method                                            | Behavior                                                                                                                                |
 | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |

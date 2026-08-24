@@ -19,10 +19,10 @@ import java.util.function.Predicate;
  * @param <B> right value type
  * @param <CID> assignment candidate ID type
  */
-public final class PreparedMatch<LID, A, RID, B, CID> {
+public final class MatchingSession<LID, A, RID, B, CID> {
   private MatchSnapshot<LID, A, RID, B, CID> snapshot;
 
-  PreparedMatch(MatchSnapshot<LID, A, RID, B, CID> snapshot) {
+  MatchingSession(MatchSnapshot<LID, A, RID, B, CID> snapshot) {
     this.snapshot = snapshot;
   }
 
@@ -32,7 +32,7 @@ public final class PreparedMatch<LID, A, RID, B, CID> {
    * @param filter a predicate over captured left values
    * @return this match
    */
-  public synchronized PreparedMatch<LID, A, RID, B, CID> addLeftNodeFilter(
+  public synchronized MatchingSession<LID, A, RID, B, CID> addLeftNodeFilter(
       Predicate<A> filter) {
     retain(filtered(snapshot.left(), filter), snapshot.right());
     return this;
@@ -44,7 +44,7 @@ public final class PreparedMatch<LID, A, RID, B, CID> {
    * @param filter a predicate over captured right values
    * @return this match
    */
-  public synchronized PreparedMatch<LID, A, RID, B, CID> addRightNodeFilter(
+  public synchronized MatchingSession<LID, A, RID, B, CID> addRightNodeFilter(
       Predicate<B> filter) {
     retain(snapshot.left(), filtered(snapshot.right(), filter));
     return this;
@@ -56,7 +56,7 @@ public final class PreparedMatch<LID, A, RID, B, CID> {
    * @param assignmentCandidate the assignment candidate to add
    * @return this match
    */
-  public synchronized PreparedMatch<LID, A, RID, B, CID> addAssignmentCandidate(
+  public synchronized MatchingSession<LID, A, RID, B, CID> addAssignmentCandidate(
       AssignmentCandidate<LID, RID, CID> assignmentCandidate) {
     Objects.requireNonNull(assignmentCandidate);
     if (hasMissingParticipants(snapshot.left(), snapshot.right(), assignmentCandidate)) {
@@ -75,7 +75,7 @@ public final class PreparedMatch<LID, A, RID, B, CID> {
    * @param options the filters, cost function and ID function for this call
    * @return this match
    */
-  public synchronized PreparedMatch<LID, A, RID, B, CID> generatePairAssignmentCandidates(
+  public synchronized MatchingSession<LID, A, RID, B, CID> generatePairAssignmentCandidates(
       PairAssignmentCandidateOptions<LID, A, RID, B, CID> options) {
     var leftFilter = options.getLeftNodeFilter();
     var rightFilter = options.getRightNodeFilter();
@@ -110,7 +110,7 @@ public final class PreparedMatch<LID, A, RID, B, CID> {
    * @param filter a predicate over the current assignment candidates
    * @return this match
    */
-  public synchronized PreparedMatch<LID, A, RID, B, CID> addAssignmentCandidateFilter(
+  public synchronized MatchingSession<LID, A, RID, B, CID> addAssignmentCandidateFilter(
       Predicate<AssignmentCandidate<LID, RID, CID>> filter) {
     Objects.requireNonNull(filter);
     var assignmentCandidates = new HashMap<>(snapshot.assignmentCandidates());

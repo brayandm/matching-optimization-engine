@@ -89,7 +89,7 @@ class MatchingEngineTest {
   }
 
   @Test
-  void preparedMatchFiltersAndGeneratesInCallOrder() {
+  void matchingSessionFiltersAndGeneratesInCallOrder() {
     var engine = new MatchingEngine<Integer, String, Integer, String, String>(v -> v, v -> v);
     engine.addLeftNode(1, "keep", new NodeOptions());
     engine.addLeftNode(2, "drop", new NodeOptions());
@@ -119,7 +119,7 @@ class MatchingEngineTest {
   }
 
   @Test
-  void preparedMatchSerializesFilteringAndSnapshotReads() throws Exception {
+  void matchingSessionSerializesFilteringAndSnapshotReads() throws Exception {
     var engine = new MatchingEngine<Integer, String, Integer, String, String>(v -> v, v -> v);
     engine.addLeftNode(1, "left", new NodeOptions());
     var match = engine.prepareMatch();

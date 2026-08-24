@@ -1,6 +1,6 @@
 package io.github.brayandm.matching.core;
 
-import io.github.brayandm.matching.core.PreparedMatch.MatchSnapshot;
+import io.github.brayandm.matching.core.MatchingSession.MatchSnapshot;
 import io.github.brayandm.matching.core.functions.DeepCloneFunction;
 import io.github.brayandm.matching.core.options.MatchPreparationOptions;
 import io.github.brayandm.matching.core.options.MatchPreparationOptions.NodeSelection;
@@ -232,7 +232,7 @@ public final class MatchingEngine<
    *
    * @return the prepared match
    */
-  public PreparedMatch<LID, A, RID, B, CID> prepareMatch() {
+  public MatchingSession<LID, A, RID, B, CID> prepareMatch() {
     return prepareMatch(new MatchPreparationOptions<>());
   }
 
@@ -242,7 +242,7 @@ public final class MatchingEngine<
    * @param options selection and consistency settings
    * @return the prepared match
    */
-  public PreparedMatch<LID, A, RID, B, CID> prepareMatch(
+  public MatchingSession<LID, A, RID, B, CID> prepareMatch(
       MatchPreparationOptions<LID, RID> options) {
     var leftSelection = options.getLeftNodeSelection();
     var rightSelection = options.getRightNodeSelection();
@@ -269,7 +269,7 @@ public final class MatchingEngine<
           }
         }
       }
-      return new PreparedMatch<>(
+      return new MatchingSession<>(
           new MatchSnapshot<>(capturedLeft, capturedRight, capturedAssignmentCandidates));
     } finally {
       if (global) this.lock.writeLock().unlock();

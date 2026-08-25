@@ -232,8 +232,8 @@ public final class MatchingEngine<
    *
    * @return the prepared match
    */
-  public MatchingSession<LID, A, RID, B, CID> prepareMatch() {
-    return prepareMatch(new MatchPreparationOptions<>());
+  public MatchingSession<LID, A, RID, B, CID> createMatchingSession() {
+    return createMatchingSession(new MatchPreparationOptions<>());
   }
 
   /**
@@ -242,7 +242,7 @@ public final class MatchingEngine<
    * @param options selection and consistency settings
    * @return the prepared match
    */
-  public MatchingSession<LID, A, RID, B, CID> prepareMatch(
+  public MatchingSession<LID, A, RID, B, CID> createMatchingSession(
       MatchPreparationOptions<LID, RID> options) {
     var leftSelection = options.getLeftNodeSelection();
     var rightSelection = options.getRightNodeSelection();

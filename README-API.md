@@ -70,14 +70,14 @@ signed cost for the entire group or pair.
 
 ## 2. Open a run and filter its nodes
 
-`prepareMatch` returns a `MatchingSession`. All filters and assignment candidate operations return the same prepared match. Call them in any order.
+`createMatchingSession` returns a `MatchingSession`. All filters and assignment candidate operations return the same prepared match. Call them in any order.
 
-| Method                                                    | Behavior                                                          |
-| --------------------------------------------------------- | ----------------------------------------------------------------- |
-| `prepareMatch()`                                          | Prepares a match with the default options.                        |
-| `prepareMatch(MatchPreparationOptions<LID, RID> options)` | Captures a run using the supplied preparation options.            |
-| `addLeftNodeFilter(Predicate<A> filter)`                  | Narrows the selected left nodes. Multiple filters must all pass.  |
-| `addRightNodeFilter(Predicate<B> filter)`                 | Narrows the selected right nodes. Multiple filters must all pass. |
+| Method                                                              | Behavior                                                          |
+| ------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| `createMatchingSession()`                                           | Prepares a match with the default options.                        |
+| `createMatchingSession(MatchPreparationOptions<LID, RID> options)`  | Captures a run using the supplied preparation options.            |
+| `addLeftNodeFilter(Predicate<A> filter)`                            | Narrows the selected left nodes. Multiple filters must all pass.  |
+| `addRightNodeFilter(Predicate<B> filter)`                           | Narrows the selected right nodes. Multiple filters must all pass. |
 
 Create preparation options with `new MatchPreparationOptions<>()`. Import
 `NodeSelection` from `io.github.brayandm.matching.core.options.MatchPreparationOptions.NodeSelection`. Import the
@@ -228,7 +228,7 @@ void prepareJobMatch(MatchingEngine<Integer, Worker, Long, Job, String> matching
     matchingEngine.addAssignmentCandidate(new AssignmentCandidate<>(
         "ana-job-1", Set.of(1), Set.of(10L), 30));
 
-    var run = matchingEngine.prepareMatch(
+    var run = matchingEngine.createMatchingSession(
         new MatchPreparationOptions<Integer, Long>()
             .setLeftNodeSelection(NodeSelection.only(Set.of(1))))
         .generatePairAssignmentCandidates(
@@ -250,7 +250,7 @@ void matchBeforeRemoval(MatchingEngine<Integer, Worker, Long, Job, String> match
                         Worker updatedAna) {
     matchingEngine.updateLeftNode(1, updatedAna);
 
-    var run = matchingEngine.prepareMatch(
+    var run = matchingEngine.createMatchingSession(
         new MatchPreparationOptions<Integer, Long>()
             .setLeftNodeSelection(NodeSelection.only(Set.of(1)))
             .setSnapshotMode(SnapshotLockPolicy.PER_ELEMENT_LOCK));
@@ -312,7 +312,7 @@ void runDispatchExamples() {
         "closed-job", Set.of(1), Set.of(40L), 15));
 
     // Run 1. Mix defaults, generated pairs and a one-off group assignment candidate.
-    var dispatch = engine.prepareMatch(
+    var dispatch = engine.createMatchingSession(
         new MatchPreparationOptions<Integer, Long>()
             .setLeftNodeSelection(NodeSelection.only(Set.of(1, 2, 3))))
         .addLeftNodeFilter(Worker::available)
@@ -335,7 +335,7 @@ void runDispatchExamples() {
     engine.updateRightNode(30L, new Job("electrical", true, true, 2));
 
     // Run 2. Price every pair in a narrower scope using the updated values.
-    var freshQuote = engine.prepareMatch(
+    var freshQuote = engine.createMatchingSession(
         new MatchPreparationOptions<Integer, Long>()
             .setLeftNodeSelection(NodeSelection.only(Set.of(1)))
             .setRightNodeSelection(NodeSelection.only(Set.of(10L, 30L)))
@@ -347,7 +347,7 @@ void runDispatchExamples() {
                 .setAssignmentCandidateId((workerId, jobId) -> "quote:" + workerId + ":" + jobId));
 
     // Run 3. Capture the nodes and default assignment candidates before cleanup.
-    var beforeCleanup = engine.prepareMatch();
+    var beforeCleanup = engine.createMatchingSession();
     engine.deleteAssignmentCandidate("closed-job");
     engine.deleteRightNode(40L);
     engine.deleteLeftNode(3);
@@ -355,7 +355,7 @@ void runDispatchExamples() {
     // beforeCleanup still contains both default assignment candidates.
 
     // Run 4. A new run sees the cleaned-up structure.
-    var defaultsOnly = engine.prepareMatch();
+    var defaultsOnly = engine.createMatchingSession();
     // Contains inspection. The service bundle and generated pairs were local
     // to their respective matches.
 }

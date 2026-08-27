@@ -1,16 +1,22 @@
 package io.github.brayandm.matching.core;
 
+import io.github.brayandm.matching.core.MatchingResult.Capacity;
+import io.github.brayandm.matching.core.MatchingResult.CapacityChange;
 import io.github.brayandm.matching.core.MatchingSession.MatchSnapshot;
 import io.github.brayandm.matching.core.functions.DeepCloneFunction;
 import io.github.brayandm.matching.core.options.MatchPreparationOptions;
 import io.github.brayandm.matching.core.options.MatchPreparationOptions.NodeSelection;
+import io.github.brayandm.matching.core.options.MatchingEngineOptions;
 import io.github.brayandm.matching.core.options.NodeDeletionOptions;
 import io.github.brayandm.matching.core.options.NodeOptions;
 import io.github.brayandm.matching.core.policies.DefaultAssignmentCandidatePolicy;
+import io.github.brayandm.matching.core.policies.ExhaustedNodePolicy;
 import io.github.brayandm.matching.core.policies.MissingNodePolicy;
 import io.github.brayandm.matching.core.policies.SnapshotLockPolicy;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -21,6 +27,7 @@ import java.util.concurrent.locks.ReentrantReadWriteLock;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.IntUnaryOperator;
 
 /**
  * Stores left nodes, right nodes and registered assignment candidates across match runs.
@@ -34,6 +41,7 @@ import java.util.function.Function;
 public final class MatchingEngine<
     LID extends Comparable<? super LID>, A, RID extends Comparable<? super RID>, B, CID> {
   private final ReentrantReadWriteLock lock = new ReentrantReadWriteLock(true);
+  private final ExhaustedNodePolicy exhaustedNodePolicy;
   private final NodeRegistry<LID, A> leftNodes;
   private final NodeRegistry<RID, B> rightNodes;
   private final ConcurrentHashMap<CID, AssignmentCandidate<LID, RID, CID>> assignmentCandidates =
@@ -47,6 +55,21 @@ public final class MatchingEngine<
    */
   public MatchingEngine(
       DeepCloneFunction<A> leftNodeDeepClone, DeepCloneFunction<B> rightNodeDeepClone) {
+    this(leftNodeDeepClone, rightNodeDeepClone, new MatchingEngineOptions());
+  }
+
+  /**
+   * Creates an empty engine using the supplied settings.
+   *
+   * @param leftNodeDeepClone copy function for left values
+   * @param rightNodeDeepClone copy function for right values
+   * @param options engine settings copied at construction
+   */
+  public MatchingEngine(
+      DeepCloneFunction<A> leftNodeDeepClone,
+      DeepCloneFunction<B> rightNodeDeepClone,
+      MatchingEngineOptions options) {
+    exhaustedNodePolicy = Objects.requireNonNull(options, "options").getExhaustedNodePolicy();
     leftNodes = new NodeRegistry<>("left", leftNodeDeepClone);
     rightNodes = new NodeRegistry<>("right", rightNodeDeepClone);
   }
@@ -91,6 +114,84 @@ public final class MatchingEngine<
    */
   public void updateRightNode(RID id, B value) {
     rightNodes.update(id, value);
+  }
+
+  /**
+   * Sets the remaining capacity of a left node.
+   *
+   * @param id left node ID
+   * @param capacity the new nonnegative capacity, including reserved units
+   */
+  public void setLeftNodeCapacity(LID id, int capacity) {
+    requireNonnegativeCapacity(capacity);
+    changeLeftNodeCapacity(id, ignored -> capacity);
+  }
+
+  /**
+   * Adds units to the remaining capacity of a left node.
+   *
+   * @param id left node ID
+   * @param amount the nonnegative number of units
+   */
+  public void addLeftNodeCapacity(LID id, int amount) {
+    requireNonnegativeCapacity(amount);
+    changeLeftNodeCapacity(id, current -> Math.addExact(current, amount));
+  }
+
+  /**
+   * Subtracts unreserved units from the remaining capacity of a left node.
+   *
+   * @param id left node ID
+   * @param amount the nonnegative number of units
+   */
+  public void subtractLeftNodeCapacity(LID id, int amount) {
+    requireNonnegativeCapacity(amount);
+    changeLeftNodeCapacity(id, current -> current - amount);
+  }
+
+  /**
+   * Sets the remaining capacity of a right node.
+   *
+   * @param id right node ID
+   * @param capacity the new nonnegative capacity, including reserved units
+   */
+  public void setRightNodeCapacity(RID id, int capacity) {
+    requireNonnegativeCapacity(capacity);
+    changeRightNodeCapacity(id, ignored -> capacity);
+  }
+
+  /**
+   * Adds units to the remaining capacity of a right node.
+   *
+   * @param id right node ID
+   * @param amount the nonnegative number of units
+   */
+  public void addRightNodeCapacity(RID id, int amount) {
+    requireNonnegativeCapacity(amount);
+    changeRightNodeCapacity(id, current -> Math.addExact(current, amount));
+  }
+
+  /**
+   * Subtracts unreserved units from the remaining capacity of a right node.
+   *
+   * @param id right node ID
+   * @param amount the nonnegative number of units
+   */
+  public void subtractRightNodeCapacity(RID id, int amount) {
+    requireNonnegativeCapacity(amount);
+    changeRightNodeCapacity(id, current -> current - amount);
+  }
+
+  private void changeLeftNodeCapacity(LID id, IntUnaryOperator change) {
+    leftNodes.mutateCapacity(id, change, () -> deleteExhaustedNodes(Set.of(id), Set.of()));
+  }
+
+  private void changeRightNodeCapacity(RID id, IntUnaryOperator change) {
+    rightNodes.mutateCapacity(id, change, () -> deleteExhaustedNodes(Set.of(), Set.of(id)));
+  }
+
+  private static void requireNonnegativeCapacity(int capacity) {
+    if (capacity < 0) throw new IllegalArgumentException("Capacity must be nonnegative");
   }
 
   /**
@@ -250,6 +351,8 @@ public final class MatchingEngine<
         options.getDefaultAssignmentCandidates() == DefaultAssignmentCandidatePolicy.INCLUDE;
     var missingNodePolicy = options.getMissingNodePolicy();
     boolean global = options.getSnapshotMode() == SnapshotLockPolicy.GLOBAL_LOCK;
+    var consumptionPolicy = options.getNodeConsumptionPolicy();
+    MatchSnapshot<LID, A, RID, B, CID> snapshot;
     if (global) this.lock.writeLock().lock();
     try {
       var leftIds = leftSelection.isAll() ? leftNodes.copyIds() : leftSelection.getIds();
@@ -269,11 +372,55 @@ public final class MatchingEngine<
           }
         }
       }
-      return new MatchingSession<>(
-          new MatchSnapshot<>(capturedLeft, capturedRight, capturedAssignmentCandidates));
+      snapshot = new MatchSnapshot<>(capturedLeft, capturedRight, capturedAssignmentCandidates);
     } finally {
       if (global) this.lock.writeLock().unlock();
     }
+    return new MatchingSession<>(
+        snapshot, consumptionPolicy, (capacity, change) -> changeCapacity(snapshot, capacity, change));
+  }
+
+  private boolean changeCapacity(
+      MatchSnapshot<LID, A, RID, B, CID> snapshot,
+      Capacity<LID, RID> capacity,
+      CapacityChange change) {
+    return withParticipantLocks(
+        capacity.left().keySet(),
+        capacity.right().keySet(),
+        true,
+        () -> {
+          if (leftNodes.rejectsCapacityChange(snapshot.left(), capacity.left(), change)
+              || rightNodes.rejectsCapacityChange(snapshot.right(), capacity.right(), change)) {
+            return false;
+          }
+          write(
+              () -> {
+                leftNodes.changeCapacity(capacity.left(), change);
+                rightNodes.changeCapacity(capacity.right(), change);
+                if (exhaustedNodePolicy == ExhaustedNodePolicy.DELETE
+                    && (change == CapacityChange.CONSUME || change == CapacityChange.CONSUME_RESERVED)) {
+                  deleteExhaustedNodes(capacity.left().keySet(), capacity.right().keySet());
+                }
+              });
+          return true;
+        });
+  }
+
+  private void deleteExhaustedNodes(Set<LID> changedLeft, Set<RID> changedRight) {
+    var exhaustedLeft = leftNodes.exhaustedIds(changedLeft);
+    var exhaustedRight = rightNodes.exhaustedIds(changedRight);
+    if (exhaustedLeft.isEmpty() && exhaustedRight.isEmpty()) return;
+
+    // Every affected assignment candidate has a participant locked by this capacity change.
+    // Conditional removal also handles concurrent removal of another participant.
+    for (var assignmentCandidate : assignmentCandidates.values()) {
+      if (!Collections.disjoint(exhaustedLeft, assignmentCandidate.leftIds())
+          || !Collections.disjoint(exhaustedRight, assignmentCandidate.rightIds())) {
+        assignmentCandidates.remove(assignmentCandidate.id(), assignmentCandidate);
+      }
+    }
+    exhaustedLeft.forEach(leftNodes.nodes::remove);
+    exhaustedRight.forEach(rightNodes.nodes::remove);
   }
 
   private static boolean failsForMissingNode(
@@ -309,6 +456,8 @@ public final class MatchingEngine<
     try {
       if (registry.nodes.get(id) != target) throw registry.unknown(id);
       if (target.deleting) throw registry.deleting(id);
+      if (target.reservedCapacity != 0)
+        throw new IllegalStateException("Reserved " + registry.name + " node: " + id);
       referencingAssignmentCandidates = referencingAssignmentCandidates(id, assignmentCandidateNodeIds);
       if (!referencingAssignmentCandidates.isEmpty()
           && !options.isDeleteReferencingAssignmentCandidates())
@@ -349,11 +498,12 @@ public final class MatchingEngine<
     }
   }
 
-  private static final class Node<T> {
+  static final class Node<T> {
     private final ReentrantLock lock = new ReentrantLock();
     private T value;
     private boolean deleting;
-    private final int capacity;
+    private int capacity;
+    private int reservedCapacity;
     private final long priority;
     private final boolean required;
 
@@ -366,7 +516,11 @@ public final class MatchingEngine<
 
     MatchSnapshot.NodeValue<T> snapshot(DeepCloneFunction<T> copy) {
       return new MatchSnapshot.NodeValue<>(
-          Objects.requireNonNull(copy.deepClone(value)), capacity, priority, required);
+          Objects.requireNonNull(copy.deepClone(value)),
+          capacity - reservedCapacity,
+          priority,
+          required,
+          this);
     }
   }
 
@@ -421,6 +575,66 @@ public final class MatchingEngine<
       } finally {
         node.lock.unlock();
       }
+    }
+
+    void mutateCapacity(ID id, IntUnaryOperator change, Runnable deleteExhausted) {
+      mutate(
+          id,
+          node -> {
+            if (node.deleting) throw deleting(id);
+            int previous = node.capacity;
+            int capacity = change.applyAsInt(previous);
+            requireNonnegativeCapacity(capacity);
+            if (capacity < node.reservedCapacity)
+              throw new IllegalStateException(
+                  "Capacity below reserved units for " + name + " node: " + id);
+            node.capacity = capacity;
+            if (previous > 0 && capacity == 0 && exhaustedNodePolicy == ExhaustedNodePolicy.DELETE) {
+              deleteExhausted.run();
+            }
+          });
+    }
+
+    boolean rejectsCapacityChange(
+        Map<ID, MatchSnapshot.NodeValue<T>> captured,
+        Map<ID, Integer> units,
+        CapacityChange change) {
+      for (var entry : units.entrySet()) {
+        var node = nodes.get(entry.getKey());
+        if (node.deleting || node != captured.get(entry.getKey()).original()) return true;
+        int available =
+            switch (change) {
+              case RESERVE, CONSUME -> node.capacity - node.reservedCapacity;
+              case RELEASE, CONSUME_RESERVED -> node.reservedCapacity;
+            };
+        if (entry.getValue() > available) return true;
+      }
+      return false;
+    }
+
+    void changeCapacity(Map<ID, Integer> units, CapacityChange change) {
+      units.forEach(
+          (id, count) -> {
+            var node = nodes.get(id);
+            switch (change) {
+              case RESERVE -> node.reservedCapacity += count;
+              case RELEASE -> node.reservedCapacity -= count;
+              case CONSUME -> node.capacity -= count;
+              case CONSUME_RESERVED -> {
+                node.reservedCapacity -= count;
+                node.capacity -= count;
+              }
+            }
+          });
+    }
+
+    Set<ID> exhaustedIds(Set<ID> changedIds) {
+      var exhausted = new HashSet<ID>();
+      for (ID id : changedIds) {
+        var node = nodes.get(id);
+        if (node.capacity == 0 && node.reservedCapacity == 0) exhausted.add(id);
+      }
+      return exhausted;
     }
 
     Set<ID> copyIds() {

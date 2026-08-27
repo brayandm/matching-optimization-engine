@@ -10,6 +10,7 @@ import io.github.brayandm.matching.core.options.NodeOptions;
 import io.github.brayandm.matching.core.options.PairAssignmentCandidateOptions;
 import io.github.brayandm.matching.core.policies.DefaultAssignmentCandidatePolicy;
 import io.github.brayandm.matching.core.policies.MissingNodePolicy;
+import io.github.brayandm.matching.core.policies.NodeConsumptionPolicy;
 import io.github.brayandm.matching.core.policies.SnapshotLockPolicy;
 import java.util.ArrayList;
 import java.util.List;
@@ -43,7 +44,7 @@ class MatchingEngineTest {
     assertThrows(IllegalArgumentException.class, () -> engine.addLeftNode(1, value, options));
     assertThrows(IllegalStateException.class, () -> engine.deleteRightNode(2));
     var prepared =
-        engine.createMatchingSession(new MatchPreparationOptions<Integer, Integer>().setSnapshotMode(mode));
+        engine.createMatchingSession(MatchingEngineTest.<Integer, Integer>manualOptions().setSnapshotMode(mode));
     engine.updateLeftNode(1, List.of("busy"));
     engine.updateRightNode(1, "changed");
     engine.deleteAssignmentCandidate("group");
@@ -60,7 +61,7 @@ class MatchingEngineTest {
     prepared.addLeftNodeFilter(v -> !v.isEmpty()).addRightNodeFilter("one"::equals);
     assertTrue(prepared.snapshot().assignmentCandidates().isEmpty());
     assertEquals(Set.of(1), prepared.snapshot().right().keySet());
-    assertTrue(engine.createMatchingSession().snapshot().left().isEmpty());
+    assertTrue(engine.createMatchingSession(manualOptions()).snapshot().left().isEmpty());
   }
 
   @ParameterizedTest
@@ -71,7 +72,7 @@ class MatchingEngineTest {
     engine.addRightNode(2, "right", new NodeOptions());
     var original = new AssignmentCandidate<>("pair", Set.of(1), Set.of(2), 4);
     engine.addAssignmentCandidate(original);
-    var options = new MatchPreparationOptions<Integer, Integer>().setSnapshotMode(mode);
+    var options = MatchingEngineTest.<Integer, Integer>manualOptions().setSnapshotMode(mode);
 
     var before = engine.createMatchingSession(options).snapshot();
     engine.updateAssignmentCandidateCost("pair", -3);
@@ -94,7 +95,7 @@ class MatchingEngineTest {
     engine.addLeftNode(1, "keep", new NodeOptions());
     engine.addLeftNode(2, "drop", new NodeOptions());
     engine.addRightNode(10, "job", new NodeOptions());
-    var run = engine.createMatchingSession();
+    var run = engine.createMatchingSession(manualOptions());
     var options =
         new PairAssignmentCandidateOptions<Integer, String, Integer, String, String>()
             .setPairNodeCost((left, right) -> left.length() + right.length())
@@ -115,14 +116,14 @@ class MatchingEngineTest {
         .generatePairAssignmentCandidates(options)
         .addAssignmentCandidate(new AssignmentCandidate<>("explicit", Set.of(1), Set.of(10), 0));
     assertEquals(Set.of("1:10", "explicit"), run.snapshot().assignmentCandidates().keySet());
-    assertTrue(engine.createMatchingSession().snapshot().assignmentCandidates().isEmpty());
+    assertTrue(engine.createMatchingSession(manualOptions()).snapshot().assignmentCandidates().isEmpty());
   }
 
   @Test
   void matchingSessionSerializesFilteringAndSnapshotReads() throws Exception {
     var engine = new MatchingEngine<Integer, String, Integer, String, String>(v -> v, v -> v);
     engine.addLeftNode(1, "left", new NodeOptions());
-    var match = engine.createMatchingSession();
+    var match = engine.createMatchingSession(manualOptions());
     var filterEntered = new CountDownLatch(1);
     var releaseFilter = new CountDownLatch(1);
     var readStarted = new CountDownLatch(1);
@@ -172,7 +173,7 @@ class MatchingEngineTest {
                 new AssignmentCandidate<>("missing", Set.of(1), Set.of(2L), 0)));
     engine.addAssignmentCandidate(new AssignmentCandidate<>("ok", Set.of(1), Set.of(1L), 0));
     var opts =
-        new MatchPreparationOptions<Integer, Long>()
+        MatchingEngineTest.<Integer, Long>manualOptions()
             .setDefaultAssignmentCandidates(DefaultAssignmentCandidatePolicy.EXCLUDE);
     assertTrue(engine.createMatchingSession(opts).snapshot().assignmentCandidates().isEmpty());
     opts.setLeftNodeSelection(NodeSelection.only(Set.of()));
@@ -188,7 +189,7 @@ class MatchingEngineTest {
     engine.addLeftNode(1, "left", new NodeOptions());
     engine.addRightNode(2, "right", new NodeOptions());
     var options =
-        new MatchPreparationOptions<Integer, Integer>()
+        MatchingEngineTest.<Integer, Integer>manualOptions()
             .setSnapshotMode(mode)
             .setLeftNodeSelection(NodeSelection.only(Set.of(1, 3)))
             .setRightNodeSelection(NodeSelection.only(Set.of(2, 4)))
@@ -223,7 +224,7 @@ class MatchingEngineTest {
     engine.addRightNode(1, "deleted", new NodeOptions());
     engine.addRightNode(2, "kept", new NodeOptions());
     var options =
-        new MatchPreparationOptions<Integer, Integer>()
+        MatchingEngineTest.<Integer, Integer>manualOptions()
             .setSnapshotMode(SnapshotLockPolicy.PER_ELEMENT_LOCK)
             .setMissingNodePolicy(policy);
     capturing.set(true);
@@ -304,7 +305,7 @@ class MatchingEngineTest {
       }
       insertion.get(5, TimeUnit.SECONDS);
     }
-    assertEquals(Set.of(first, second), engine.createMatchingSession().snapshot().left().keySet());
+    assertEquals(Set.of(first, second), engine.createMatchingSession(manualOptions()).snapshot().left().keySet());
   }
 
   @ParameterizedTest
@@ -336,7 +337,7 @@ class MatchingEngineTest {
           threads.submit(
               () ->
                   engine.createMatchingSession(
-                      new MatchPreparationOptions<Integer, Integer>().setSnapshotMode(mode)));
+                      MatchingEngineTest.<Integer, Integer>manualOptions().setSnapshotMode(mode)));
       try {
         assertTrue(entered.await(5, TimeUnit.SECONDS));
         var started = new CountDownLatch(1);
@@ -359,5 +360,10 @@ class MatchingEngineTest {
           mode == SnapshotLockPolicy.GLOBAL_LOCK ? "old" : "new",
           snapshot.get(5, TimeUnit.SECONDS).snapshot().right().get(2).value());
     }
+  }
+
+  private static <LID, RID> MatchPreparationOptions<LID, RID> manualOptions() {
+    return new MatchPreparationOptions<LID, RID>()
+        .setNodeConsumptionPolicy(NodeConsumptionPolicy.MANUAL_CONSUME);
   }
 }

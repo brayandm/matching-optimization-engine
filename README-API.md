@@ -4,7 +4,7 @@ Design draft for a reusable bipartite matching structure. `LID` and `RID` are
 the ID types for the two sides, `A` and `B` are their domain value types, and
 `CID` is the assignment candidate ID type.
 
-Import the four options classes from `io.github.brayandm.matching.core.options`.
+Import the options classes from `io.github.brayandm.matching.core.options`.
 
 ## 1. Manage nodes and default assignment candidates
 
@@ -27,6 +27,12 @@ Assignment candidate IDs are unique within the base structure.
 | `addAssignmentCandidate(AssignmentCandidate<LID, RID, CID> assignmentCandidate)`                                           | Registers a default assignment candidate. All referenced nodes must exist.                                                        |
 | `updateAssignmentCandidateCost(CID id, long cost)`                                                                         | Replaces the cost of a registered assignment candidate and keeps its participants. Prepared snapshots retain their captured cost. |
 | `deleteAssignmentCandidate(CID id)`                                                                                        | Removes an existing default assignment candidate.                                                                                 |
+
+Use `setLeftNodeCapacity(id, capacity)`, `addLeftNodeCapacity(id, amount)`,
+and `subtractLeftNodeCapacity(id, amount)` to change remaining capacity on the
+left. The equivalent methods for the right use `Right` in their names. Remaining
+capacity includes reserved units. Changes reject negative values and reductions
+below the reserved amount. A reduction to zero applies `ExhaustedNodePolicy`.
 
 Updates and deletions reject unknown IDs. Node deletion rejects references by
 default. Pass `new NodeDeletionOptions().setDeleteReferencingAssignmentCandidates(true)`
@@ -160,7 +166,60 @@ The filter applies to the assignment candidates present when called. You can
 apply more filters or add new assignment candidates afterwards. A rejected
 group assignment candidate is removed as a whole.
 
-## 5. Planned execution API
+## 5. Create a result and consume capacity
+
+Pass the selected assignment candidate IDs to `session.createResult(ids)`.
+This finishes the session and returns a `MatchingResult` with the selected
+assignment candidates in input order. The selected IDs must be distinct and
+fit the capacity captured by the session. Solver integration is planned, so
+the caller currently supplies the selection.
+
+Set `MatchPreparationOptions.setNodeConsumptionPolicy(...)` with
+`NodeConsumptionPolicy` from `core.policies`.
+
+| Policy                                    | When the session is created                  | When the result is created                              |
+| ----------------------------------------- | -------------------------------------------- | ------------------------------------------------------- |
+| `MANUAL_CONSUME`                          | No capacity is reserved.                     | The caller can try to consume each selection.           |
+| `AUTO_RESERVE_MANUAL_CONSUME_AND_RELEASE` | All captured available units are reserved.   | Unused units are released. The caller decides the rest. |
+| `AUTO_RESERVE_AUTO_CONSUME` (default)     | All captured available units are reserved.   | Selected units are consumed and unused units released.  |
+
+Each selected assignment candidate uses one unit from each participant.
+Consuming decreases remaining capacity. Releasing frees reserved units and
+discards the selection. The default engine policy is `DELETE`. Pass engine
+options with `KEEP` to retain nodes with zero remaining capacity:
+
+```java
+var engine = new MatchingEngine<Integer, Worker, Long, Job, String>(
+    workerCopy, jobCopy,
+    new MatchingEngineOptions().setExhaustedNodePolicy(ExhaustedNodePolicy.KEEP));
+```
+
+`DELETE` removes exhausted nodes and all assignment candidates that reference
+them once they have zero remaining capacity and zero reserved units. Releasing
+a reservation leaves the units available. Nodes registered with zero capacity
+stay registered until explicitly removed.
+
+Other sessions capture the remaining unreserved capacity. Automatic
+reservation fails if the captured capacity is no longer available.
+
+```java
+var options = new MatchPreparationOptions<Integer, Long>()
+    .setNodeConsumptionPolicy(NodeConsumptionPolicy.AUTO_RESERVE_MANUAL_CONSUME_AND_RELEASE);
+try (var session = engine.createMatchingSession(options);
+     var result = session.createResult(List.of("inspection", "service-bundle"))) {
+    var selected = result.selectedAssignmentCandidates();
+    result.release("service-bundle");
+    boolean consumed = result.consume("inspection");
+}
+```
+
+Use `consume()` or `release()` for all pending assignment candidates and pass
+an ID for one assignment candidate. A failed consume returns `false` and
+changes no capacity. Closing an unfinished session releases its initial
+reservation. After result creation, close the result to release any pending
+reservations. Explicit node deletion rejects nodes with reserved capacity.
+
+## 6. Planned execution API
 
 Solver integration is planned. These methods will use the nodes and assignment
 candidates present in `MatchingSession` at the time of execution.
@@ -189,9 +248,9 @@ if it participates in several selected assignment candidates.
 
 The solver must satisfy all in-scope required nodes. Adjusted cost equals the
 total cost of the selected assignment candidates minus the priority of each covered node,
-counted once. `MatchingResult<LID, RID, CID>` reports selected assignment candidates,
-remaining capacity, original cost, adjusted cost, solver and status. An
-impossible requirement in a supported run returns `INFEASIBLE`.
+counted once. Solver results will also report remaining capacity, original cost,
+adjusted cost, solver and status. An impossible requirement in a supported run
+returns `INFEASIBLE`.
 
 ## Options and immutability
 
@@ -230,6 +289,7 @@ void prepareJobMatch(MatchingEngine<Integer, Worker, Long, Job, String> matching
 
     var run = matchingEngine.createMatchingSession(
         new MatchPreparationOptions<Integer, Long>()
+            .setNodeConsumptionPolicy(NodeConsumptionPolicy.MANUAL_CONSUME)
             .setLeftNodeSelection(NodeSelection.only(Set.of(1))))
         .generatePairAssignmentCandidates(
             new PairAssignmentCandidateOptions<Integer, Worker, Long, Job, String>()
@@ -252,6 +312,7 @@ void matchBeforeRemoval(MatchingEngine<Integer, Worker, Long, Job, String> match
 
     var run = matchingEngine.createMatchingSession(
         new MatchPreparationOptions<Integer, Long>()
+            .setNodeConsumptionPolicy(NodeConsumptionPolicy.MANUAL_CONSUME)
             .setLeftNodeSelection(NodeSelection.only(Set.of(1)))
             .setSnapshotMode(SnapshotLockPolicy.PER_ELEMENT_LOCK));
 
@@ -314,6 +375,7 @@ void runDispatchExamples() {
     // Run 1. Mix defaults, generated pairs and a one-off group assignment candidate.
     var dispatch = engine.createMatchingSession(
         new MatchPreparationOptions<Integer, Long>()
+            .setNodeConsumptionPolicy(NodeConsumptionPolicy.MANUAL_CONSUME)
             .setLeftNodeSelection(NodeSelection.only(Set.of(1, 2, 3))))
         .addLeftNodeFilter(Worker::available)
         .addRightNodeFilter(Job::open)
@@ -337,6 +399,7 @@ void runDispatchExamples() {
     // Run 2. Price every pair in a narrower scope using the updated values.
     var freshQuote = engine.createMatchingSession(
         new MatchPreparationOptions<Integer, Long>()
+            .setNodeConsumptionPolicy(NodeConsumptionPolicy.MANUAL_CONSUME)
             .setLeftNodeSelection(NodeSelection.only(Set.of(1)))
             .setRightNodeSelection(NodeSelection.only(Set.of(10L, 30L)))
             .setDefaultAssignmentCandidates(DefaultAssignmentCandidatePolicy.EXCLUDE)
@@ -347,7 +410,9 @@ void runDispatchExamples() {
                 .setAssignmentCandidateId((workerId, jobId) -> "quote:" + workerId + ":" + jobId));
 
     // Run 3. Capture the nodes and default assignment candidates before cleanup.
-    var beforeCleanup = engine.createMatchingSession();
+    var beforeCleanup = engine.createMatchingSession(
+        new MatchPreparationOptions<Integer, Long>()
+            .setNodeConsumptionPolicy(NodeConsumptionPolicy.MANUAL_CONSUME));
     engine.deleteAssignmentCandidate("closed-job");
     engine.deleteRightNode(40L);
     engine.deleteLeftNode(3);
@@ -355,7 +420,9 @@ void runDispatchExamples() {
     // beforeCleanup still contains both default assignment candidates.
 
     // Run 4. A new run sees the cleaned-up structure.
-    var defaultsOnly = engine.createMatchingSession();
+    var defaultsOnly = engine.createMatchingSession(
+        new MatchPreparationOptions<Integer, Long>()
+            .setNodeConsumptionPolicy(NodeConsumptionPolicy.MANUAL_CONSUME));
     // Contains inspection. The service bundle and generated pairs were local
     // to their respective matches.
 }

@@ -1,0 +1,224 @@
+package io.github.brayandm.matching.core;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import io.github.brayandm.matching.core.options.MatchPreparationOptions;
+import io.github.brayandm.matching.core.options.MatchingEngineOptions;
+import io.github.brayandm.matching.core.options.NodeDeletionOptions;
+import io.github.brayandm.matching.core.options.NodeOptions;
+import io.github.brayandm.matching.core.policies.ExhaustedNodePolicy;
+import io.github.brayandm.matching.core.policies.NodeConsumptionPolicy;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.Test;
+
+class MatchingResultTest {
+  @Test
+  void competingResultsCannotPartiallyConsumeTheSameCapacity() throws Exception {
+    var engine = engine(1);
+    var first = engine.createMatchingSession(manualOptions()).createResult(List.of("first"));
+    var second = engine.createMatchingSession(manualOptions()).createResult(List.of("second"));
+    var start = new CountDownLatch(1);
+    try (var threads = Executors.newFixedThreadPool(2)) {
+      var firstConsumption =
+          threads.submit(
+              () -> {
+                assertTrue(start.await(5, TimeUnit.SECONDS));
+                return first.consume();
+              });
+      var secondConsumption =
+          threads.submit(
+              () -> {
+                assertTrue(start.await(5, TimeUnit.SECONDS));
+                return second.consume();
+              });
+      start.countDown();
+      boolean wonFirst = firstConsumption.get(5, TimeUnit.SECONDS);
+      assertEquals(!wonFirst, secondConsumption.get(5, TimeUnit.SECONDS));
+
+      var snapshot = engine.createMatchingSession(manualOptions()).snapshot();
+      assertEquals(0, snapshot.left().get(1).capacity());
+      assertEquals(wonFirst ? 0 : 1, snapshot.right().get(1).capacity());
+      assertEquals(wonFirst ? 1 : 0, snapshot.right().get(2).capacity());
+    }
+  }
+
+  @Test
+  void reservedResultCanReleaseAndConsumeItemsSharingANode() {
+    var engine = engine(2);
+    var options =
+        new MatchPreparationOptions<Integer, Integer>()
+            .setNodeConsumptionPolicy(NodeConsumptionPolicy.AUTO_RESERVE_MANUAL_CONSUME_AND_RELEASE);
+    try (var session = engine.createMatchingSession(options);
+        var result = session.createResult(List.of("first", "second"))) {
+      assertEquals(List.of("first", "second"),
+          result.selectedAssignmentCandidates().stream().map(AssignmentCandidate::id).toList());
+      assertEquals(0, engine.createMatchingSession(manualOptions()).snapshot().left().get(1).capacity());
+      result.release("first");
+      assertEquals(1, engine.createMatchingSession(manualOptions()).snapshot().left().get(1).capacity());
+      assertTrue(result.consume("second"));
+      assertFalse(result.consume("second"));
+    }
+    var snapshot = engine.createMatchingSession(manualOptions()).snapshot();
+    assertEquals(1, snapshot.left().get(1).capacity());
+    assertEquals(1, snapshot.right().get(1).capacity());
+    assertEquals(0, snapshot.right().get(2).capacity());
+  }
+
+  @Test
+  void autoConsumeReleasesUnusedUnitsAndClosingAnAbandonedSessionReleasesAll() {
+    var engine = engine(2);
+    var options =
+        new MatchPreparationOptions<Integer, Integer>()
+            .setNodeConsumptionPolicy(NodeConsumptionPolicy.AUTO_RESERVE_AUTO_CONSUME);
+    try (var session = engine.createMatchingSession(options)) {
+      assertThrows(IllegalStateException.class, () -> engine.deleteLeftNode(1));
+      assertEquals(2, session.snapshot().left().get(1).capacity());
+    }
+    try (var session = engine.createMatchingSession(options)) {
+      var result = session.createResult(List.of("first"));
+      assertFalse(result.consume("first"));
+    }
+    var snapshot = engine.createMatchingSession(manualOptions()).snapshot();
+    assertEquals(1, snapshot.left().get(1).capacity());
+    assertEquals(0, snapshot.right().get(1).capacity());
+    assertEquals(1, snapshot.right().get(2).capacity());
+  }
+
+  @Test
+  void staleResultCannotConsumeAReplacementNodeWithTheSameId() {
+    var engine = engine(1);
+    var result = engine.createMatchingSession(manualOptions()).createResult(List.of("first"));
+    engine.deleteRightNode(1, new NodeDeletionOptions().setDeleteReferencingAssignmentCandidates(true));
+    engine.addRightNode(1, "replacement", new NodeOptions());
+
+    assertFalse(result.consume());
+    var snapshot = engine.createMatchingSession(manualOptions()).snapshot();
+    assertEquals(1, snapshot.left().get(1).capacity());
+    assertEquals(1, snapshot.right().get(1).capacity());
+  }
+
+  @Test
+  void deletePolicyRemovesExhaustedNodesAndAllTheirReferences() {
+    var engine =
+        engine(2, new MatchingEngineOptions().setExhaustedNodePolicy(ExhaustedNodePolicy.DELETE));
+    engine.addLeftNode(2, "other", new NodeOptions());
+    engine.addRightNode(3, "other", new NodeOptions());
+    engine.addAssignmentCandidate(new AssignmentCandidate<>("unused", Set.of(1), Set.of(3), 0));
+    engine.addAssignmentCandidate(new AssignmentCandidate<>("other", Set.of(2), Set.of(3), 0));
+    var options =
+        new MatchPreparationOptions<Integer, Integer>()
+            .setNodeConsumptionPolicy(NodeConsumptionPolicy.AUTO_RESERVE_MANUAL_CONSUME_AND_RELEASE);
+
+    try (var session = engine.createMatchingSession(options);
+        var result = session.createResult(List.of("first", "second"))) {
+      assertTrue(result.consume("first"));
+      var partial = engine.createMatchingSession(manualOptions()).snapshot();
+      assertEquals(Set.of(1, 2), partial.left().keySet());
+      assertEquals(0, partial.left().get(1).capacity());
+      assertEquals(Set.of(2, 3), partial.right().keySet());
+
+      result.release("second");
+      var released = engine.createMatchingSession(manualOptions()).snapshot();
+      assertEquals(1, released.left().get(1).capacity());
+      assertEquals(1, released.right().get(2).capacity());
+    }
+
+    assertTrue(engine.createMatchingSession(manualOptions()).createResult(List.of("second")).consume());
+    var remaining = engine.createMatchingSession(manualOptions()).snapshot();
+    assertEquals(Set.of(2), remaining.left().keySet());
+    assertEquals(Set.of(3), remaining.right().keySet());
+    assertEquals(Set.of("other"), remaining.assignmentCandidates().keySet());
+  }
+
+  @Test
+  void capacityChangesPreserveReservationsAndRejectNegativeCapacity() {
+    var engine = engine(2);
+    var options =
+        new MatchPreparationOptions<Integer, Integer>()
+            .setNodeConsumptionPolicy(NodeConsumptionPolicy.AUTO_RESERVE_MANUAL_CONSUME_AND_RELEASE);
+    try (var session = engine.createMatchingSession(options)) {
+      assertEquals(2, session.snapshot().left().get(1).capacity());
+      assertThrows(IllegalStateException.class, () -> engine.setLeftNodeCapacity(1, 1));
+      assertThrows(IllegalStateException.class, () -> engine.subtractRightNodeCapacity(1, 1));
+      engine.addLeftNodeCapacity(1, 2);
+      engine.addRightNodeCapacity(1, 2);
+      engine.subtractLeftNodeCapacity(1, 1);
+      engine.setRightNodeCapacity(1, 2);
+      var available = engine.createMatchingSession(manualOptions()).snapshot();
+      assertEquals(1, available.left().get(1).capacity());
+      assertEquals(1, available.right().get(1).capacity());
+    }
+
+    assertThrows(IllegalArgumentException.class, () -> engine.subtractLeftNodeCapacity(1, 4));
+    assertThrows(IllegalArgumentException.class, () -> engine.subtractRightNodeCapacity(1, 3));
+    engine.setLeftNodeCapacity(1, 0);
+    engine.subtractRightNodeCapacity(1, 2);
+    var exhausted = engine.createMatchingSession(manualOptions()).snapshot();
+    assertEquals(0, exhausted.left().get(1).capacity());
+    assertEquals(0, exhausted.right().get(1).capacity());
+  }
+
+  @Test
+  void settingOrSubtractingToZeroAppliesTheDeletePolicy() {
+    var engine =
+        engine(2, new MatchingEngineOptions().setExhaustedNodePolicy(ExhaustedNodePolicy.DELETE));
+    engine.subtractRightNodeCapacity(1, 1);
+    var afterSubtraction = engine.createMatchingSession(manualOptions()).snapshot();
+    assertEquals(Set.of(2), afterSubtraction.right().keySet());
+    assertEquals(Set.of("second"), afterSubtraction.assignmentCandidates().keySet());
+
+    engine.setLeftNodeCapacity(1, 0);
+    var afterSet = engine.createMatchingSession(manualOptions()).snapshot();
+    assertTrue(afterSet.left().isEmpty());
+    assertEquals(Set.of(2), afterSet.right().keySet());
+    assertTrue(afterSet.assignmentCandidates().isEmpty());
+  }
+
+  @Test
+  void defaultSessionReservesAndConsumesAndDefaultEngineDeletesExhaustedNodes() {
+    var engine = new MatchingEngine<Integer, String, Integer, String, String>(v -> v, v -> v);
+    engine.addLeftNode(1, "left", new NodeOptions());
+    engine.addRightNode(1, "right", new NodeOptions());
+    engine.addAssignmentCandidate(new AssignmentCandidate<>("pair", Set.of(1), Set.of(1), 0));
+
+    try (var session = engine.createMatchingSession()) {
+      assertEquals(0, engine.createMatchingSession(manualOptions()).snapshot().left().get(1).capacity());
+      var result = session.createResult(List.of("pair"));
+      assertFalse(result.consume("pair"));
+    }
+
+    var remaining = engine.createMatchingSession(manualOptions()).snapshot();
+    assertTrue(remaining.left().isEmpty());
+    assertTrue(remaining.right().isEmpty());
+    assertTrue(remaining.assignmentCandidates().isEmpty());
+  }
+
+  private MatchingEngine<Integer, String, Integer, String, String> engine(int capacity) {
+    return engine(capacity,
+        new MatchingEngineOptions().setExhaustedNodePolicy(ExhaustedNodePolicy.KEEP));
+  }
+
+  private MatchingEngine<Integer, String, Integer, String, String> engine(
+      int capacity, MatchingEngineOptions options) {
+    var engine =
+        new MatchingEngine<Integer, String, Integer, String, String>(v -> v, v -> v, options);
+    engine.addLeftNode(1, "left", new NodeOptions().setCapacity(capacity));
+    engine.addRightNode(1, "first", new NodeOptions());
+    engine.addRightNode(2, "second", new NodeOptions());
+    engine.addAssignmentCandidate(new AssignmentCandidate<>("first", Set.of(1), Set.of(1), 0));
+    engine.addAssignmentCandidate(new AssignmentCandidate<>("second", Set.of(1), Set.of(2), 0));
+    return engine;
+  }
+
+  private static <LID, RID> MatchPreparationOptions<LID, RID> manualOptions() {
+    return new MatchPreparationOptions<LID, RID>()
+        .setNodeConsumptionPolicy(NodeConsumptionPolicy.MANUAL_CONSUME);
+  }
+}

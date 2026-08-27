@@ -2,6 +2,7 @@ package io.github.brayandm.matching.core.options;
 
 import io.github.brayandm.matching.core.policies.DefaultAssignmentCandidatePolicy;
 import io.github.brayandm.matching.core.policies.MissingNodePolicy;
+import io.github.brayandm.matching.core.policies.NodeConsumptionPolicy;
 import io.github.brayandm.matching.core.policies.SnapshotLockPolicy;
 import java.util.Objects;
 import java.util.Set;
@@ -20,8 +21,27 @@ public final class MatchPreparationOptions<LID, RID> {
   private SnapshotLockPolicy snapshotMode = SnapshotLockPolicy.GLOBAL_LOCK;
   private MissingNodePolicy missingNodePolicy = MissingNodePolicy.FAIL_IF_EXPLICIT;
 
+  private NodeConsumptionPolicy nodeConsumptionPolicy =
+      NodeConsumptionPolicy.AUTO_RESERVE_AUTO_CONSUME;
+
+  /** {@return the session's node capacity consumption policy} */
+  public NodeConsumptionPolicy getNodeConsumptionPolicy() {
+    return nodeConsumptionPolicy;
+  }
+
   /**
-   * Creates options that include all nodes and registered assignment candidates in one revision.
+   * Sets when the session reserves and consumes node capacity.
+   *
+   * @param policy the node consumption policy
+   * @return these options
+   */
+  public MatchPreparationOptions<LID, RID> setNodeConsumptionPolicy(NodeConsumptionPolicy policy) {
+    nodeConsumptionPolicy = Objects.requireNonNull(policy, "nodeConsumptionPolicy");
+    return this;
+  }
+
+  /**
+   * Creates options that capture and reserve all nodes and automatically consume the result.
    */
   public MatchPreparationOptions() {}
 

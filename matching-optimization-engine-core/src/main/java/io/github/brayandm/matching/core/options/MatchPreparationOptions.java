@@ -40,9 +40,7 @@ public final class MatchPreparationOptions<LID, RID> {
     return this;
   }
 
-  /**
-   * Creates options that capture and reserve all nodes and automatically consume the result.
-   */
+  /** Creates options that capture and reserve all nodes and automatically consume the result. */
   public MatchPreparationOptions() {}
 
   /**

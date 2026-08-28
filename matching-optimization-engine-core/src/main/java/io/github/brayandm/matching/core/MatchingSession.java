@@ -71,7 +71,8 @@ public final class MatchingSession<LID, A, RID, B, CID> implements AutoCloseable
 
     var used = Capacity.count(selected);
     boolean reserved = consumptionPolicy != NodeConsumptionPolicy.MANUAL_CONSUME;
-    var captured = new Capacity<>(capturedCapacity(snapshot.left()), capturedCapacity(snapshot.right()));
+    var captured =
+        new Capacity<>(capturedCapacity(snapshot.left()), capturedCapacity(snapshot.right()));
     var unused = (reserved ? reservation : captured).minus(used);
     var result = new MatchingResult<>(selected, changeCapacity, reserved);
     if (consumptionPolicy == NodeConsumptionPolicy.AUTO_RESERVE_AUTO_CONSUME && !result.consume()) {
@@ -116,8 +117,7 @@ public final class MatchingSession<LID, A, RID, B, CID> implements AutoCloseable
    * @param filter a predicate over captured left values
    * @return this match
    */
-  public synchronized MatchingSession<LID, A, RID, B, CID> addLeftNodeFilter(
-      Predicate<A> filter) {
+  public synchronized MatchingSession<LID, A, RID, B, CID> addLeftNodeFilter(Predicate<A> filter) {
     ensureOpen();
     retain(filtered(snapshot.left(), filter), snapshot.right());
     return this;
@@ -129,8 +129,7 @@ public final class MatchingSession<LID, A, RID, B, CID> implements AutoCloseable
    * @param filter a predicate over captured right values
    * @return this match
    */
-  public synchronized MatchingSession<LID, A, RID, B, CID> addRightNodeFilter(
-      Predicate<B> filter) {
+  public synchronized MatchingSession<LID, A, RID, B, CID> addRightNodeFilter(Predicate<B> filter) {
     ensureOpen();
     retain(snapshot.left(), filtered(snapshot.right(), filter));
     return this;
@@ -228,8 +227,8 @@ public final class MatchingSession<LID, A, RID, B, CID> implements AutoCloseable
   private void retain(
       Map<LID, MatchSnapshot.NodeValue<A>> left, Map<RID, MatchSnapshot.NodeValue<B>> right) {
     var kept = new HashMap<>(snapshot.assignmentCandidates());
-    kept.values().removeIf(
-        assignmentCandidate -> hasMissingParticipants(left, right, assignmentCandidate));
+    kept.values()
+        .removeIf(assignmentCandidate -> hasMissingParticipants(left, right, assignmentCandidate));
     snapshot = new MatchSnapshot<>(left, right, kept);
   }
 

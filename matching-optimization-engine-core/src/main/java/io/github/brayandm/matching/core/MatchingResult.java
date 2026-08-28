@@ -82,9 +82,11 @@ public final class MatchingResult<LID, RID, CID> implements AutoCloseable {
     return assignmentCandidate;
   }
 
-  private boolean consumePending(Collection<AssignmentCandidate<LID, RID, CID>> assignmentCandidates) {
+  private boolean consumePending(
+      Collection<AssignmentCandidate<LID, RID, CID>> assignmentCandidates) {
     var capacity = Capacity.count(assignmentCandidates);
-    if (!change.test(capacity, reserved ? CapacityChange.CONSUME_RESERVED : CapacityChange.CONSUME)) {
+    if (!change.test(
+        capacity, reserved ? CapacityChange.CONSUME_RESERVED : CapacityChange.CONSUME)) {
       return false;
     }
     discard(assignmentCandidates);
@@ -125,13 +127,15 @@ public final class MatchingResult<LID, RID, CID> implements AutoCloseable {
       return new Capacity<>(subtract(left, used.left), subtract(right, used.right));
     }
 
-    private static <ID> Map<ID, Integer> subtract(Map<ID, Integer> available, Map<ID, Integer> used) {
+    private static <ID> Map<ID, Integer> subtract(
+        Map<ID, Integer> available, Map<ID, Integer> used) {
       var remaining = new HashMap<>(available);
       remaining.values().removeIf(value -> value == 0);
       used.forEach(
           (id, amount) -> {
             int units = remaining.getOrDefault(id, 0) - amount;
-            if (units < 0) throw new IllegalArgumentException("Insufficient captured capacity: " + id);
+            if (units < 0)
+              throw new IllegalArgumentException("Insufficient captured capacity: " + id);
             if (units == 0) remaining.remove(id);
             else remaining.put(id, units);
           });

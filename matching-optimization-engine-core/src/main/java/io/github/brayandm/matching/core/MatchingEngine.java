@@ -358,8 +358,7 @@ public final class MatchingEngine<
       var leftIds = leftSelection.isAll() ? leftNodes.copyIds() : leftSelection.getIds();
       var rightIds = rightSelection.isAll() ? rightNodes.copyIds() : rightSelection.getIds();
       var capturedLeft =
-          leftNodes.capture(
-              leftIds, global, failsForMissingNode(missingNodePolicy, leftSelection));
+          leftNodes.capture(leftIds, global, failsForMissingNode(missingNodePolicy, leftSelection));
       var capturedRight =
           rightNodes.capture(
               rightIds, global, failsForMissingNode(missingNodePolicy, rightSelection));
@@ -368,7 +367,8 @@ public final class MatchingEngine<
         for (var assignmentCandidate : assignmentCandidates.values()) {
           if (capturedLeft.keySet().containsAll(assignmentCandidate.leftIds())
               && capturedRight.keySet().containsAll(assignmentCandidate.rightIds())) {
-            capturedAssignmentCandidates.put(assignmentCandidate.id(), assignmentCandidate.deepCopy());
+            capturedAssignmentCandidates.put(
+                assignmentCandidate.id(), assignmentCandidate.deepCopy());
           }
         }
       }
@@ -377,7 +377,9 @@ public final class MatchingEngine<
       if (global) this.lock.writeLock().unlock();
     }
     return new MatchingSession<>(
-        snapshot, consumptionPolicy, (capacity, change) -> changeCapacity(snapshot, capacity, change));
+        snapshot,
+        consumptionPolicy,
+        (capacity, change) -> changeCapacity(snapshot, capacity, change));
   }
 
   private boolean changeCapacity(
@@ -398,7 +400,8 @@ public final class MatchingEngine<
                 leftNodes.changeCapacity(capacity.left(), change);
                 rightNodes.changeCapacity(capacity.right(), change);
                 if (exhaustedNodePolicy == ExhaustedNodePolicy.DELETE
-                    && (change == CapacityChange.CONSUME || change == CapacityChange.CONSUME_RESERVED)) {
+                    && (change == CapacityChange.CONSUME
+                        || change == CapacityChange.CONSUME_RESERVED)) {
                   deleteExhaustedNodes(capacity.left().keySet(), capacity.right().keySet());
                 }
               });
@@ -423,8 +426,7 @@ public final class MatchingEngine<
     exhaustedRight.forEach(rightNodes.nodes::remove);
   }
 
-  private static boolean failsForMissingNode(
-      MissingNodePolicy policy, NodeSelection<?> selection) {
+  private static boolean failsForMissingNode(MissingNodePolicy policy, NodeSelection<?> selection) {
     return policy == MissingNodePolicy.FAIL
         || (policy == MissingNodePolicy.FAIL_IF_EXPLICIT && !selection.isAll());
   }
@@ -458,7 +460,8 @@ public final class MatchingEngine<
       if (target.deleting) throw registry.deleting(id);
       if (target.reservedCapacity != 0)
         throw new IllegalStateException("Reserved " + registry.name + " node: " + id);
-      referencingAssignmentCandidates = referencingAssignmentCandidates(id, assignmentCandidateNodeIds);
+      referencingAssignmentCandidates =
+          referencingAssignmentCandidates(id, assignmentCandidateNodeIds);
       if (!referencingAssignmentCandidates.isEmpty()
           && !options.isDeleteReferencingAssignmentCandidates())
         throw new IllegalStateException("Referenced " + registry.name + " node: " + id);
@@ -485,7 +488,8 @@ public final class MatchingEngine<
       ID id, Function<AssignmentCandidate<LID, RID, CID>, Set<ID>> assignmentCandidateNodeIds) {
     return assignmentCandidates.values().stream()
         .filter(
-            assignmentCandidate -> assignmentCandidateNodeIds.apply(assignmentCandidate).contains(id))
+            assignmentCandidate ->
+                assignmentCandidateNodeIds.apply(assignmentCandidate).contains(id))
         .toList();
   }
 
@@ -589,7 +593,9 @@ public final class MatchingEngine<
               throw new IllegalStateException(
                   "Capacity below reserved units for " + name + " node: " + id);
             node.capacity = capacity;
-            if (previous > 0 && capacity == 0 && exhaustedNodePolicy == ExhaustedNodePolicy.DELETE) {
+            if (previous > 0
+                && capacity == 0
+                && exhaustedNodePolicy == ExhaustedNodePolicy.DELETE) {
               deleteExhausted.run();
             }
           });

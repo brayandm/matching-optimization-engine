@@ -54,14 +54,18 @@ class MatchingResultTest {
     var engine = engine(2);
     var options =
         new MatchPreparationOptions<Integer, Integer>()
-            .setNodeConsumptionPolicy(NodeConsumptionPolicy.AUTO_RESERVE_MANUAL_CONSUME_AND_RELEASE);
+            .setNodeConsumptionPolicy(
+                NodeConsumptionPolicy.AUTO_RESERVE_MANUAL_CONSUME_AND_RELEASE);
     try (var session = engine.createMatchingSession(options);
         var result = session.createResult(List.of("first", "second"))) {
-      assertEquals(List.of("first", "second"),
+      assertEquals(
+          List.of("first", "second"),
           result.selectedAssignmentCandidates().stream().map(AssignmentCandidate::id).toList());
-      assertEquals(0, engine.createMatchingSession(manualOptions()).snapshot().left().get(1).capacity());
+      assertEquals(
+          0, engine.createMatchingSession(manualOptions()).snapshot().left().get(1).capacity());
       result.release("first");
-      assertEquals(1, engine.createMatchingSession(manualOptions()).snapshot().left().get(1).capacity());
+      assertEquals(
+          1, engine.createMatchingSession(manualOptions()).snapshot().left().get(1).capacity());
       assertTrue(result.consume("second"));
       assertFalse(result.consume("second"));
     }
@@ -95,7 +99,8 @@ class MatchingResultTest {
   void staleResultCannotConsumeAReplacementNodeWithTheSameId() {
     var engine = engine(1);
     var result = engine.createMatchingSession(manualOptions()).createResult(List.of("first"));
-    engine.deleteRightNode(1, new NodeDeletionOptions().setDeleteReferencingAssignmentCandidates(true));
+    engine.deleteRightNode(
+        1, new NodeDeletionOptions().setDeleteReferencingAssignmentCandidates(true));
     engine.addRightNode(1, "replacement", new NodeOptions());
 
     assertFalse(result.consume());
@@ -114,7 +119,8 @@ class MatchingResultTest {
     engine.addAssignmentCandidate(new AssignmentCandidate<>("other", Set.of(2), Set.of(3), 0));
     var options =
         new MatchPreparationOptions<Integer, Integer>()
-            .setNodeConsumptionPolicy(NodeConsumptionPolicy.AUTO_RESERVE_MANUAL_CONSUME_AND_RELEASE);
+            .setNodeConsumptionPolicy(
+                NodeConsumptionPolicy.AUTO_RESERVE_MANUAL_CONSUME_AND_RELEASE);
 
     try (var session = engine.createMatchingSession(options);
         var result = session.createResult(List.of("first", "second"))) {
@@ -130,7 +136,8 @@ class MatchingResultTest {
       assertEquals(1, released.right().get(2).capacity());
     }
 
-    assertTrue(engine.createMatchingSession(manualOptions()).createResult(List.of("second")).consume());
+    assertTrue(
+        engine.createMatchingSession(manualOptions()).createResult(List.of("second")).consume());
     var remaining = engine.createMatchingSession(manualOptions()).snapshot();
     assertEquals(Set.of(2), remaining.left().keySet());
     assertEquals(Set.of(3), remaining.right().keySet());
@@ -142,7 +149,8 @@ class MatchingResultTest {
     var engine = engine(2);
     var options =
         new MatchPreparationOptions<Integer, Integer>()
-            .setNodeConsumptionPolicy(NodeConsumptionPolicy.AUTO_RESERVE_MANUAL_CONSUME_AND_RELEASE);
+            .setNodeConsumptionPolicy(
+                NodeConsumptionPolicy.AUTO_RESERVE_MANUAL_CONSUME_AND_RELEASE);
     try (var session = engine.createMatchingSession(options)) {
       assertEquals(2, session.snapshot().left().get(1).capacity());
       assertThrows(IllegalStateException.class, () -> engine.setLeftNodeCapacity(1, 1));
@@ -189,7 +197,8 @@ class MatchingResultTest {
     engine.addAssignmentCandidate(new AssignmentCandidate<>("pair", Set.of(1), Set.of(1), 0));
 
     try (var session = engine.createMatchingSession()) {
-      assertEquals(0, engine.createMatchingSession(manualOptions()).snapshot().left().get(1).capacity());
+      assertEquals(
+          0, engine.createMatchingSession(manualOptions()).snapshot().left().get(1).capacity());
       var result = session.createResult(List.of("pair"));
       assertFalse(result.consume("pair"));
     }
@@ -201,8 +210,8 @@ class MatchingResultTest {
   }
 
   private MatchingEngine<Integer, String, Integer, String, String> engine(int capacity) {
-    return engine(capacity,
-        new MatchingEngineOptions().setExhaustedNodePolicy(ExhaustedNodePolicy.KEEP));
+    return engine(
+        capacity, new MatchingEngineOptions().setExhaustedNodePolicy(ExhaustedNodePolicy.KEEP));
   }
 
   private MatchingEngine<Integer, String, Integer, String, String> engine(

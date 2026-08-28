@@ -44,7 +44,8 @@ class MatchingEngineTest {
     assertThrows(IllegalArgumentException.class, () -> engine.addLeftNode(1, value, options));
     assertThrows(IllegalStateException.class, () -> engine.deleteRightNode(2));
     var prepared =
-        engine.createMatchingSession(MatchingEngineTest.<Integer, Integer>manualOptions().setSnapshotMode(mode));
+        engine.createMatchingSession(
+            MatchingEngineTest.<Integer, Integer>manualOptions().setSnapshotMode(mode));
     engine.updateLeftNode(1, List.of("busy"));
     engine.updateRightNode(1, "changed");
     engine.deleteAssignmentCandidate("group");
@@ -106,17 +107,21 @@ class MatchingEngineTest {
     run.addLeftNodeFilter("keep"::equals);
     assertEquals(Set.of("1:10"), run.snapshot().assignmentCandidates().keySet());
     assertEquals(7, run.snapshot().assignmentCandidates().get("1:10").cost());
-    assertThrows(IllegalArgumentException.class, () -> run.generatePairAssignmentCandidates(options));
+    assertThrows(
+        IllegalArgumentException.class, () -> run.generatePairAssignmentCandidates(options));
     assertEquals(Set.of("1:10"), run.snapshot().assignmentCandidates().keySet());
     assertThrows(
         IllegalArgumentException.class,
-        () -> run.addAssignmentCandidate(new AssignmentCandidate<>("outside", Set.of(2), Set.of(10), 0)));
+        () ->
+            run.addAssignmentCandidate(
+                new AssignmentCandidate<>("outside", Set.of(2), Set.of(10), 0)));
 
     run.addAssignmentCandidateFilter(assignmentCandidate -> false)
         .generatePairAssignmentCandidates(options)
         .addAssignmentCandidate(new AssignmentCandidate<>("explicit", Set.of(1), Set.of(10), 0));
     assertEquals(Set.of("1:10", "explicit"), run.snapshot().assignmentCandidates().keySet());
-    assertTrue(engine.createMatchingSession(manualOptions()).snapshot().assignmentCandidates().isEmpty());
+    assertTrue(
+        engine.createMatchingSession(manualOptions()).snapshot().assignmentCandidates().isEmpty());
   }
 
   @Test
@@ -305,12 +310,15 @@ class MatchingEngineTest {
       }
       insertion.get(5, TimeUnit.SECONDS);
     }
-    assertEquals(Set.of(first, second), engine.createMatchingSession(manualOptions()).snapshot().left().keySet());
+    assertEquals(
+        Set.of(first, second),
+        engine.createMatchingSession(manualOptions()).snapshot().left().keySet());
   }
 
   @ParameterizedTest
   @EnumSource(SnapshotLockPolicy.class)
-  void unrelatedWriterCanProceedOnlyDuringPerElementCapture(SnapshotLockPolicy mode) throws Exception {
+  void unrelatedWriterCanProceedOnlyDuringPerElementCapture(SnapshotLockPolicy mode)
+      throws Exception {
     var capturing = new AtomicBoolean();
     var entered = new CountDownLatch(1);
     var release = new CountDownLatch(1);

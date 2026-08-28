@@ -210,7 +210,13 @@ class AssignmentCandidateLockingTest {
         start.countDown();
         assertTrue(left.get(5, TimeUnit.SECONDS));
         assertTrue(right.get(5, TimeUnit.SECONDS));
-        assertEquals(Set.of(2), engine.createMatchingSession(manualOptions()).snapshot().assignmentCandidates().keySet());
+        assertEquals(
+            Set.of(2),
+            engine
+                .createMatchingSession(manualOptions())
+                .snapshot()
+                .assignmentCandidates()
+                .keySet());
       }
     }
   }

@@ -131,6 +131,46 @@ class MatchingResultTest {
   }
 
   @Test
+  void closingOnlyTheSessionReleasesPendingReservationsOnExceptionalExit() {
+    var engine = engine(2);
+    var options =
+        new MatchPreparationOptions<Integer, Integer>()
+            .setNodeConsumptionPolicy(
+                NodeConsumptionPolicy.AUTO_RESERVE_MANUAL_CONSUME_AND_RELEASE);
+    var session = engine.createMatchingSession(options);
+    var result = session.createResult(List.of("first", "second"));
+    var aborted = new IllegalArgumentException("processing aborted");
+
+    var failure =
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> {
+              try (session) {
+                assertTrue(result.consume("first"));
+                throw aborted;
+              }
+            });
+
+    assertEquals(aborted, failure);
+    assertEquals(0, failure.getSuppressed().length);
+    session.close();
+    result.close();
+    assertThrows(IllegalStateException.class, result::consume);
+    assertThrows(IllegalStateException.class, () -> result.consume("second"));
+    assertThrows(IllegalStateException.class, result::release);
+    assertThrows(IllegalStateException.class, () -> result.release("second"));
+    assertEquals(
+        List.of("first", "second"),
+        result.selectedAssignmentCandidates().stream().map(AssignmentCandidate::id).toList());
+
+    try (var next = engine.createMatchingSession(manualOptions())) {
+      assertEquals(1, next.snapshot().left().get(1).capacity());
+      assertEquals(0, next.snapshot().right().get(1).capacity());
+      assertEquals(1, next.snapshot().right().get(2).capacity());
+    }
+  }
+
+  @Test
   void autoConsumeReleasesUnusedUnitsAndClosingAnAbandonedSessionReleasesAll() {
     var engine = engine(2);
     var options =

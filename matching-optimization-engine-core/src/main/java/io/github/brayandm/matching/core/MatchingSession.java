@@ -31,6 +31,7 @@ public final class MatchingSession<LID, A, RID, B, CID> implements AutoCloseable
   private final NodeConsumptionPolicy consumptionPolicy;
   private final BiPredicate<Capacity<LID, RID>, CapacityChange> changeCapacity;
   private final Capacity<LID, RID> reservation;
+  private MatchingResult<LID, RID, CID> result;
   private boolean closed;
 
   MatchingSession(
@@ -52,7 +53,8 @@ public final class MatchingSession<LID, A, RID, B, CID> implements AutoCloseable
   }
 
   /**
-   * Creates a result from the selected assignment candidate IDs and finishes this session.
+   * Creates a result from the selected assignment candidate IDs and finishes preparation. Closing
+   * the session closes this result and releases its pending reservations.
    *
    * @param selectedIds the IDs selected by the caller or a solver
    * @return the result with its selected assignment candidates
@@ -79,20 +81,25 @@ public final class MatchingSession<LID, A, RID, B, CID> implements AutoCloseable
       throw new IllegalStateException("Could not consume the reserved node capacity");
     }
     if (reserved) releaseReservation(unused);
-    closed = true;
+    this.result = result;
     return result;
   }
 
-  /** Releases the initial reservation if the session is abandoned before producing a result. */
+  /** Releases the initial reservation or closes the result to release its pending reservations. */
   @Override
   public synchronized void close() {
     if (closed) return;
-    releaseReservation(reservation);
+    if (result == null) {
+      releaseReservation(reservation);
+    } else {
+      result.close();
+      result = null;
+    }
     closed = true;
   }
 
   private void ensureOpen() {
-    if (closed) throw new IllegalStateException("Matching session is closed");
+    if (closed || result != null) throw new IllegalStateException("Matching session is closed");
   }
 
   private void releaseReservation(Capacity<LID, RID> capacity) {

@@ -207,21 +207,33 @@ Other sessions capture the remaining unreserved capacity. Automatic
 reservation fails if the captured capacity is no longer available.
 
 ```java
-var options = new MatchPreparationOptions<Integer, Long>()
-    .setNodeConsumptionPolicy(NodeConsumptionPolicy.AUTO_RESERVE_MANUAL_CONSUME_AND_RELEASE);
-try (var session = engine.createMatchingSession(options);
-     var result = session.createResult(List.of("inspection", "service-bundle"))) {
-    var selected = result.selectedAssignmentCandidates();
-    result.release("service-bundle");
-    boolean consumed = result.consume("inspection");
+import io.github.brayandm.matching.core.MatchingEngine;
+import io.github.brayandm.matching.core.options.MatchPreparationOptions;
+import io.github.brayandm.matching.core.policies.NodeConsumptionPolicy;
+import java.util.List;
+
+class MatchingExample {
+  static boolean consumeInspection(MatchingEngine<Integer, ?, Long, ?, String> engine) {
+    var options = new MatchPreparationOptions<Integer, Long>()
+        .setNodeConsumptionPolicy(NodeConsumptionPolicy.AUTO_RESERVE_MANUAL_CONSUME_AND_RELEASE);
+    try (var session = engine.createMatchingSession(options)) {
+      var result = session.createResult(List.of("inspection", "service-bundle"));
+      return result.consume("inspection");
+    }
+  }
 }
 ```
 
 Use `consume()` or `release()` for all pending assignment candidates and pass
 an ID for one assignment candidate. A failed consume returns `false` and
-changes no capacity. Closing an unfinished session releases its initial
-reservation. After result creation, close the result to release any pending
-reservations. Explicit node deletion rejects nodes with reserved capacity.
+changes no capacity. Closing a session before result creation releases its
+initial reservation. After result creation, closing the session closes its result
+and releases the pending reservations. In the example, this releases the
+`service-bundle` reservation and preserves the consumed `inspection` capacity.
+Close the result explicitly to release pending reservations sooner. The selected
+assignments remain available after closing. Calls to `consume` or `release` on
+a closed result throw `IllegalStateException`. Explicit node deletion rejects
+nodes with reserved capacity.
 
 ## 6. Planned execution API
 

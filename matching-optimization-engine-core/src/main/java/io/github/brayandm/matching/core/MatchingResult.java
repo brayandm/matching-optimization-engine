@@ -19,6 +19,7 @@ public final class MatchingResult<LID, RID, CID> implements AutoCloseable {
   private final Map<CID, AssignmentCandidate<LID, RID, CID>> pending = new LinkedHashMap<>();
   private final BiPredicate<Capacity<LID, RID>, CapacityChange> change;
   private final boolean reserved;
+  private boolean closed;
 
   MatchingResult(
       List<AssignmentCandidate<LID, RID, CID>> selected,
@@ -32,13 +33,18 @@ public final class MatchingResult<LID, RID, CID> implements AutoCloseable {
     }
   }
 
-  /** {@return the selected assignment candidates in selection order} */
+  /** {@return the selected assignment candidates in selection order, even after closing} */
   public List<AssignmentCandidate<LID, RID, CID>> selectedAssignmentCandidates() {
     return selected;
   }
 
-  /** {@return whether all remaining assignment candidates could be consumed together} */
+  /**
+   * {@return whether all remaining assignment candidates could be consumed together}
+   *
+   * @throws IllegalStateException if this result is closed
+   */
   public synchronized boolean consume() {
+    ensureOpen();
     return consumePending(List.copyOf(pending.values()));
   }
 
@@ -47,14 +53,21 @@ public final class MatchingResult<LID, RID, CID> implements AutoCloseable {
    *
    * @param id the ID of a selected assignment candidate
    * @return whether the assignment candidate was pending and could be consumed
+   * @throws IllegalStateException if this result is closed
    */
   public synchronized boolean consume(CID id) {
+    ensureOpen();
     var assignmentCandidate = pendingAssignmentCandidate(id);
     return assignmentCandidate != null && consumePending(List.of(assignmentCandidate));
   }
 
-  /** Releases the reservations of all remaining items and discards them. */
+  /**
+   * Releases the reservations of all remaining items and discards them.
+   *
+   * @throws IllegalStateException if this result is closed
+   */
   public synchronized void release() {
+    ensureOpen();
     releasePending(List.copyOf(pending.values()));
   }
 
@@ -62,16 +75,24 @@ public final class MatchingResult<LID, RID, CID> implements AutoCloseable {
    * Releases an item's reservation and discards it.
    *
    * @param id the ID of a selected assignment candidate
+   * @throws IllegalStateException if this result is closed
    */
   public synchronized void release(CID id) {
+    ensureOpen();
     var assignmentCandidate = pendingAssignmentCandidate(id);
     if (assignmentCandidate != null) releasePending(List.of(assignmentCandidate));
   }
 
-  /** Releases all pending reservations. */
+  /** Releases all pending reservations and closes this result. Repeated calls have no effect. */
   @Override
-  public void close() {
-    release();
+  public synchronized void close() {
+    if (closed) return;
+    releasePending(List.copyOf(pending.values()));
+    closed = true;
+  }
+
+  private void ensureOpen() {
+    if (closed) throw new IllegalStateException("Matching result is closed");
   }
 
   private AssignmentCandidate<LID, RID, CID> pendingAssignmentCandidate(CID id) {

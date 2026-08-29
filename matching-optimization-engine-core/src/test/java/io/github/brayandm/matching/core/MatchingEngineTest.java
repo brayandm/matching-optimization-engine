@@ -16,7 +16,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -248,14 +247,7 @@ class MatchingEngineTest {
       } finally {
         release.countDown();
       }
-      if (policy == MissingNodePolicy.FAIL) {
-        var failure =
-            assertThrows(ExecutionException.class, () -> prepared.get(5, TimeUnit.SECONDS));
-        assertTrue(failure.getCause() instanceof IllegalArgumentException);
-        assertEquals("Unknown right node: 1", failure.getCause().getMessage());
-      } else {
-        assertEquals(Set.of(2), prepared.get(5, TimeUnit.SECONDS).snapshot().right().keySet());
-      }
+      assertEquals(Set.of(1, 2), prepared.get(5, TimeUnit.SECONDS).snapshot().right().keySet());
     }
   }
 
@@ -317,7 +309,7 @@ class MatchingEngineTest {
 
   @ParameterizedTest
   @EnumSource(SnapshotLockPolicy.class)
-  void unrelatedWriterCanProceedOnlyDuringPerElementCapture(SnapshotLockPolicy mode)
+  void writerCanProceedDuringCloningWhileSnapshotKeepsCapturedValues(SnapshotLockPolicy mode)
       throws Exception {
     var capturing = new AtomicBoolean();
     var entered = new CountDownLatch(1);
@@ -348,30 +340,43 @@ class MatchingEngineTest {
                       MatchingEngineTest.<Integer, Integer>manualOptions().setSnapshotMode(mode)));
       try {
         assertTrue(entered.await(5, TimeUnit.SECONDS));
-        var started = new CountDownLatch(1);
-        var update =
-            threads.submit(
-                () -> {
-                  started.countDown();
-                  engine.updateRightNode(2, "new");
-                });
-        assertTrue(started.await(5, TimeUnit.SECONDS));
-        if (mode == SnapshotLockPolicy.GLOBAL_LOCK) {
-          assertThrows(TimeoutException.class, () -> update.get(150, TimeUnit.MILLISECONDS));
-        } else {
-          update.get(5, TimeUnit.SECONDS);
-        }
+        threads.submit(() -> engine.setLeftNodeCapacity(1, 2)).get(5, TimeUnit.SECONDS);
+        threads.submit(() -> engine.updateRightNode(2, "new")).get(5, TimeUnit.SECONDS);
       } finally {
         release.countDown();
       }
-      assertEquals(
-          mode == SnapshotLockPolicy.GLOBAL_LOCK ? "old" : "new",
-          snapshot.get(5, TimeUnit.SECONDS).snapshot().right().get(2).value());
+      var captured = snapshot.get(5, TimeUnit.SECONDS).snapshot();
+      assertEquals(1, captured.left().get(1).capacity());
+      assertEquals("old", captured.right().get(2).value());
     }
   }
 
   private static <LID, RID> MatchPreparationOptions<LID, RID> manualOptions() {
     return new MatchPreparationOptions<LID, RID>()
         .setNodeConsumptionPolicy(NodeConsumptionPolicy.MANUAL_CONSUME);
+  }
+
+  @Test
+  void consumingSeveralNodesDoesNotUseTheIdsNaturalOrder() {
+    record NodeId(int value) implements Comparable<NodeId> {
+      @Override
+      public int compareTo(NodeId other) {
+        throw new AssertionError("Participant locks must not compare IDs");
+      }
+    }
+
+    var engine = new MatchingEngine<NodeId, String, Integer, String, String>(v -> v, v -> v);
+    var first = new NodeId(1);
+    var second = new NodeId(2);
+    engine.addLeftNode(first, "first", new NodeOptions());
+    engine.addLeftNode(second, "second", new NodeOptions());
+    engine.addRightNode(1, "right", new NodeOptions());
+    engine.addAssignmentCandidate(
+        new AssignmentCandidate<>("group", Set.of(first, second), Set.of(1), 0));
+
+    try (var session = engine.createMatchingSession(manualOptions());
+        var result = session.createResult(List.of("group"))) {
+      assertTrue(result.consume());
+    }
   }
 }

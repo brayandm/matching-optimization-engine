@@ -15,6 +15,7 @@ import io.github.brayandm.matching.core.policies.MissingNodePolicy;
 import io.github.brayandm.matching.core.policies.SnapshotLockPolicy;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -22,6 +23,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 import java.util.function.BooleanSupplier;
@@ -352,17 +354,18 @@ public final class MatchingEngine<
     var missingNodePolicy = options.getMissingNodePolicy();
     boolean global = options.getSnapshotMode() == SnapshotLockPolicy.GLOBAL_LOCK;
     var consumptionPolicy = options.getNodeConsumptionPolicy();
-    MatchSnapshot<LID, A, RID, B, CID> snapshot;
+    Map<LID, MatchSnapshot.NodeValue<A>> capturedLeft;
+    Map<RID, MatchSnapshot.NodeValue<B>> capturedRight;
+    var capturedAssignmentCandidates = new HashMap<CID, AssignmentCandidate<LID, RID, CID>>();
     if (global) this.lock.writeLock().lock();
     try {
       var leftIds = leftSelection.isAll() ? leftNodes.copyIds() : leftSelection.getIds();
       var rightIds = rightSelection.isAll() ? rightNodes.copyIds() : rightSelection.getIds();
-      var capturedLeft =
+      capturedLeft =
           leftNodes.capture(leftIds, global, failsForMissingNode(missingNodePolicy, leftSelection));
-      var capturedRight =
+      capturedRight =
           rightNodes.capture(
               rightIds, global, failsForMissingNode(missingNodePolicy, rightSelection));
-      var capturedAssignmentCandidates = new HashMap<CID, AssignmentCandidate<LID, RID, CID>>();
       if (includeDefaultAssignmentCandidates) {
         for (var assignmentCandidate : assignmentCandidates.values()) {
           if (capturedLeft.keySet().containsAll(assignmentCandidate.leftIds())
@@ -372,10 +375,13 @@ public final class MatchingEngine<
           }
         }
       }
-      snapshot = new MatchSnapshot<>(capturedLeft, capturedRight, capturedAssignmentCandidates);
     } finally {
       if (global) this.lock.writeLock().unlock();
     }
+    // Updates replace the stored value. Clone the captured references outside engine locks.
+    leftNodes.cloneCapturedValues(capturedLeft);
+    rightNodes.cloneCapturedValues(capturedRight);
+    var snapshot = new MatchSnapshot<>(capturedLeft, capturedRight, capturedAssignmentCandidates);
     return new MatchingSession<>(
         snapshot,
         consumptionPolicy,
@@ -431,7 +437,7 @@ public final class MatchingEngine<
         || (policy == MissingNodePolicy.FAIL_IF_EXPLICIT && !selection.isAll());
   }
 
-  // Always acquire left nodes first, then right nodes; sort IDs within each side.
+  // Always acquire left nodes first, then right nodes; sort by registration order within each side.
   // Mutations take the shared graph lock after any participant locks.
   // A GLOBAL_LOCK capture uses the exclusive graph lock alone.
   private boolean withParticipantLocks(
@@ -504,6 +510,7 @@ public final class MatchingEngine<
 
   static final class Node<T> {
     private final ReentrantLock lock = new ReentrantLock();
+    private final long lockOrder;
     private T value;
     private boolean deleting;
     private int capacity;
@@ -511,20 +518,17 @@ public final class MatchingEngine<
     private final long priority;
     private final boolean required;
 
-    Node(T value, NodeOptions options) {
+    Node(T value, NodeOptions options, long lockOrder) {
       this.value = value;
+      this.lockOrder = lockOrder;
       capacity = options.getCapacity();
       priority = options.getPriority();
       required = options.isRequired();
     }
 
-    MatchSnapshot.NodeValue<T> snapshot(DeepCloneFunction<T> copy) {
+    MatchSnapshot.NodeValue<T> snapshot() {
       return new MatchSnapshot.NodeValue<>(
-          Objects.requireNonNull(copy.deepClone(value)),
-          capacity - reservedCapacity,
-          priority,
-          required,
-          this);
+          value, capacity - reservedCapacity, priority, required, this);
     }
   }
 
@@ -532,6 +536,7 @@ public final class MatchingEngine<
     private final String name;
     private final DeepCloneFunction<T> copy;
     private final ConcurrentHashMap<ID, Node<T>> nodes = new ConcurrentHashMap<>();
+    private final AtomicLong nextLockOrder = new AtomicLong();
 
     NodeRegistry(String name, DeepCloneFunction<T> copy) {
       this.name = name;
@@ -541,7 +546,9 @@ public final class MatchingEngine<
     void add(ID id, T value, NodeOptions options) {
       var node =
           new Node<>(
-              Objects.requireNonNull(copy.deepClone(Objects.requireNonNull(value))), options);
+              Objects.requireNonNull(copy.deepClone(Objects.requireNonNull(value))),
+              options,
+              nextLockOrder.getAndIncrement());
       MatchingEngine.this.write(
           () -> {
             if (nodes.putIfAbsent(id, node) != null)
@@ -555,13 +562,19 @@ public final class MatchingEngine<
     }
 
     boolean lockNodes(Set<ID> ids, List<ReentrantLock> held, boolean allowDeleting) {
-      for (ID id : ids.stream().sorted().toList()) {
+      var participants = new ArrayList<Map.Entry<ID, Node<T>>>(ids.size());
+      for (ID id : ids) {
         var node = nodes.get(id);
         if (node == null) return false;
+        participants.add(Map.entry(id, node));
+      }
+      participants.sort(Comparator.comparingLong(entry -> entry.getValue().lockOrder));
+      for (var participant : participants) {
+        var node = participant.getValue();
         node.lock.lock();
         held.add(node.lock);
-        if (nodes.get(id) != node) return false;
-        if (!allowDeleting && node.deleting) throw deleting(id);
+        if (nodes.get(participant.getKey()) != node) return false;
+        if (!allowDeleting && node.deleting) throw deleting(participant.getKey());
       }
       return true;
     }
@@ -654,13 +667,13 @@ public final class MatchingEngine<
         var node = nodes.get(id);
         if (node != null) {
           if (global) {
-            result.put(id, node.snapshot(copy));
+            result.put(id, node.snapshot());
             continue;
           }
           node.lock.lock();
           try {
             if (nodes.get(id) == node) {
-              result.put(id, node.snapshot(copy));
+              result.put(id, node.snapshot());
               continue;
             }
           } finally {
@@ -670,6 +683,17 @@ public final class MatchingEngine<
         if (failOnMissing) throw unknown(id);
       }
       return result;
+    }
+
+    void cloneCapturedValues(Map<ID, MatchSnapshot.NodeValue<T>> captured) {
+      captured.replaceAll(
+          (id, node) ->
+              new MatchSnapshot.NodeValue<>(
+                  Objects.requireNonNull(copy.deepClone(node.value())),
+                  node.capacity(),
+                  node.priority(),
+                  node.required(),
+                  node.original()));
     }
 
     IllegalStateException deleting(ID id) {

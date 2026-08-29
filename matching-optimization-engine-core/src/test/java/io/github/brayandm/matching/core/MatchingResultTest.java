@@ -14,11 +14,66 @@ import io.github.brayandm.matching.core.policies.NodeConsumptionPolicy;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 class MatchingResultTest {
+  @ParameterizedTest
+  @EnumSource(
+      value = NodeConsumptionPolicy.class,
+      mode = EnumSource.Mode.EXCLUDE,
+      names = "MANUAL_CONSUME")
+  void failedAutoReservationLeavesOtherParticipantsUnreserved(NodeConsumptionPolicy policy)
+      throws Exception {
+    var pauseClone = new AtomicBoolean();
+    var captured = new CountDownLatch(1);
+    var resume = new CountDownLatch(1);
+    var engine =
+        new MatchingEngine<Integer, String, Integer, String, String>(
+            value -> {
+              if (pauseClone.getAndSet(false)) {
+                captured.countDown();
+                try {
+                  assertTrue(resume.await(5, TimeUnit.SECONDS));
+                } catch (InterruptedException e) {
+                  Thread.currentThread().interrupt();
+                  throw new AssertionError(e);
+                }
+              }
+              return value;
+            },
+            value -> value,
+            new MatchingEngineOptions().setExhaustedNodePolicy(ExhaustedNodePolicy.KEEP));
+    engine.addLeftNode(1, "left", new NodeOptions());
+    engine.addRightNode(1, "right", new NodeOptions());
+    pauseClone.set(true);
+
+    try (var threads = Executors.newSingleThreadExecutor()) {
+      var options =
+          new MatchPreparationOptions<Integer, Integer>().setNodeConsumptionPolicy(policy);
+      var preparing = threads.submit(() -> engine.createMatchingSession(options));
+      try {
+        assertTrue(captured.await(5, TimeUnit.SECONDS));
+        engine.subtractRightNodeCapacity(1, 1);
+      } finally {
+        resume.countDown();
+      }
+      var failure =
+          assertThrows(ExecutionException.class, () -> preparing.get(5, TimeUnit.SECONDS));
+      assertEquals("Could not reserve the captured node capacity", failure.getCause().getMessage());
+    }
+
+    try (var session = engine.createMatchingSession(manualOptions())) {
+      assertEquals(1, session.snapshot().left().get(1).capacity());
+      assertEquals(0, session.snapshot().right().get(1).capacity());
+    }
+  }
+
   @Test
   void competingResultsCannotPartiallyConsumeTheSameCapacity() throws Exception {
     var engine = engine(1);

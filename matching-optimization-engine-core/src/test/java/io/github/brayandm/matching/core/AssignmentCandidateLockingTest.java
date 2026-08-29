@@ -15,7 +15,6 @@ import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -51,7 +50,7 @@ class AssignmentCandidateLockingTest {
   }
 
   @Test
-  void registrationWaitsForItsParticipantWhileDisjointRegistrationProceeds() throws Exception {
+  void registrationCanProceedWhileParticipantIsBeingCloned() throws Exception {
     var capture = new AtomicBoolean();
     var entered = new CountDownLatch(1);
     var release = new CountDownLatch(1);
@@ -85,24 +84,18 @@ class AssignmentCandidateLockingTest {
                           .setSnapshotMode(SnapshotLockPolicy.PER_ELEMENT_LOCK)));
       try {
         assertTrue(entered.await(5, TimeUnit.SECONDS));
-        var started = new CountDownLatch(1);
-        var blocked =
-            threads.submit(
-                () -> {
-                  started.countDown();
-                  engine.addAssignmentCandidate(
-                      new AssignmentCandidate<>("busy", Set.of(1), Set.of(1), 0));
-                });
-        assertTrue(started.await(5, TimeUnit.SECONDS));
+        threads
+            .submit(
+                () ->
+                    engine.addAssignmentCandidate(
+                        new AssignmentCandidate<>("busy", Set.of(1), Set.of(1), 0)))
+            .get(5, TimeUnit.SECONDS);
         threads
             .submit(
                 () ->
                     engine.addAssignmentCandidate(
                         new AssignmentCandidate<>("free", Set.of(2), Set.of(2), 0)))
             .get(5, TimeUnit.SECONDS);
-        assertThrows(TimeoutException.class, () -> blocked.get(100, TimeUnit.MILLISECONDS));
-        release.countDown();
-        blocked.get(5, TimeUnit.SECONDS);
       } finally {
         release.countDown();
       }
@@ -111,7 +104,7 @@ class AssignmentCandidateLockingTest {
   }
 
   @Test
-  void cascadeRejectsRegistrationWhileWaitingForAnAssignmentParticipant() throws Exception {
+  void cascadeCanProceedWhileParticipantIsBeingCloned() throws Exception {
     var capture = new AtomicBoolean();
     var entered = new CountDownLatch(1);
     var release = new CountDownLatch(1);
@@ -133,7 +126,6 @@ class AssignmentCandidateLockingTest {
     engine.addLeftNode(2, "free", new NodeOptions());
     engine.addRightNode(1, "target", new NodeOptions());
     engine.addAssignmentCandidate(new AssignmentCandidate<>("edge", Set.of(1), Set.of(1), 0));
-    var probe = new AssignmentCandidate<>("edge", Set.of(2), Set.of(1), 0);
     var deletionOptions = new NodeDeletionOptions().setDeleteReferencingAssignmentCandidates(true);
     capture.set(true);
 
@@ -147,28 +139,7 @@ class AssignmentCandidateLockingTest {
                           .setSnapshotMode(SnapshotLockPolicy.PER_ELEMENT_LOCK)));
       try {
         assertTrue(entered.await(5, TimeUnit.SECONDS));
-        var deletion = threads.submit(() -> engine.deleteRightNode(1, deletionOptions));
-        var rejected =
-            threads.submit(
-                () -> {
-                  long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-                  while (System.nanoTime() < deadline) {
-                    try {
-                      engine.addAssignmentCandidate(probe);
-                      throw new AssertionError("registration unexpectedly succeeded");
-                    } catch (IllegalArgumentException e) {
-                      assertEquals("Duplicate assignment candidate ID: edge", e.getMessage());
-                    } catch (IllegalStateException e) {
-                      return e.getMessage();
-                    }
-                    Thread.yield();
-                  }
-                  throw new AssertionError("deletion never reserved the target node");
-                });
-        assertEquals("Deletion in progress for right node: 1", rejected.get(5, TimeUnit.SECONDS));
-        assertThrows(TimeoutException.class, () -> deletion.get(100, TimeUnit.MILLISECONDS));
-        release.countDown();
-        deletion.get(5, TimeUnit.SECONDS);
+        threads.submit(() -> engine.deleteRightNode(1, deletionOptions)).get(5, TimeUnit.SECONDS);
       } finally {
         release.countDown();
       }

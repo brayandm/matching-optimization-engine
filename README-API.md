@@ -42,11 +42,11 @@ that node fail with `IllegalStateException`. A snapshot can capture the graph
 between individual removals. Other participant nodes and previously prepared
 runs keep their state.
 
-Left and right node IDs must implement `Comparable` with a stable natural order
-consistent with equality. Assignment candidate IDs only need stable equality and
+Left and right node IDs implement `Comparable`. All IDs need stable equality and
 hashing. Operations that need multiple locks acquire the participating left nodes
-in ascending ID order, then the right nodes in ascending ID order, releasing in
-reverse. The participants protect the assignment candidate throughout the operation.
+first, then the right nodes, using a fixed internal order within each side. Locks
+are released in reverse. The participants protect the assignment candidate
+throughout the operation.
 
 Import `DeepCloneFunction` from `io.github.brayandm.matching.core.functions`.
 
@@ -183,6 +183,10 @@ Set `MatchPreparationOptions.setNodeConsumptionPolicy(...)` with
 | `AUTO_RESERVE_MANUAL_CONSUME_AND_RELEASE` | All captured available units are reserved.   | Unused units are released. The caller decides the rest. |
 | `AUTO_RESERVE_AUTO_CONSUME` (default)     | All captured available units are reserved.   | Selected units are consumed and unused units released.  |
 
+If the captured capacity cannot be reserved, `createMatchingSession` throws
+`IllegalStateException` before returning a session. It acquires participant locks
+in a fixed order and validates both sides before reserving any units.
+
 Each selected assignment candidate uses one unit from each participant.
 Consuming decreases remaining capacity. Releasing frees reserved units and
 discards the selection. The default engine policy is `DELETE`. Pass engine
@@ -267,8 +271,10 @@ ID functions should use immutable captured data or other thread-safe state.
 
 The engine uses the corresponding deep-clone function when it registers or
 updates a node and again when it prepares a run. Updates replace the stored
-value atomically. Each function must return a non-null value that shares no
-mutable state with its input. It may reuse immutable values. The caller must
+value atomically. Session preparation captures the node state under locks and
+clones the captured values after releasing those locks. Each function must
+return a non-null value that shares no mutable state with its input. It may
+reuse immutable values. The caller must
 keep the input stable during registration or update and provide functions safe
 to call concurrently. Java requires both functions at construction time. The
 caller is responsible for their deep-copy behavior.

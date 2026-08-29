@@ -57,7 +57,11 @@ public interface DeepCloneFunction<T> {
 }
 ```
 
-Create an assignment candidate with
+Use `engine.addPairNode(id, leftId, rightId, cost)` to register a simple pair
+or `session.addPairNode(id, leftId, rightId, cost)` to add it to the current
+session only. Use `AssignmentCandidate.pair(id, leftId, rightId, cost)` to
+build the candidate separately.
+For assignments involving groups, use
 `new AssignmentCandidate<>(id, leftIds, rightIds, cost)`. The engine stores a
 copy at registration and `deepCopy()` copies the current cost into a separate
 instance. The stable IDs and immutable ID sets can be shared.

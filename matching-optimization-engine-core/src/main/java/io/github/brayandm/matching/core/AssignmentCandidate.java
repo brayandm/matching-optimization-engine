@@ -36,6 +36,24 @@ public final class AssignmentCandidate<LID, RID, CID> {
     this.cost = cost;
   }
 
+  /**
+   * Creates an assignment candidate with one participant on each side.
+   *
+   * @param <LID> the left node ID type
+   * @param <RID> the right node ID type
+   * @param <CID> the assignment candidate ID type
+   * @param id the assignment candidate ID
+   * @param leftId the left node ID
+   * @param rightId the right node ID
+   * @param cost the signed cost
+   * @return the candidate connecting the two participants
+   * @throws NullPointerException if any ID is null
+   */
+  public static <LID, RID, CID> AssignmentCandidate<LID, RID, CID> pair(
+      CID id, LID leftId, RID rightId, long cost) {
+    return new AssignmentCandidate<>(id, Set.of(leftId), Set.of(rightId), cost);
+  }
+
   /** {@return the assignment candidate ID} */
   public CID id() {
     return id;

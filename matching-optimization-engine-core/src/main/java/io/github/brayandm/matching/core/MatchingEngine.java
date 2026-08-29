@@ -235,6 +235,18 @@ public final class MatchingEngine<
   }
 
   /**
+   * Registers a default assignment candidate connecting two existing nodes.
+   *
+   * @param id the assignment candidate ID
+   * @param leftId the left node ID
+   * @param rightId the right node ID
+   * @param cost the signed cost
+   */
+  public void addPairNode(CID id, LID leftId, RID rightId, long cost) {
+    addAssignmentCandidate(AssignmentCandidate.pair(id, leftId, rightId, cost));
+  }
+
+  /**
    * Registers an assignment candidate whose participants all exist.
    *
    * @param assignmentCandidate default assignment candidate

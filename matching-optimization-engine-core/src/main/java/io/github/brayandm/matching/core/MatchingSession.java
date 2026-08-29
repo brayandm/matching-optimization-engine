@@ -11,7 +11,6 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.function.BiPredicate;
 import java.util.function.Predicate;
 
@@ -143,6 +142,20 @@ public final class MatchingSession<LID, A, RID, B, CID> implements AutoCloseable
   }
 
   /**
+   * Adds a pair assignment candidate using two nodes in this match.
+   *
+   * @param id the assignment candidate ID
+   * @param leftId the left node ID
+   * @param rightId the right node ID
+   * @param cost the signed cost
+   * @return this match
+   */
+  public MatchingSession<LID, A, RID, B, CID> addPairNode(
+      CID id, LID leftId, RID rightId, long cost) {
+    return addAssignmentCandidate(AssignmentCandidate.pair(id, leftId, rightId, cost));
+  }
+
+  /**
    * Adds an assignment candidate to this match using the currently selected nodes.
    *
    * @param assignmentCandidate the assignment candidate to add
@@ -185,10 +198,10 @@ public final class MatchingSession<LID, A, RID, B, CID> implements AutoCloseable
         var rightValue = rightEntry.getValue().value();
         if (pairFilter.test(leftValue, rightValue)) {
           var assignmentCandidate =
-              new AssignmentCandidate<>(
+              AssignmentCandidate.pair(
                   id.apply(leftEntry.getKey(), rightEntry.getKey()),
-                  Set.of(leftEntry.getKey()),
-                  Set.of(rightEntry.getKey()),
+                  leftEntry.getKey(),
+                  rightEntry.getKey(),
                   cost.applyAsLong(leftValue, rightValue));
           addUnique(assignmentCandidates, assignmentCandidate);
         }

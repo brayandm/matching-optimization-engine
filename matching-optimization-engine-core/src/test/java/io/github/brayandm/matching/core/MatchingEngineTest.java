@@ -166,6 +166,29 @@ class MatchingEngineTest {
   }
 
   @Test
+  void addsPairNodesToTheEngineOrOnlyToTheCurrentSession() {
+    var engine = new MatchingEngine<Integer, String, Long, String, String>(v -> v, v -> v);
+    engine.addLeftNode(1, "left", new NodeOptions());
+    engine.addRightNode(10L, "right", new NodeOptions());
+    assertThrows(IllegalArgumentException.class, () -> engine.addPairNode("missing", 1, 99L, 0));
+    engine.addPairNode("registered", 1, 10L, 25);
+
+    try (var session = engine.createMatchingSession(manualOptions())) {
+      assertEquals(session, session.addPairNode("local", 1, 10L, -5));
+      assertThrows(IllegalArgumentException.class, () -> session.addPairNode("missing", 1, 99L, 0));
+      var pairs = session.snapshot().assignmentCandidates();
+      assertEquals(Set.of("registered", "local"), pairs.keySet());
+      assertEquals(Set.of(1), pairs.get("local").leftIds());
+      assertEquals(Set.of(10L), pairs.get("local").rightIds());
+      assertEquals(-5, pairs.get("local").cost());
+    }
+
+    try (var session = engine.createMatchingSession(manualOptions())) {
+      assertEquals(Set.of("registered"), session.snapshot().assignmentCandidates().keySet());
+    }
+  }
+
+  @Test
   void validatesSelectionAndAssignmentCandidateParticipants() {
     var engine = new MatchingEngine<Integer, String, Long, String, String>(v -> v, v -> v);
     engine.addLeftNode(1, "left", new NodeOptions());

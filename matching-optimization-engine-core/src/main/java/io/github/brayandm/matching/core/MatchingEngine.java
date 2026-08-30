@@ -4,6 +4,7 @@ import io.github.brayandm.matching.core.MatchingResult.Capacity;
 import io.github.brayandm.matching.core.MatchingResult.CapacityChange;
 import io.github.brayandm.matching.core.MatchingSession.MatchSnapshot;
 import io.github.brayandm.matching.core.functions.DeepCloneFunction;
+import io.github.brayandm.matching.core.options.AssignmentCandidateOptions;
 import io.github.brayandm.matching.core.options.MatchPreparationOptions;
 import io.github.brayandm.matching.core.options.MatchPreparationOptions.NodeSelection;
 import io.github.brayandm.matching.core.options.MatchingEngineOptions;
@@ -247,11 +248,35 @@ public final class MatchingEngine<
   }
 
   /**
+   * Adds a pair with one use at zero cost.
+   *
+   * @param id the assignment candidate ID
+   * @param leftId the left node ID
+   * @param rightId the right node ID
+   */
+  public void addPairNode(CID id, LID leftId, RID rightId) {
+    addAssignmentCandidate(AssignmentCandidate.pair(id, leftId, rightId));
+  }
+
+  /**
+   * Registers a pair with a shared limit on how many times it can be consumed.
+   *
+   * @param id the assignment candidate ID
+   * @param leftId the left node ID
+   * @param rightId the right node ID
+   * @param options the cost and use limit copied into the candidate
+   */
+  public void addPairNode(CID id, LID leftId, RID rightId, AssignmentCandidateOptions options) {
+    addAssignmentCandidate(AssignmentCandidate.pair(id, leftId, rightId, options));
+  }
+
+  /**
    * Registers an assignment candidate whose participants all exist.
    *
    * @param assignmentCandidate default assignment candidate
    */
   public void addAssignmentCandidate(AssignmentCandidate<LID, RID, CID> assignmentCandidate) {
+    var registered = assignmentCandidate.copyForRegistration();
     boolean added =
         withParticipantLocks(
             assignmentCandidate.leftIds(),
@@ -260,8 +285,7 @@ public final class MatchingEngine<
             () -> {
               write(
                   () -> {
-                    if (assignmentCandidates.putIfAbsent(
-                            assignmentCandidate.id(), assignmentCandidate.deepCopy())
+                    if (assignmentCandidates.putIfAbsent(assignmentCandidate.id(), registered)
                         != null)
                       throw new IllegalArgumentException(
                           "Duplicate assignment candidate ID: " + assignmentCandidate.id());
@@ -330,6 +354,9 @@ public final class MatchingEngine<
                 if (allowDeleting) return true;
                 throw new IllegalStateException("Assignment candidate replaced: " + id);
               }
+              if (assignmentCandidate.reservedUses() != 0) {
+                throw new IllegalStateException("Reserved assignment candidate: " + id);
+              }
               write(() -> assignmentCandidates.remove(id));
               return true;
             });
@@ -369,6 +396,7 @@ public final class MatchingEngine<
     Map<LID, MatchSnapshot.NodeValue<A>> capturedLeft;
     Map<RID, MatchSnapshot.NodeValue<B>> capturedRight;
     var capturedAssignmentCandidates = new HashMap<CID, AssignmentCandidate<LID, RID, CID>>();
+    var originalAssignmentCandidates = new HashMap<CID, AssignmentCandidate<LID, RID, CID>>();
     if (global) this.lock.writeLock().lock();
     try {
       var leftIds = leftSelection.isAll() ? leftNodes.copyIds() : leftSelection.getIds();
@@ -384,6 +412,7 @@ public final class MatchingEngine<
               && capturedRight.keySet().containsAll(assignmentCandidate.rightIds())) {
             capturedAssignmentCandidates.put(
                 assignmentCandidate.id(), assignmentCandidate.deepCopy());
+            originalAssignmentCandidates.put(assignmentCandidate.id(), assignmentCandidate);
           }
         }
       }
@@ -396,27 +425,54 @@ public final class MatchingEngine<
     var snapshot = new MatchSnapshot<>(capturedLeft, capturedRight, capturedAssignmentCandidates);
     return new MatchingSession<>(
         snapshot,
+        leftNodes.copy,
+        rightNodes.copy,
         consumptionPolicy,
-        (capacity, change) -> changeCapacity(snapshot, capacity, change));
+        (capacity, change) ->
+            changeCapacity(snapshot, originalAssignmentCandidates, capacity, change));
   }
 
   private boolean changeCapacity(
       MatchSnapshot<LID, A, RID, B, CID> snapshot,
-      Capacity<LID, RID> capacity,
+      Map<CID, AssignmentCandidate<LID, RID, CID>> originals,
+      Capacity<LID, RID, CID> capacity,
       CapacityChange change) {
+    if (capacity.left().isEmpty() && capacity.right().isEmpty() && capacity.edges().isEmpty()) {
+      return true;
+    }
+    var leftIds = new HashSet<>(capacity.left().keySet());
+    var rightIds = new HashSet<>(capacity.right().keySet());
+    for (var id : capacity.edges().keySet()) {
+      var candidate = originals.get(id);
+      leftIds.addAll(candidate.leftIds());
+      rightIds.addAll(candidate.rightIds());
+    }
     return withParticipantLocks(
-        capacity.left().keySet(),
-        capacity.right().keySet(),
+        leftIds,
+        rightIds,
         true,
         () -> {
           if (leftNodes.rejectsCapacityChange(snapshot.left(), capacity.left(), change)
               || rightNodes.rejectsCapacityChange(snapshot.right(), capacity.right(), change)) {
             return false;
           }
+          for (var entry : capacity.edges().entrySet()) {
+            var candidate = originals.get(entry.getKey());
+            if (assignmentCandidates.get(entry.getKey()) != candidate) return false;
+            int available =
+                switch (change) {
+                  case RESERVE, CONSUME -> candidate.availableUses();
+                  case RELEASE, CONSUME_RESERVED -> candidate.reservedUses();
+                };
+            if (entry.getValue() > available) return false;
+          }
           write(
               () -> {
                 leftNodes.changeCapacity(capacity.left(), change);
                 rightNodes.changeCapacity(capacity.right(), change);
+                capacity
+                    .edges()
+                    .forEach((id, count) -> originals.get(id).changeUses(count, change));
                 if (exhaustedNodePolicy == ExhaustedNodePolicy.DELETE
                     && (change == CapacityChange.CONSUME
                         || change == CapacityChange.CONSUME_RESERVED)) {

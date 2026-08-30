@@ -2,13 +2,15 @@ package io.github.brayandm.matching.core;
 
 import io.github.brayandm.matching.core.MatchingResult.Capacity;
 import io.github.brayandm.matching.core.MatchingResult.CapacityChange;
+import io.github.brayandm.matching.core.functions.DeepCloneFunction;
+import io.github.brayandm.matching.core.options.AssignmentCandidateOptions;
+import io.github.brayandm.matching.core.options.NodeOptions;
 import io.github.brayandm.matching.core.options.PairAssignmentCandidateOptions;
 import io.github.brayandm.matching.core.policies.NodeConsumptionPolicy;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.BiPredicate;
@@ -27,24 +29,34 @@ import java.util.function.Predicate;
  */
 public final class MatchingSession<LID, A, RID, B, CID> implements AutoCloseable {
   private MatchSnapshot<LID, A, RID, B, CID> snapshot;
+  private final MatchSnapshot<LID, A, RID, B, CID> sharedSnapshot;
+  private final DeepCloneFunction<A> leftCopy;
+  private final DeepCloneFunction<B> rightCopy;
   private final NodeConsumptionPolicy consumptionPolicy;
-  private final BiPredicate<Capacity<LID, RID>, CapacityChange> changeCapacity;
-  private final Capacity<LID, RID> reservation;
+  private final BiPredicate<Capacity<LID, RID, CID>, CapacityChange> changeCapacity;
+  private final Capacity<LID, RID, CID> reservation;
   private MatchingResult<LID, RID, CID> result;
   private boolean closed;
 
   MatchingSession(
       MatchSnapshot<LID, A, RID, B, CID> snapshot,
+      DeepCloneFunction<A> leftCopy,
+      DeepCloneFunction<B> rightCopy,
       NodeConsumptionPolicy consumptionPolicy,
-      BiPredicate<Capacity<LID, RID>, CapacityChange> changeCapacity) {
+      BiPredicate<Capacity<LID, RID, CID>, CapacityChange> changeCapacity) {
     this.snapshot = snapshot;
+    this.sharedSnapshot = snapshot;
+    this.leftCopy = leftCopy;
+    this.rightCopy = rightCopy;
     this.consumptionPolicy = consumptionPolicy;
-    this.changeCapacity = changeCapacity;
+    this.changeCapacity =
+        (capacity, change) -> changeCapacity.test(capacity.sharedWithin(sharedSnapshot), change);
     if (consumptionPolicy == NodeConsumptionPolicy.MANUAL_CONSUME) {
-      reservation = new Capacity<>(Map.of(), Map.of());
+      reservation = new Capacity<>(Map.of(), Map.of(), Map.of());
     } else {
       reservation =
-          new Capacity<>(capturedCapacity(snapshot.left()), capturedCapacity(snapshot.right()));
+          new Capacity<>(
+              capturedCapacity(snapshot.left()), capturedCapacity(snapshot.right()), Map.of());
       if (!changeCapacity.test(reservation, CapacityChange.RESERVE)) {
         throw new IllegalStateException("Could not reserve the captured node capacity");
       }
@@ -60,26 +72,60 @@ public final class MatchingSession<LID, A, RID, B, CID> implements AutoCloseable
    */
   public synchronized MatchingResult<LID, RID, CID> createResult(Collection<CID> selectedIds) {
     ensureOpen();
-    var selected = new ArrayList<AssignmentCandidate<LID, RID, CID>>();
-    var seen = new HashSet<CID>();
+    var counts = new LinkedHashMap<CID, Integer>();
     for (var id : selectedIds) {
-      var assignmentCandidate = snapshot.assignmentCandidates().get(id);
-      if (assignmentCandidate == null || !seen.add(id)) {
+      if (counts.putIfAbsent(id, 1) != null) {
         throw new IllegalArgumentException("Unknown or repeated assignment candidate ID: " + id);
       }
-      selected.add(assignmentCandidate.deepCopy());
     }
+    return createResult(counts);
+  }
+
+  /**
+   * Creates a result from the number of uses selected for each candidate.
+   *
+   * @param selectedCounts selected candidate IDs and positive use counts
+   * @return the result with the selected counts
+   */
+  public synchronized MatchingResult<LID, RID, CID> createResult(Map<CID, Integer> selectedCounts) {
+    ensureOpen();
+    var selected = new LinkedHashMap<AssignmentCandidate<LID, RID, CID>, Integer>();
+    selectedCounts.forEach(
+        (id, count) -> {
+          var candidate = snapshot.assignmentCandidates().get(id);
+          if (candidate == null) {
+            throw new IllegalArgumentException(
+                "Unknown or repeated assignment candidate ID: " + id);
+          }
+          if (count == null || count <= 0 || count > candidate.availableUses()) {
+            throw new IllegalArgumentException(
+                "Invalid number of uses for assignment candidate: " + id);
+          }
+          selected.put(candidate.deepCopy(), count);
+        });
 
     var used = Capacity.count(selected);
-    boolean reserved = consumptionPolicy != NodeConsumptionPolicy.MANUAL_CONSUME;
     var captured =
-        new Capacity<>(capturedCapacity(snapshot.left()), capturedCapacity(snapshot.right()));
-    var unused = (reserved ? reservation : captured).minus(used);
+        new Capacity<LID, RID, CID>(
+            capturedCapacity(snapshot.left()), capturedCapacity(snapshot.right()), Map.of());
+    captured.minus(used); // Validate both shared and local node capacity.
+    boolean reserved = consumptionPolicy != NodeConsumptionPolicy.MANUAL_CONSUME;
     var result = new MatchingResult<>(selected, changeCapacity, reserved);
-    if (consumptionPolicy == NodeConsumptionPolicy.AUTO_RESERVE_AUTO_CONSUME && !result.consume()) {
-      throw new IllegalStateException("Could not consume the reserved node capacity");
+    if (reserved) {
+      var unused = reservation.minus(used.sharedWithin(sharedSnapshot));
+      var edges = new Capacity<LID, RID, CID>(Map.of(), Map.of(), used.edges());
+      if (!changeCapacity.test(edges, CapacityChange.RESERVE)) {
+        close();
+        throw new IllegalStateException("Could not reserve the selected assignment candidate uses");
+      }
+      if (consumptionPolicy == NodeConsumptionPolicy.AUTO_RESERVE_AUTO_CONSUME
+          && !result.consume()) {
+        releaseReservation(edges);
+        close();
+        throw new IllegalStateException("Could not consume the reserved capacity");
+      }
+      releaseReservation(unused);
     }
-    if (reserved) releaseReservation(unused);
     this.result = result;
     return result;
   }
@@ -101,7 +147,7 @@ public final class MatchingSession<LID, A, RID, B, CID> implements AutoCloseable
     if (closed || result != null) throw new IllegalStateException("Matching session is closed");
   }
 
-  private void releaseReservation(Capacity<LID, RID> capacity) {
+  private void releaseReservation(Capacity<LID, RID, CID> capacity) {
     if (!changeCapacity.test(capacity, CapacityChange.RELEASE)) {
       throw new IllegalStateException("Could not release reserved capacity");
     }
@@ -115,6 +161,112 @@ public final class MatchingSession<LID, A, RID, B, CID> implements AutoCloseable
           if (node.capacity() > 0) capacities.put(id, node.capacity());
         });
     return capacities;
+  }
+
+  /**
+   * Adds a left node to this session only.
+   *
+   * @param id the left node ID
+   * @param value the node value
+   * @param options node settings
+   * @return this session
+   */
+  public synchronized MatchingSession<LID, A, RID, B, CID> addLeftNode(
+      LID id, A value, NodeOptions options) {
+    ensureOpen();
+    var left = withLocalNode(snapshot.left(), sharedSnapshot.left(), id, value, options, leftCopy);
+    snapshot = new MatchSnapshot<>(left, snapshot.right(), snapshot.assignmentCandidates());
+    return this;
+  }
+
+  /**
+   * Adds a right node to this session only.
+   *
+   * @param id the right node ID
+   * @param value the node value
+   * @param options node settings
+   * @return this session
+   */
+  public synchronized MatchingSession<LID, A, RID, B, CID> addRightNode(
+      RID id, B value, NodeOptions options) {
+    ensureOpen();
+    var right =
+        withLocalNode(snapshot.right(), sharedSnapshot.right(), id, value, options, rightCopy);
+    snapshot = new MatchSnapshot<>(snapshot.left(), right, snapshot.assignmentCandidates());
+    return this;
+  }
+
+  private static <ID, T> Map<ID, MatchSnapshot.NodeValue<T>> withLocalNode(
+      Map<ID, MatchSnapshot.NodeValue<T>> nodes,
+      Map<ID, ?> sharedNodes,
+      ID id,
+      T value,
+      NodeOptions options,
+      DeepCloneFunction<T> copy) {
+    Objects.requireNonNull(id, "id");
+    if (nodes.containsKey(id) || sharedNodes.containsKey(id)) {
+      throw new IllegalArgumentException("Duplicate node ID: " + id);
+    }
+    var added = new HashMap<>(nodes);
+    added.put(
+        id,
+        new MatchSnapshot.NodeValue<>(
+            Objects.requireNonNull(copy.deepClone(Objects.requireNonNull(value))),
+            options.getCapacity(),
+            options.getPriority(),
+            options.isRequired(),
+            null));
+    return added;
+  }
+
+  /**
+   * Retains left nodes whose IDs match and discards candidates that lose a participant.
+   *
+   * @param filter a predicate over left node IDs
+   * @return this session
+   */
+  public synchronized MatchingSession<LID, A, RID, B, CID> addLeftNodeIdFilter(
+      Predicate<LID> filter) {
+    ensureOpen();
+    retain(filteredIds(snapshot.left(), filter), snapshot.right());
+    return this;
+  }
+
+  /**
+   * Retains right nodes whose IDs match and discards candidates that lose a participant.
+   *
+   * @param filter a predicate over right node IDs
+   * @return this session
+   */
+  public synchronized MatchingSession<LID, A, RID, B, CID> addRightNodeIdFilter(
+      Predicate<RID> filter) {
+    ensureOpen();
+    retain(snapshot.left(), filteredIds(snapshot.right(), filter));
+    return this;
+  }
+
+  /**
+   * Retains assignment candidates whose IDs match.
+   *
+   * @param filter a predicate over candidate IDs
+   * @return this session
+   */
+  public synchronized MatchingSession<LID, A, RID, B, CID> addAssignmentCandidateIdFilter(
+      Predicate<CID> filter) {
+    ensureOpen();
+    snapshot =
+        new MatchSnapshot<>(
+            snapshot.left(),
+            snapshot.right(),
+            filteredIds(snapshot.assignmentCandidates(), filter));
+    return this;
+  }
+
+  private static <ID, T> Map<ID, T> filteredIds(Map<ID, T> values, Predicate<ID> filter) {
+    Objects.requireNonNull(filter);
+    var kept = new HashMap<>(values);
+    kept.keySet().removeIf(filter.negate());
+    return kept;
   }
 
   /**
@@ -156,6 +308,32 @@ public final class MatchingSession<LID, A, RID, B, CID> implements AutoCloseable
   }
 
   /**
+   * Adds a pair with one use at zero cost.
+   *
+   * @param id the assignment candidate ID
+   * @param leftId the left node ID
+   * @param rightId the right node ID
+   * @return this session
+   */
+  public MatchingSession<LID, A, RID, B, CID> addPairNode(CID id, LID leftId, RID rightId) {
+    return addAssignmentCandidate(AssignmentCandidate.pair(id, leftId, rightId));
+  }
+
+  /**
+   * Adds a local pair with a limit on how many times it may be selected.
+   *
+   * @param id the assignment candidate ID
+   * @param leftId the left node ID
+   * @param rightId the right node ID
+   * @param options the cost and use limit copied into the candidate
+   * @return this session
+   */
+  public MatchingSession<LID, A, RID, B, CID> addPairNode(
+      CID id, LID leftId, RID rightId, AssignmentCandidateOptions options) {
+    return addAssignmentCandidate(AssignmentCandidate.pair(id, leftId, rightId, options));
+  }
+
+  /**
    * Adds an assignment candidate to this match using the currently selected nodes.
    *
    * @param assignmentCandidate the assignment candidate to add
@@ -187,7 +365,9 @@ public final class MatchingSession<LID, A, RID, B, CID> implements AutoCloseable
     var leftFilter = options.getLeftNodeFilter();
     var rightFilter = options.getRightNodeFilter();
     var pairFilter = options.getPairNodeFilter();
-    var cost = Objects.requireNonNull(options.getPairNodeCost(), "pairNodeCost");
+    var cost = options.getPairNodeCost();
+    var maxUses = options.getPairMaxUses();
+    var candidateOptions = new AssignmentCandidateOptions();
     var id = Objects.requireNonNull(options.getAssignmentCandidateId(), "assignmentCandidateId");
     var left = filtered(snapshot.left(), leftFilter);
     var right = filtered(snapshot.right(), rightFilter);
@@ -202,7 +382,9 @@ public final class MatchingSession<LID, A, RID, B, CID> implements AutoCloseable
                   id.apply(leftEntry.getKey(), rightEntry.getKey()),
                   leftEntry.getKey(),
                   rightEntry.getKey(),
-                  cost.applyAsLong(leftValue, rightValue));
+                  candidateOptions
+                      .setCost(cost.applyAsLong(leftValue, rightValue))
+                      .setMaxUses(maxUses.applyAsInt(leftValue, rightValue)));
           addUnique(assignmentCandidates, assignmentCandidate);
         }
       }
@@ -230,7 +412,9 @@ public final class MatchingSession<LID, A, RID, B, CID> implements AutoCloseable
   private void addUnique(
       Map<CID, AssignmentCandidate<LID, RID, CID>> assignmentCandidates,
       AssignmentCandidate<LID, RID, CID> assignmentCandidate) {
-    if (assignmentCandidates.putIfAbsent(assignmentCandidate.id(), assignmentCandidate) != null) {
+    if (sharedSnapshot.assignmentCandidates().containsKey(assignmentCandidate.id())
+        || assignmentCandidates.putIfAbsent(assignmentCandidate.id(), assignmentCandidate)
+            != null) {
       throw new IllegalArgumentException(
           "Duplicate assignment candidate ID: " + assignmentCandidate.id());
     }

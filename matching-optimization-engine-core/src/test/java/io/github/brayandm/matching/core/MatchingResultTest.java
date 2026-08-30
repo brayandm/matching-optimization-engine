@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.brayandm.matching.core.options.AssignmentCandidateOptions;
 import io.github.brayandm.matching.core.options.MatchPreparationOptions;
 import io.github.brayandm.matching.core.options.MatchingEngineOptions;
 import io.github.brayandm.matching.core.options.NodeDeletionOptions;
@@ -12,6 +13,7 @@ import io.github.brayandm.matching.core.options.NodeOptions;
 import io.github.brayandm.matching.core.policies.ExhaustedNodePolicy;
 import io.github.brayandm.matching.core.policies.NodeConsumptionPolicy;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
@@ -23,6 +25,154 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 class MatchingResultTest {
+  @Test
+  void competingManualResultsCannotConsumeTheSameEdgeUseWithSpareNodeCapacity() throws Exception {
+    var engine = engine(3);
+    engine.addRightNodeCapacity(1, 2);
+    var start = new CountDownLatch(1);
+    try (var first = engine.createMatchingSession(manualOptions());
+        var second = engine.createMatchingSession(manualOptions());
+        var threads = Executors.newFixedThreadPool(2)) {
+      var firstResult = first.createResult(List.of("first"));
+      var secondResult = second.createResult(List.of("first"));
+      var firstConsume =
+          threads.submit(
+              () -> {
+                assertTrue(start.await(5, TimeUnit.SECONDS));
+                return firstResult.consume("first");
+              });
+      var secondConsume =
+          threads.submit(
+              () -> {
+                assertTrue(start.await(5, TimeUnit.SECONDS));
+                return secondResult.consume("first");
+              });
+      start.countDown();
+      assertEquals(!firstConsume.get(5, TimeUnit.SECONDS), secondConsume.get(5, TimeUnit.SECONDS));
+    }
+
+    try (var next = engine.createMatchingSession(manualOptions())) {
+      assertEquals(0, next.snapshot().assignmentCandidates().get("first").availableUses());
+      assertEquals(2, next.snapshot().left().get(1).capacity());
+      assertEquals(2, next.snapshot().right().get(1).capacity());
+    }
+  }
+
+  @Test
+  void explicitlyConsumingAnEntirelyLocalPairLeavesTheEngineUnchanged() {
+    var engine = engine(3);
+    try (var session = engine.createMatchingSession(manualOptions())) {
+      session.addLeftNode(2, "local left", new NodeOptions().setCapacity(2));
+      session.addRightNode(3, "local right", new NodeOptions().setCapacity(2));
+      session.addPairNode("local", 2, 3, new AssignmentCandidateOptions().setMaxUses(2));
+
+      var result = session.createResult(Map.of("local", 2));
+      assertTrue(result.consume("local"));
+      assertFalse(result.consume("local"));
+    }
+
+    try (var next = engine.createMatchingSession(manualOptions())) {
+      assertEquals(Set.of(1), next.snapshot().left().keySet());
+      assertEquals(Set.of(1, 2), next.snapshot().right().keySet());
+      assertEquals(Set.of("first", "second"), next.snapshot().assignmentCandidates().keySet());
+      assertEquals(3, next.snapshot().left().get(1).capacity());
+    }
+  }
+
+  @Test
+  void sharedEdgeReservationsAreReleasedOrConsumedWithTheSelectedCounts() {
+    var engine = engine(4);
+    engine.addRightNodeCapacity(1, 3);
+    engine.addPairNode(
+        "repeatable", 1, 1, new AssignmentCandidateOptions().setCost(10).setMaxUses(3));
+    var options =
+        new MatchPreparationOptions<Integer, Integer>()
+            .setNodeConsumptionPolicy(
+                NodeConsumptionPolicy.AUTO_RESERVE_MANUAL_CONSUME_AND_RELEASE);
+
+    try (var session = engine.createMatchingSession(options)) {
+      var result = session.createResult(Map.of("repeatable", 2));
+      assertEquals(Map.of("repeatable", 2), result.selectedAssignmentCounts());
+      try (var observer = engine.createMatchingSession(manualOptions())) {
+        var captured = observer.snapshot().assignmentCandidates().get("repeatable");
+        assertEquals(3, captured.maxUses());
+        assertEquals(1, captured.availableUses());
+      }
+      assertThrows(
+          IllegalStateException.class, () -> engine.deleteAssignmentCandidate("repeatable"));
+    }
+
+    try (var session = engine.createMatchingSession(options)) {
+      assertEquals(3, session.snapshot().assignmentCandidates().get("repeatable").availableUses());
+      assertTrue(session.createResult(Map.of("repeatable", 2)).consume("repeatable"));
+    }
+    try (var session = engine.createMatchingSession(manualOptions())) {
+      assertEquals(2, session.snapshot().left().get(1).capacity());
+      assertEquals(2, session.snapshot().right().get(1).capacity());
+      assertEquals(1, session.snapshot().assignmentCandidates().get("repeatable").maxUses());
+      assertEquals(1, session.snapshot().assignmentCandidates().get("repeatable").availableUses());
+    }
+  }
+
+  @Test
+  void losingAnEdgeReservationReleasesTheLosingSessionsNodeReservations() {
+    var engine = engine(2);
+    engine.addRightNodeCapacity(1, 1);
+    engine.addPairNode("contended", 1, 1, new AssignmentCandidateOptions().setMaxUses(2));
+    var options =
+        new MatchPreparationOptions<Integer, Integer>()
+            .setNodeConsumptionPolicy(
+                NodeConsumptionPolicy.AUTO_RESERVE_MANUAL_CONSUME_AND_RELEASE);
+
+    try (var first = engine.createMatchingSession(options)) {
+      engine.addLeftNodeCapacity(1, 2);
+      engine.addRightNodeCapacity(1, 2);
+      try (var second = engine.createMatchingSession(options)) {
+        first.createResult(Map.of("contended", 2));
+        assertThrows(
+            IllegalStateException.class, () -> second.createResult(Map.of("contended", 2)));
+        assertThrows(IllegalStateException.class, () -> second.createResult(List.of()));
+        try (var available = engine.createMatchingSession(manualOptions())) {
+          assertEquals(2, available.snapshot().left().get(1).capacity());
+          assertEquals(2, available.snapshot().right().get(1).capacity());
+          assertEquals(
+              0, available.snapshot().assignmentCandidates().get("contended").availableUses());
+        }
+      }
+    }
+  }
+
+  @Test
+  void localNodesAndEdgesValidateTheirLimitsButOnlySharedNodesAreConsumed() {
+    var engine = engine(3);
+    engine.addRightNodeCapacity(1, 2);
+    try (var session = engine.createMatchingSession()) {
+      session.addLeftNodeIdFilter(id -> false);
+      assertThrows(
+          IllegalArgumentException.class,
+          () -> session.addLeftNode(1, "duplicate", new NodeOptions()));
+      session.addRightNodeIdFilter(id -> id == 1);
+      session.addLeftNode(2, "local", new NodeOptions().setCapacity(2));
+      session.addRightNode(3, "local right", new NodeOptions().setCapacity(2));
+      session.addPairNode("mixed", 2, 1, new AssignmentCandidateOptions().setMaxUses(3));
+      session.addPairNode("local", 2, 3);
+      session.addAssignmentCandidateIdFilter(id -> !id.equals("local"));
+      assertThrows(IllegalArgumentException.class, () -> session.createResult(Map.of("local", 1)));
+      assertThrows(IllegalArgumentException.class, () -> session.createResult(Map.of("mixed", 4)));
+      assertThrows(IllegalArgumentException.class, () -> session.createResult(Map.of("mixed", 3)));
+      assertEquals(
+          Map.of("mixed", 2), session.createResult(Map.of("mixed", 2)).selectedAssignmentCounts());
+    }
+    try (var next = engine.createMatchingSession(manualOptions())) {
+      assertEquals(Set.of(1), next.snapshot().left().keySet());
+      assertEquals(Set.of(1, 2), next.snapshot().right().keySet());
+      assertEquals(3, next.snapshot().left().get(1).capacity());
+      assertEquals(1, next.snapshot().right().get(1).capacity());
+      assertEquals(Set.of("first", "second"), next.snapshot().assignmentCandidates().keySet());
+      assertEquals(1, next.snapshot().assignmentCandidates().get("first").availableUses());
+    }
+  }
+
   @ParameterizedTest
   @EnumSource(
       value = NodeConsumptionPolicy.class,

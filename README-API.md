@@ -57,14 +57,21 @@ public interface DeepCloneFunction<T> {
 }
 ```
 
-Use `engine.addPairNode(id, leftId, rightId, cost)` to register a simple pair
-or `session.addPairNode(id, leftId, rightId, cost)` to add it to the current
-session only. Use `AssignmentCandidate.pair(id, leftId, rightId, cost)` to
-build the candidate separately.
+Use `engine.addPairNode(id, leftId, rightId)` to register a simple pair or
+`session.addPairNode(id, leftId, rightId)` to add it to the current session only.
+Use `AssignmentCandidate.pair(id, leftId, rightId)` to build the candidate separately.
 For assignments involving groups, use
-`new AssignmentCandidate<>(id, leftIds, rightIds, cost)`. The engine stores a
+`new AssignmentCandidate<>(id, leftIds, rightIds)`. The engine stores a
 copy at registration and `deepCopy()` copies the current cost into a separate
 instance. The stable IDs and immutable ID sets can be shared.
+
+Candidates default to one use at zero cost. Pass `AssignmentCandidateOptions`
+to configure either value. For example,
+`engine.addPairNode(id, leftId, rightId, new AssignmentCandidateOptions().setMaxUses(3))`
+allows up to three uses at zero cost. `setCost(long)` sets the signed cost per
+use. Pair factories and the group constructor accept the same options.
+For generated pairs, `PairAssignmentCandidateOptions.setPairMaxUses(...)`
+sets the limit from the two node values.
 
 Create node options with `new NodeOptions()`.
 
@@ -146,7 +153,8 @@ Create generation options with `new PairAssignmentCandidateOptions<>()`.
 | `setLeftNodeFilter(Predicate<A> filter)`                 | Optional. Limits which left nodes participate in this generation.     |
 | `setRightNodeFilter(Predicate<B> filter)`                | Optional. Limits which right nodes participate in this generation.    |
 | `setPairNodeFilter(BiPredicate<A, B> filter)`            | Optional. Tests each combination after applying the node filters.     |
-| `setPairNodeCost(ToLongBiFunction<A, B> cost)`           | Required. Computes the cost from the two node values.                 |
+| `setPairNodeCost(ToLongBiFunction<A, B> cost)`           | Optional. Computes the cost from the two node values. Defaults to `0`. |
+| `setPairMaxUses(ToIntBiFunction<A, B> maxUses)`          | Optional. Computes a positive use limit. Defaults to `1`. |
 | `setAssignmentCandidateId(BiFunction<LID, RID, CID> id)` | Required. Computes the assignment candidate ID from the two node IDs. |
 
 An omitted generation filter accepts all its inputs. Every generated assignment candidate
@@ -170,6 +178,13 @@ The filter applies to the assignment candidates present when called. You can
 apply more filters or add new assignment candidates afterwards. A rejected
 group assignment candidate is removed as a whole.
 
+Use `addLeftNodeIdFilter`, `addRightNodeIdFilter` and
+`addAssignmentCandidateIdFilter` to filter by ID. The node filters also remove
+candidates that lose a participant. Use `session.addLeftNode` and
+`session.addRightNode` to add nodes that exist only in the session. Their values
+are cloned using the corresponding engine copy function. A local node or
+candidate cannot reuse an ID captured from the motor, even after filtering it out.
+
 ## 5. Create a result and consume capacity
 
 Pass the selected assignment candidate IDs to `session.createResult(ids)`.
@@ -177,6 +192,25 @@ This finishes the session and returns a `MatchingResult` with the selected
 assignment candidates in input order. The selected IDs must be distinct and
 fit the capacity captured by the session. Solver integration is planned, so
 the caller currently supplies the selection.
+
+Use `session.createResult(Map.of("inspection", 2))` to select two uses of
+one candidate. `result.selectedAssignmentCounts()` reports the selected
+quantities. `consume(id)` and `release(id)` apply to all selected uses for
+that ID. Each use counts against the capacity of every participating node.
+
+A registered candidate has shared uses. On a captured candidate, `maxUses()`
+reports remaining uses including reservations, and `availableUses()` reports
+the unreserved uses at capture time. With auto-reservation,
+`createResult` reserves the selected uses of registered candidates. If any of
+those uses are no longer available, result creation closes the session and
+releases its node reservations. With manual consumption, availability is
+checked when consuming. Consumption permanently spends the selected shared
+uses. Releasing pending uses returns them to other sessions. Registered
+candidates with pending reservations cannot be deleted.
+
+Candidates added or generated in the session have a local limit for selection.
+Only registered nodes and candidates have shared units to reserve. If a local
+candidate includes a shared node, consuming it still uses that node's capacity.
 
 Set `MatchPreparationOptions.setNodeConsumptionPolicy(...)` with
 `NodeConsumptionPolicy` from `core.policies`.
@@ -191,7 +225,7 @@ If the captured capacity cannot be reserved, `createMatchingSession` throws
 `IllegalStateException` before returning a session. It acquires participant locks
 in a fixed order and validates both sides before reserving any units.
 
-Each selected assignment candidate uses one unit from each participant.
+Each selected use takes one unit from each participant.
 Consuming decreases remaining capacity. Releasing frees reserved units and
 discards the selection. The default engine policy is `DELETE`. Pass engine
 options with `KEEP` to retain nodes with zero remaining capacity:

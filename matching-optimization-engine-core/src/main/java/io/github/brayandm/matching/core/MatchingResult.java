@@ -1,6 +1,6 @@
 package io.github.brayandm.matching.core;
 
-import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -16,26 +16,33 @@ import java.util.function.BiPredicate;
  */
 public final class MatchingResult<LID, RID, CID> implements AutoCloseable {
   private final List<AssignmentCandidate<LID, RID, CID>> selected;
-  private final Map<CID, AssignmentCandidate<LID, RID, CID>> pending = new LinkedHashMap<>();
-  private final BiPredicate<Capacity<LID, RID>, CapacityChange> change;
+  private final Map<CID, Integer> selectedCounts;
+  private final Map<AssignmentCandidate<LID, RID, CID>, Integer> pending = new LinkedHashMap<>();
+  private final BiPredicate<Capacity<LID, RID, CID>, CapacityChange> change;
   private final boolean reserved;
   private boolean closed;
 
   MatchingResult(
-      List<AssignmentCandidate<LID, RID, CID>> selected,
-      BiPredicate<Capacity<LID, RID>, CapacityChange> change,
+      Map<AssignmentCandidate<LID, RID, CID>, Integer> selected,
+      BiPredicate<Capacity<LID, RID, CID>, CapacityChange> change,
       boolean reserved) {
-    this.selected = List.copyOf(selected);
+    this.selected = List.copyOf(selected.keySet());
     this.change = change;
     this.reserved = reserved;
-    for (var assignmentCandidate : selected) {
-      pending.put(assignmentCandidate.id(), assignmentCandidate);
-    }
+    var counts = new LinkedHashMap<CID, Integer>();
+    selected.forEach((candidate, count) -> counts.put(candidate.id(), count));
+    selectedCounts = Collections.unmodifiableMap(counts);
+    pending.putAll(selected);
   }
 
   /** {@return the selected assignment candidates in selection order, even after closing} */
   public List<AssignmentCandidate<LID, RID, CID>> selectedAssignmentCandidates() {
     return selected;
+  }
+
+  /** {@return the number of selected uses by assignment candidate ID, even after closing} */
+  public Map<CID, Integer> selectedAssignmentCounts() {
+    return selectedCounts;
   }
 
   /**
@@ -45,11 +52,11 @@ public final class MatchingResult<LID, RID, CID> implements AutoCloseable {
    */
   public synchronized boolean consume() {
     ensureOpen();
-    return consumePending(List.copyOf(pending.values()));
+    return consumePending(pending);
   }
 
   /**
-   * Consumes one unit from every participant of the selected assignment candidate.
+   * Consumes all selected uses of the assignment candidate.
    *
    * @param id the ID of a selected assignment candidate
    * @return whether the assignment candidate was pending and could be consumed
@@ -58,7 +65,8 @@ public final class MatchingResult<LID, RID, CID> implements AutoCloseable {
   public synchronized boolean consume(CID id) {
     ensureOpen();
     var assignmentCandidate = pendingAssignmentCandidate(id);
-    return assignmentCandidate != null && consumePending(List.of(assignmentCandidate));
+    return assignmentCandidate != null
+        && consumePending(Map.of(assignmentCandidate, pending.get(assignmentCandidate)));
   }
 
   /**
@@ -68,7 +76,7 @@ public final class MatchingResult<LID, RID, CID> implements AutoCloseable {
    */
   public synchronized void release() {
     ensureOpen();
-    releasePending(List.copyOf(pending.values()));
+    releasePending(pending);
   }
 
   /**
@@ -80,14 +88,15 @@ public final class MatchingResult<LID, RID, CID> implements AutoCloseable {
   public synchronized void release(CID id) {
     ensureOpen();
     var assignmentCandidate = pendingAssignmentCandidate(id);
-    if (assignmentCandidate != null) releasePending(List.of(assignmentCandidate));
+    if (assignmentCandidate != null)
+      releasePending(Map.of(assignmentCandidate, pending.get(assignmentCandidate)));
   }
 
   /** Releases all pending reservations and closes this result. Repeated calls have no effect. */
   @Override
   public synchronized void close() {
     if (closed) return;
-    releasePending(List.copyOf(pending.values()));
+    releasePending(pending);
     closed = true;
   }
 
@@ -96,33 +105,32 @@ public final class MatchingResult<LID, RID, CID> implements AutoCloseable {
   }
 
   private AssignmentCandidate<LID, RID, CID> pendingAssignmentCandidate(CID id) {
-    var assignmentCandidate = pending.get(id);
-    if (assignmentCandidate == null && selected.stream().noneMatch(item -> item.id().equals(id))) {
-      throw new IllegalArgumentException("Unknown selected assignment candidate: " + id);
+    for (var candidate : selected) {
+      if (candidate.id().equals(id)) return pending.containsKey(candidate) ? candidate : null;
     }
-    return assignmentCandidate;
+    throw new IllegalArgumentException("Unknown selected assignment candidate: " + id);
   }
 
-  private boolean consumePending(
-      Collection<AssignmentCandidate<LID, RID, CID>> assignmentCandidates) {
-    var capacity = Capacity.count(assignmentCandidates);
+  private boolean consumePending(Map<AssignmentCandidate<LID, RID, CID>, Integer> assignments) {
     if (!change.test(
-        capacity, reserved ? CapacityChange.CONSUME_RESERVED : CapacityChange.CONSUME)) {
+        Capacity.count(assignments),
+        reserved ? CapacityChange.CONSUME_RESERVED : CapacityChange.CONSUME)) {
       return false;
     }
-    discard(assignmentCandidates);
+    discard(assignments);
     return true;
   }
 
-  private void releasePending(Collection<AssignmentCandidate<LID, RID, CID>> assignmentCandidates) {
-    if (reserved && !change.test(Capacity.count(assignmentCandidates), CapacityChange.RELEASE)) {
+  private void releasePending(Map<AssignmentCandidate<LID, RID, CID>, Integer> assignments) {
+    if (reserved && !change.test(Capacity.count(assignments), CapacityChange.RELEASE)) {
       throw new IllegalStateException("Could not release reserved capacity");
     }
-    discard(assignmentCandidates);
+    discard(assignments);
   }
 
-  private void discard(Collection<AssignmentCandidate<LID, RID, CID>> assignmentCandidates) {
-    for (var assignmentCandidate : assignmentCandidates) pending.remove(assignmentCandidate.id());
+  private void discard(Map<AssignmentCandidate<LID, RID, CID>, Integer> assignments) {
+    if (assignments == pending) pending.clear();
+    else pending.keySet().removeAll(assignments.keySet());
   }
 
   enum CapacityChange {
@@ -132,20 +140,38 @@ public final class MatchingResult<LID, RID, CID> implements AutoCloseable {
     CONSUME_RESERVED
   }
 
-  record Capacity<LID, RID>(Map<LID, Integer> left, Map<RID, Integer> right) {
-    static <LID, RID, CID> Capacity<LID, RID> count(
-        Collection<AssignmentCandidate<LID, RID, CID>> assignmentCandidates) {
+  record Capacity<LID, RID, CID>(
+      Map<LID, Integer> left, Map<RID, Integer> right, Map<CID, Integer> edges) {
+    static <LID, RID, CID> Capacity<LID, RID, CID> count(
+        Map<AssignmentCandidate<LID, RID, CID>, Integer> assignments) {
       var left = new HashMap<LID, Integer>();
       var right = new HashMap<RID, Integer>();
-      for (var assignmentCandidate : assignmentCandidates) {
-        for (var id : assignmentCandidate.leftIds()) left.merge(id, 1, Math::addExact);
-        for (var id : assignmentCandidate.rightIds()) right.merge(id, 1, Math::addExact);
-      }
-      return new Capacity<>(left, right);
+      var edges = new HashMap<CID, Integer>();
+      assignments.forEach(
+          (candidate, count) -> {
+            for (var id : candidate.leftIds()) left.merge(id, count, Math::addExact);
+            for (var id : candidate.rightIds()) right.merge(id, count, Math::addExact);
+            edges.put(candidate.id(), count);
+          });
+      return new Capacity<>(left, right, edges);
     }
 
-    Capacity<LID, RID> minus(Capacity<LID, RID> used) {
-      return new Capacity<>(subtract(left, used.left), subtract(right, used.right));
+    Capacity<LID, RID, CID> minus(Capacity<LID, RID, CID> used) {
+      return new Capacity<>(subtract(left, used.left), subtract(right, used.right), Map.of());
+    }
+
+    Capacity<LID, RID, CID> sharedWithin(
+        MatchingSession.MatchSnapshot<LID, ?, RID, ?, CID> snapshot) {
+      return new Capacity<>(
+          retain(left, snapshot.left()),
+          retain(right, snapshot.right()),
+          retain(edges, snapshot.assignmentCandidates()));
+    }
+
+    private static <ID> Map<ID, Integer> retain(Map<ID, Integer> units, Map<ID, ?> included) {
+      var retained = new HashMap<>(units);
+      retained.keySet().retainAll(included.keySet());
+      return retained;
     }
 
     private static <ID> Map<ID, Integer> subtract(

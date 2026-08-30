@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.brayandm.matching.core.options.AssignmentCandidateOptions;
 import io.github.brayandm.matching.core.options.MatchPreparationOptions;
 import io.github.brayandm.matching.core.options.MatchPreparationOptions.NodeSelection;
 import io.github.brayandm.matching.core.options.NodeOptions;
@@ -162,6 +163,32 @@ class MatchingEngineTest {
       } finally {
         releaseFilter.countDown();
       }
+    }
+  }
+
+  @Test
+  void candidateOptionsAreCopiedAndBothPairPathsDefaultToZeroCost() {
+    var engine = new MatchingEngine<Integer, String, Integer, String, String>(v -> v, v -> v);
+    engine.addLeftNode(1, "left", new NodeOptions());
+    engine.addRightNode(2, "right", new NodeOptions());
+    engine.addPairNode("plain", 1, 2);
+    var options = new AssignmentCandidateOptions().setCost(-4).setMaxUses(3);
+    engine.addPairNode("configured", 1, 2, options);
+    options.setCost(7).setMaxUses(1);
+    assertThrows(IllegalArgumentException.class, () -> options.setMaxUses(0));
+
+    try (var session = engine.createMatchingSession(manualOptions())) {
+      session.generatePairAssignmentCandidates(
+          new PairAssignmentCandidateOptions<Integer, String, Integer, String, String>()
+              .setAssignmentCandidateId((left, right) -> "generated")
+              .setPairMaxUses((left, right) -> 2));
+      var candidates = session.snapshot().assignmentCandidates();
+      assertEquals(0, candidates.get("plain").cost());
+      assertEquals(1, candidates.get("plain").maxUses());
+      assertEquals(-4, candidates.get("configured").cost());
+      assertEquals(3, candidates.get("configured").maxUses());
+      assertEquals(0, candidates.get("generated").cost());
+      assertEquals(2, candidates.get("generated").maxUses());
     }
   }
 

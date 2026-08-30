@@ -11,6 +11,9 @@ optimization. The modules are set up for development.
 | ---------------------------------------------- | -------------------------------------------- |
 | `matching-optimization-engine-core`            | `io.github.brayandm.matching.core`           |
 | `matching-optimization-engine-mincost-maxflow` | `io.github.brayandm.matching.mincostmaxflow` |
+| `matching-optimization-engine-milp`          | `io.github.brayandm.matching.milp`         |
+
+The MILP module is optional and loads the native SCIP solver when called.
 
 ## Use with Gradle
 
@@ -24,6 +27,7 @@ repositories {
 dependencies {
     implementation("io.github.brayandm:matching-optimization-engine-core:0.1.0-SNAPSHOT")
     implementation("io.github.brayandm:matching-optimization-engine-mincost-maxflow:0.1.0-SNAPSHOT")
+    implementation("io.github.brayandm:matching-optimization-engine-milp:0.1.0-SNAPSHOT")
 }
 ```
 
@@ -41,6 +45,11 @@ Add the modules you need to your application's `pom.xml`.
     <dependency>
         <groupId>io.github.brayandm</groupId>
         <artifactId>matching-optimization-engine-mincost-maxflow</artifactId>
+        <version>0.1.0-SNAPSHOT</version>
+    </dependency>
+    <dependency>
+        <groupId>io.github.brayandm</groupId>
+        <artifactId>matching-optimization-engine-milp</artifactId>
         <version>0.1.0-SNAPSHOT</version>
     </dependency>
 </dependencies>

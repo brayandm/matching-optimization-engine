@@ -25,7 +25,7 @@ public final class AssignmentCandidate<LID, RID, CID> {
    * @param id the assignment candidate ID
    * @param leftIds the left node IDs
    * @param rightIds the right node IDs
-   * @param cost the signed cost
+   * @param cost the signed cost per selected use
    * @throws NullPointerException if any ID or set is null
    * @throws IllegalArgumentException if either node ID set is empty
    */
@@ -77,7 +77,7 @@ public final class AssignmentCandidate<LID, RID, CID> {
    * @param id the assignment candidate ID
    * @param leftId the left node ID
    * @param rightId the right node ID
-   * @param cost the signed cost
+   * @param cost the signed cost per selected use
    * @return the candidate connecting the two participants
    * @throws NullPointerException if any ID is null
    */
@@ -134,7 +134,7 @@ public final class AssignmentCandidate<LID, RID, CID> {
     return rightIds;
   }
 
-  /** {@return the current signed cost} */
+  /** {@return the current signed cost per selected use} */
   public long cost() {
     return cost;
   }

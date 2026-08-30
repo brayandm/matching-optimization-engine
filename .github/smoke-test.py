@@ -25,7 +25,7 @@ def verify_library(artifact):
         (app / "settings.gradle.kts").write_text('rootProject.name = "consumer"\n')
         (app / "build.gradle.kts").write_text(f"""
 plugins {{ java }}
-repositories {{ mavenLocal() }}
+repositories {{ mavenLocal(); mavenCentral() }}
 dependencies {{ implementation("{GROUP}:{artifact}:{version}") }}
 tasks.register("verifyLibrary") {{
     val runtimeClasspath = configurations.runtimeClasspath
@@ -63,5 +63,6 @@ if __name__ == "__main__":
     for artifact in (
         "matching-optimization-engine-core",
         "matching-optimization-engine-mincost-maxflow",
+        "matching-optimization-engine-milp",
     ):
         verify_library(artifact)

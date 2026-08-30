@@ -190,8 +190,8 @@ candidate cannot reuse an ID captured from the motor, even after filtering it ou
 Pass the selected assignment candidate IDs to `session.createResult(ids)`.
 This finishes the session and returns a `MatchingResult` with the selected
 assignment candidates in input order. The selected IDs must be distinct and
-fit the capacity captured by the session. Solver integration is planned, so
-the caller currently supplies the selection.
+fit the capacity captured by the session. Use this method when you already
+have a selection. Use `session.solve(options)` to let a solver choose it.
 
 Use `session.createResult(Map.of("inspection", 2))` to select two uses of
 one candidate. `result.selectedAssignmentCounts()` reports the selected
@@ -202,8 +202,9 @@ A registered candidate has shared uses. On a captured candidate, `maxUses()`
 reports remaining uses including reservations, and `availableUses()` reports
 the unreserved uses at capture time. With auto-reservation,
 `createResult` reserves the selected uses of registered candidates. If any of
-those uses are no longer available, result creation closes the session and
-releases its node reservations. With manual consumption, availability is
+those uses are no longer available, result creation closes the session,
+releases its node reservations and throws `CapacityReservationException`.
+With manual consumption, availability is
 checked when consuming. Consumption permanently spends the selected shared
 uses. Releasing pending uses returns them to other sessions. Registered
 candidates with pending reservations cannot be deleted.
@@ -222,7 +223,7 @@ Set `MatchPreparationOptions.setNodeConsumptionPolicy(...)` with
 | `AUTO_RESERVE_AUTO_CONSUME` (default)     | All captured available units are reserved.   | Selected units are consumed and unused units released.  |
 
 If the captured capacity cannot be reserved, `createMatchingSession` throws
-`IllegalStateException` before returning a session. It acquires participant locks
+`CapacityReservationException` before returning a session. It acquires participant locks
 in a fixed order and validates both sides before reserving any units.
 
 Each selected use takes one unit from each participant.
@@ -273,38 +274,77 @@ assignments remain available after closing. Calls to `consume` or `release` on
 a closed result throw `IllegalStateException`. Explicit node deletion rejects
 nodes with reserved capacity.
 
-## 6. Planned execution API
+## 6. Solve a session
 
-Solver integration is planned. These methods will use the nodes and assignment
-candidates present in `MatchingSession` at the time of execution.
+`session.solve(SolveOptions options)` uses the nodes and assignment candidates
+currently in the session. `SolveOptions` defaults to `MIP` and
+`MAXIMIZE_COVERAGE`. Set the algorithm and objective to override either default.
 
-| Method                                            | Behavior                                                                                                                                |
-| ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `execute(Objective objective)`                    | Selects a compatible solver automatically from the final assignment candidates, node options and objective.                             |
-| `execute(Objective objective, SolverType solver)` | Forces `HUNGARIAN`, `MIN_COST_MAX_FLOW` or `MIP`. Throws `UnsupportedSolverException` if the requested solver cannot represent the run. |
-
-For pair-only runs, the engine considers Hungarian and min-cost max-flow. It
-checks compatibility first, then uses the number of nodes and edges and the
-density of the assignment candidate graph to choose between eligible solvers. The initial
-Hungarian backend requires unit capacities. Min-cost max-flow can handle
-capacities greater than one when all assignment candidates are independent pairs.
-Runs with atomic group assignment candidates use MIP. Forcing Hungarian for an N–M
-assignment candidate raises `UnsupportedSolverException` before solving.
+`AlgorithmPolicy` includes `MIN_COST_MAX_FLOW` for compatible pair assignments
+with capacities, `HUNGARIAN` for compatible unit-capacity pair assignments,
+and `MIP` for integer programs including atomic groups. The optional MILP
+module provides the SCIP implementation of `MIP` on the runtime classpath.
+Requesting an algorithm without an installed adapter throws
+`UnsupportedSolverException`. Hungarian and min-cost max-flow adapters are planned.
+Import `UnsupportedSolverException` and `CapacityReservationException` from
+`io.github.brayandm.matching.core.exceptions` to handle these cases.
 
 | Objective                                    | Behavior                                                                            |
 | -------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `MAXIMIZE_COVERAGE` | Maximizes total candidate uses. |
+| `MAXIMIZE_COVERAGE_THEN_MINIMIZE_COST` | Maximizes total candidate uses, then minimizes adjusted cost. |
 | `MAXIMIZE_LEFT_COVERAGE_THEN_MINIMIZE_COST`  | Maximizes the number of distinct left nodes covered, then minimizes adjusted cost.  |
 | `MAXIMIZE_RIGHT_COVERAGE_THEN_MINIMIZE_COST` | Maximizes the number of distinct right nodes covered, then minimizes adjusted cost. |
 
-Each objective counts distinct covered nodes on one side. A group assignment candidate
-can cover several nodes on that side, and a node counts once even
-if it participates in several selected assignment candidates.
+The first two objectives count every use, including repeat uses of a candidate.
+The side-specific objectives count each covered node once. One use of a group
+can cover several nodes on the same side.
 
 The solver must satisfy all in-scope required nodes. Adjusted cost equals the
 total cost of the selected assignment candidates minus the priority of each covered node,
-counted once. Solver results will also report remaining capacity, original cost,
-adjusted cost, solver and status. An impossible requirement in a supported run
-returns `INFEASIBLE`.
+counted once. An impossible requirement in a supported run returns `INFEASIBLE`.
+
+`solve()` returns a `MatchingSolveResult`. Its `result()` contains a
+session-owned `MatchingResult` for `OPTIMAL` or `FEASIBLE` outcomes. For
+`INFEASIBLE` or `NOT_SOLVED`, it is empty and the session remains open.
+
+```java
+var preparation = new MatchPreparationOptions<Integer, Long>()
+    .setNodeConsumptionPolicy(NodeConsumptionPolicy.AUTO_RESERVE_MANUAL_CONSUME_AND_RELEASE);
+var solveOptions = new SolveOptions()
+    .setAlgorithm(AlgorithmPolicy.MIP)
+    .setObjective(ObjectivePolicy.MAXIMIZE_COVERAGE_THEN_MINIMIZE_COST);
+try (var session = engine.createMatchingSession(preparation)) {
+    var solved = session.solve(solveOptions);
+    solved.result().ifPresent(result -> result.consume());
+}
+```
+
+The SCIP adapter supports atomic groups, whole-use capacities and decimal
+objective coefficients. `solve()` prepares the solver data internally and applies
+the selection using the session's existing reservation and validation rules.
+
+### Preview the execution plan (planned)
+
+`session.plan(SolveOptions options)` will report the chosen algorithm, the
+objective, and the reason for the choice. It will inspect the current session
+and installed adapters without running the solver or changing reservations.
+
+When `setAlgorithm(...)` is omitted, both `plan(...)` and `solve(...)` will
+select a compatible installed adapter using the same rules. When an algorithm
+is specified, both methods will validate it and report why it is unavailable
+or incompatible. `solve(...)` will use the session as it exists at the time of
+the call, including any changes made after previewing the plan.
+
+```java
+var options = new SolveOptions()
+    .setObjective(ObjectivePolicy.MAXIMIZE_COVERAGE_THEN_MINIMIZE_COST);
+var plan = session.plan(options);
+System.out.println(plan.algorithm());
+```
+
+This preview and automatic selection are planned. `SolveOptions` currently
+defaults to `MIP`.
 
 ## Options and immutability
 

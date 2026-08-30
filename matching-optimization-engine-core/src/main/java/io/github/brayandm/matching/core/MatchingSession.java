@@ -2,10 +2,14 @@ package io.github.brayandm.matching.core;
 
 import io.github.brayandm.matching.core.MatchingResult.Capacity;
 import io.github.brayandm.matching.core.MatchingResult.CapacityChange;
+import io.github.brayandm.matching.core.exceptions.CapacityReservationException;
+import io.github.brayandm.matching.core.exceptions.UnsupportedSolverException;
 import io.github.brayandm.matching.core.functions.DeepCloneFunction;
+import io.github.brayandm.matching.core.interfaces.MatchingAlgorithm;
 import io.github.brayandm.matching.core.options.AssignmentCandidateOptions;
 import io.github.brayandm.matching.core.options.NodeOptions;
 import io.github.brayandm.matching.core.options.PairAssignmentCandidateOptions;
+import io.github.brayandm.matching.core.options.SolveOptions;
 import io.github.brayandm.matching.core.policies.NodeConsumptionPolicy;
 import java.util.Collection;
 import java.util.Collections;
@@ -13,6 +17,8 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.ServiceLoader;
 import java.util.function.BiPredicate;
 import java.util.function.Predicate;
 
@@ -58,7 +64,7 @@ public final class MatchingSession<LID, A, RID, B, CID> implements AutoCloseable
           new Capacity<>(
               capturedCapacity(snapshot.left()), capturedCapacity(snapshot.right()), Map.of());
       if (!changeCapacity.test(reservation, CapacityChange.RESERVE)) {
-        throw new IllegalStateException("Could not reserve the captured node capacity");
+        throw new CapacityReservationException("Could not reserve the captured node capacity");
       }
     }
   }
@@ -69,6 +75,7 @@ public final class MatchingSession<LID, A, RID, B, CID> implements AutoCloseable
    *
    * @param selectedIds the IDs selected by the caller or a solver
    * @return the result with its selected assignment candidates
+   * @throws CapacityReservationException if shared assignment uses could not be reserved
    */
   public synchronized MatchingResult<LID, RID, CID> createResult(Collection<CID> selectedIds) {
     ensureOpen();
@@ -86,6 +93,7 @@ public final class MatchingSession<LID, A, RID, B, CID> implements AutoCloseable
    *
    * @param selectedCounts selected candidate IDs and positive use counts
    * @return the result with the selected counts
+   * @throws CapacityReservationException if shared assignment uses could not be reserved
    */
   public synchronized MatchingResult<LID, RID, CID> createResult(Map<CID, Integer> selectedCounts) {
     ensureOpen();
@@ -116,7 +124,8 @@ public final class MatchingSession<LID, A, RID, B, CID> implements AutoCloseable
       var edges = new Capacity<LID, RID, CID>(Map.of(), Map.of(), used.edges());
       if (!changeCapacity.test(edges, CapacityChange.RESERVE)) {
         close();
-        throw new IllegalStateException("Could not reserve the selected assignment candidate uses");
+        throw new CapacityReservationException(
+            "Could not reserve the selected assignment candidate uses");
       }
       if (consumptionPolicy == NodeConsumptionPolicy.AUTO_RESERVE_AUTO_CONSUME
           && !result.consume()) {
@@ -442,6 +451,62 @@ public final class MatchingSession<LID, A, RID, B, CID> implements AutoCloseable
       AssignmentCandidate<LID, RID, CID> assignmentCandidate) {
     return !left.keySet().containsAll(assignmentCandidate.leftIds())
         || !right.keySet().containsAll(assignmentCandidate.rightIds());
+  }
+
+  /**
+   * Solves the current session and creates a matching result when the solver finds a selection.
+   * Without a selection, the session remains open for further preparation or another solve.
+   *
+   * @param options the algorithm and objective to use
+   * @return the solver status and the session-owned result when available
+   * @throws IllegalStateException if the session is closed or already has a result
+   * @throws UnsupportedSolverException if the requested algorithm is unavailable or incompatible
+   * @throws CapacityReservationException if shared assignment uses could not be reserved
+   */
+  public synchronized MatchingSolveResult<LID, RID, CID> solve(SolveOptions options) {
+    ensureOpen();
+    var algorithm = options.getAlgorithm();
+    var objective = options.getObjective();
+    var solver =
+        ServiceLoader.load(MatchingAlgorithm.class).stream()
+            .map(ServiceLoader.Provider::get)
+            .filter(adapter -> adapter.algorithm() == algorithm)
+            .findFirst()
+            .orElseThrow(
+                () -> new UnsupportedSolverException("No solver installed for " + algorithm));
+    var solution = solver.solve(optimizationProblem(), objective);
+    return switch (solution.status()) {
+      case OPTIMAL, FEASIBLE ->
+          new MatchingSolveResult<>(
+              solution.status(), Optional.of(createResult(solution.selectedCounts())));
+      case INFEASIBLE, NOT_SOLVED -> new MatchingSolveResult<>(solution.status(), Optional.empty());
+    };
+  }
+
+  private MatchingAlgorithm.Problem<LID, RID, CID> optimizationProblem() {
+    var assignmentCandidates = new HashMap<CID, MatchingAlgorithm.AssignmentCandidate<LID, RID>>();
+    snapshot
+        .assignmentCandidates()
+        .forEach(
+            (id, edge) ->
+                assignmentCandidates.put(
+                    id,
+                    new MatchingAlgorithm.AssignmentCandidate<>(
+                        edge.leftIds(), edge.rightIds(), edge.availableUses(), edge.cost())));
+    return new MatchingAlgorithm.Problem<>(
+        optimizationNodes(snapshot.left()),
+        optimizationNodes(snapshot.right()),
+        assignmentCandidates);
+  }
+
+  private static <ID> Map<ID, MatchingAlgorithm.Node> optimizationNodes(
+      Map<ID, ? extends MatchSnapshot.NodeValue<?>> nodes) {
+    var model = new HashMap<ID, MatchingAlgorithm.Node>();
+    nodes.forEach(
+        (id, node) ->
+            model.put(
+                id, new MatchingAlgorithm.Node(node.capacity(), node.priority(), node.required())));
+    return model;
   }
 
   synchronized MatchSnapshot<LID, A, RID, B, CID> snapshot() {

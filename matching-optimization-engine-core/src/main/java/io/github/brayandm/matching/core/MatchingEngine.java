@@ -3,6 +3,7 @@ package io.github.brayandm.matching.core;
 import io.github.brayandm.matching.core.MatchingResult.Capacity;
 import io.github.brayandm.matching.core.MatchingResult.CapacityChange;
 import io.github.brayandm.matching.core.MatchingSession.MatchSnapshot;
+import io.github.brayandm.matching.core.exceptions.CapacityReservationException;
 import io.github.brayandm.matching.core.functions.DeepCloneFunction;
 import io.github.brayandm.matching.core.options.AssignmentCandidateOptions;
 import io.github.brayandm.matching.core.options.MatchPreparationOptions;
@@ -373,6 +374,7 @@ public final class MatchingEngine<
    * Captures all nodes and registered assignment candidates in one revision.
    *
    * @return the prepared match
+   * @throws CapacityReservationException if the captured node capacity could not be reserved
    */
   public MatchingSession<LID, A, RID, B, CID> createMatchingSession() {
     return createMatchingSession(new MatchPreparationOptions<>());
@@ -383,6 +385,7 @@ public final class MatchingEngine<
    *
    * @param options selection and consistency settings
    * @return the prepared match
+   * @throws CapacityReservationException if the captured node capacity could not be reserved
    */
   public MatchingSession<LID, A, RID, B, CID> createMatchingSession(
       MatchPreparationOptions<LID, RID> options) {

@@ -2,9 +2,11 @@ package io.github.brayandm.matching.core;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.brayandm.matching.core.exceptions.CapacityReservationException;
 import io.github.brayandm.matching.core.options.AssignmentCandidateOptions;
 import io.github.brayandm.matching.core.options.MatchPreparationOptions;
 import io.github.brayandm.matching.core.options.MatchingEngineOptions;
@@ -130,7 +132,7 @@ class MatchingResultTest {
       try (var second = engine.createMatchingSession(options)) {
         first.createResult(Map.of("contended", 2));
         assertThrows(
-            IllegalStateException.class, () -> second.createResult(Map.of("contended", 2)));
+            CapacityReservationException.class, () -> second.createResult(Map.of("contended", 2)));
         assertThrows(IllegalStateException.class, () -> second.createResult(List.of()));
         try (var available = engine.createMatchingSession(manualOptions())) {
           assertEquals(2, available.snapshot().left().get(1).capacity());
@@ -215,7 +217,9 @@ class MatchingResultTest {
       }
       var failure =
           assertThrows(ExecutionException.class, () -> preparing.get(5, TimeUnit.SECONDS));
-      assertEquals("Could not reserve the captured node capacity", failure.getCause().getMessage());
+      var reservationFailure =
+          assertInstanceOf(CapacityReservationException.class, failure.getCause());
+      assertEquals("Could not reserve the captured node capacity", reservationFailure.getMessage());
     }
 
     try (var session = engine.createMatchingSession(manualOptions())) {

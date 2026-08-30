@@ -309,14 +309,25 @@ session-owned `MatchingResult` for `OPTIMAL` or `FEASIBLE` outcomes. For
 `INFEASIBLE` or `NOT_SOLVED`, it is empty and the session remains open.
 
 ```java
-var preparation = new MatchPreparationOptions<Integer, Long>()
-    .setNodeConsumptionPolicy(NodeConsumptionPolicy.AUTO_RESERVE_MANUAL_CONSUME_AND_RELEASE);
-var solveOptions = new SolveOptions()
-    .setAlgorithm(AlgorithmPolicy.MIP)
-    .setObjective(ObjectivePolicy.MAXIMIZE_COVERAGE_THEN_MINIMIZE_COST);
-try (var session = engine.createMatchingSession(preparation)) {
-    var solved = session.solve(solveOptions);
-    solved.result().ifPresent(result -> result.consume());
+import io.github.brayandm.matching.core.MatchingEngine;
+import io.github.brayandm.matching.core.options.MatchPreparationOptions;
+import io.github.brayandm.matching.core.options.SolveOptions;
+import io.github.brayandm.matching.core.policies.AlgorithmPolicy;
+import io.github.brayandm.matching.core.policies.NodeConsumptionPolicy;
+import io.github.brayandm.matching.core.policies.ObjectivePolicy;
+
+class SolveExample {
+  static void solveAndConsume(MatchingEngine<Integer, ?, Long, ?, String> engine) {
+    var preparation = new MatchPreparationOptions<Integer, Long>()
+        .setNodeConsumptionPolicy(NodeConsumptionPolicy.AUTO_RESERVE_MANUAL_CONSUME_AND_RELEASE);
+    var solveOptions = new SolveOptions()
+        .setAlgorithm(AlgorithmPolicy.MIP)
+        .setObjective(ObjectivePolicy.MAXIMIZE_COVERAGE_THEN_MINIMIZE_COST);
+    try (var session = engine.createMatchingSession(preparation)) {
+      var solved = session.solve(solveOptions);
+      solved.result().ifPresent(result -> result.consume());
+    }
+  }
 }
 ```
 
@@ -336,7 +347,7 @@ is specified, both methods will validate it and report why it is unavailable
 or incompatible. `solve(...)` will use the session as it exists at the time of
 the call, including any changes made after previewing the plan.
 
-```java
+```text
 var options = new SolveOptions()
     .setObjective(ObjectivePolicy.MAXIMIZE_COVERAGE_THEN_MINIMIZE_COST);
 var plan = session.plan(options);

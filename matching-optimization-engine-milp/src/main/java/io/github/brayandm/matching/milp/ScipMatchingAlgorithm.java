@@ -95,12 +95,13 @@ public final class ScipMatchingAlgorithm implements MatchingAlgorithm {
     var coverage = new HashMap<ID, Coverage>();
     nodes.forEach(
         (id, node) -> {
-          var covered = solver.makeIntVar(node.required() ? 1 : 0, 1, "");
-          // covered <= total uses <= capacity * covered
+          int minimum = node.minParticipations();
+          var covered = solver.makeIntVar(minimum > 0 ? 1 : 0, 1, "");
+          // max(1, minimum) * covered <= total uses <= capacity * covered
           var upper = solver.makeConstraint(Double.NEGATIVE_INFINITY, 0);
           var lower = solver.makeConstraint(0, Double.POSITIVE_INFINITY);
           upper.setCoefficient(covered, -node.capacity());
-          lower.setCoefficient(covered, -1);
+          lower.setCoefficient(covered, -Math.max(1, minimum));
           coverage.put(id, new Coverage(covered, upper, lower));
         });
     return coverage;

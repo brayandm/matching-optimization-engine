@@ -32,7 +32,7 @@ class MatchingEngineTest {
     var engine =
         new MatchingEngine<Integer, List<String>, Integer, String, String>(ArrayList::new, v -> v);
     var value = new ArrayList<>(List.of("available"));
-    var options = new NodeOptions().setCapacity(2);
+    var options = new NodeOptions().setCapacity(2).setPriority(5);
     engine.addLeftNode(1, value, options);
     value.clear();
     options.setCapacity(0);
@@ -43,26 +43,30 @@ class MatchingEngineTest {
     assertThrows(IllegalArgumentException.class, () -> engine.addAssignmentCandidate(group));
     assertThrows(IllegalArgumentException.class, () -> engine.addLeftNode(1, value, options));
     assertThrows(IllegalStateException.class, () -> engine.deleteRightNode(2));
-    var prepared =
+    try (var prepared =
         engine.createMatchingSession(
-            MatchingEngineTest.<Integer, Integer>manualOptions().setSnapshotMode(mode));
-    engine.updateLeftNode(1, List.of("busy"));
-    engine.updateRightNode(1, "changed");
-    engine.deleteAssignmentCandidate("group");
-    engine.deleteRightNode(2);
-    engine.deleteLeftNode(1);
-    assertEquals(List.of("available"), prepared.snapshot().left().get(1).value());
-    assertEquals(2, prepared.snapshot().left().get(1).capacity());
-    assertEquals("one", prepared.snapshot().right().get(1).value());
-    var capturedGroup = prepared.snapshot().assignmentCandidates().get("group");
-    assertEquals(group.id(), capturedGroup.id());
-    assertEquals(group.leftIds(), capturedGroup.leftIds());
-    assertEquals(group.rightIds(), capturedGroup.rightIds());
-    assertEquals(group.cost(), capturedGroup.cost());
-    prepared.addLeftNodeFilter(v -> !v.isEmpty()).addRightNodeFilter("one"::equals);
-    assertTrue(prepared.snapshot().assignmentCandidates().isEmpty());
-    assertEquals(Set.of(1), prepared.snapshot().right().keySet());
-    assertTrue(engine.createMatchingSession(manualOptions()).snapshot().left().isEmpty());
+            MatchingEngineTest.<Integer, Integer>manualOptions().setSnapshotMode(mode))) {
+      engine.updateLeftNode(1, List.of("busy"));
+      engine.updateRightNode(1, "changed");
+      engine.deleteAssignmentCandidate("group");
+      engine.deleteRightNode(2);
+      engine.deleteLeftNode(1);
+      assertEquals(List.of("available"), prepared.snapshot().left().get(1).value());
+      assertEquals(2, prepared.snapshot().left().get(1).capacity());
+      assertEquals(5, prepared.snapshot().left().get(1).priority());
+      assertEquals("one", prepared.snapshot().right().get(1).value());
+      var capturedGroup = prepared.snapshot().assignmentCandidates().get("group");
+      assertEquals(group.id(), capturedGroup.id());
+      assertEquals(group.leftIds(), capturedGroup.leftIds());
+      assertEquals(group.rightIds(), capturedGroup.rightIds());
+      assertEquals(group.cost(), capturedGroup.cost());
+      prepared.addLeftNodeFilter(v -> !v.isEmpty()).addRightNodeFilter("one"::equals);
+      assertTrue(prepared.snapshot().assignmentCandidates().isEmpty());
+      assertEquals(Set.of(1), prepared.snapshot().right().keySet());
+    }
+    try (var fresh = engine.createMatchingSession(manualOptions())) {
+      assertTrue(fresh.snapshot().left().isEmpty());
+    }
   }
 
   @ParameterizedTest
@@ -75,19 +79,41 @@ class MatchingEngineTest {
     engine.addAssignmentCandidate(original);
     var options = MatchingEngineTest.<Integer, Integer>manualOptions().setSnapshotMode(mode);
 
-    var before = engine.createMatchingSession(options).snapshot();
-    engine.updateAssignmentCandidateCost("pair", -3);
-    var after = engine.createMatchingSession(options).snapshot();
+    try (var previous = engine.createMatchingSession(options)) {
+      engine.updateAssignmentCandidateCost("pair", -3);
+      try (var current = engine.createMatchingSession(options)) {
+        var before = previous.snapshot();
+        var after = current.snapshot();
 
-    assertEquals(4, original.cost());
-    assertEquals(4, before.assignmentCandidates().get("pair").cost());
-    var updated = after.assignmentCandidates().get("pair");
-    assertEquals(original.id(), updated.id());
-    assertEquals(original.leftIds(), updated.leftIds());
-    assertEquals(original.rightIds(), updated.rightIds());
-    assertEquals(-3, updated.cost());
+        assertEquals(4, original.cost());
+        assertEquals(4, before.assignmentCandidates().get("pair").cost());
+        var updated = after.assignmentCandidates().get("pair");
+        assertEquals(original.id(), updated.id());
+        assertEquals(original.leftIds(), updated.leftIds());
+        assertEquals(original.rightIds(), updated.rightIds());
+        assertEquals(-3, updated.cost());
+      }
+    }
     assertThrows(
         IllegalArgumentException.class, () -> engine.updateAssignmentCandidateCost("missing", 0));
+  }
+
+  @Test
+  void validatesMinimumParticipationsWhenAddingSharedAndLocalNodes() {
+    var engine = new MatchingEngine<Integer, String, Integer, String, String>(v -> v, v -> v);
+    var options = new NodeOptions().setMinParticipations(2);
+    assertThrows(IllegalArgumentException.class, () -> options.setMinParticipations(-1));
+    assertThrows(IllegalArgumentException.class, () -> engine.addLeftNode(1, "worker", options));
+
+    try (var session = engine.createMatchingSession(manualOptions())) {
+      assertThrows(IllegalArgumentException.class, () -> session.addRightNode(10, "job", options));
+      session.addRightNode(10, "job", options.setCapacity(2));
+      assertEquals(2, session.snapshot().right().get(10).minParticipations());
+    }
+    engine.addLeftNode(1, "worker", options);
+    try (var session = engine.createMatchingSession(manualOptions())) {
+      assertEquals(2, session.snapshot().left().get(1).minParticipations());
+    }
   }
 
   @Test
@@ -96,44 +122,46 @@ class MatchingEngineTest {
     engine.addLeftNode(1, "keep", new NodeOptions());
     engine.addLeftNode(2, "drop", new NodeOptions());
     engine.addRightNode(10, "job", new NodeOptions());
-    var run = engine.createMatchingSession(manualOptions());
     var options =
         new PairAssignmentCandidateOptions<Integer, String, Integer, String, String>()
             .setPairNodeCost((left, right) -> left.length() + right.length())
             .setAssignmentCandidateId((left, right) -> left + ":" + right);
 
-    run.generatePairAssignmentCandidates(options);
-    assertEquals(Set.of("1:10", "2:10"), run.snapshot().assignmentCandidates().keySet());
-    run.addLeftNodeFilter("keep"::equals);
-    assertEquals(Set.of("1:10"), run.snapshot().assignmentCandidates().keySet());
-    assertEquals(7, run.snapshot().assignmentCandidates().get("1:10").cost());
-    assertThrows(
-        IllegalArgumentException.class, () -> run.generatePairAssignmentCandidates(options));
-    assertEquals(Set.of("1:10"), run.snapshot().assignmentCandidates().keySet());
-    assertThrows(
-        IllegalArgumentException.class,
-        () ->
-            run.addAssignmentCandidate(
-                new AssignmentCandidate<>("outside", Set.of(2), Set.of(10), 0)));
+    try (var run = engine.createMatchingSession(manualOptions())) {
+      run.generatePairAssignmentCandidates(options);
+      assertEquals(Set.of("1:10", "2:10"), run.snapshot().assignmentCandidates().keySet());
+      run.addLeftNodeFilter("keep"::equals);
+      assertEquals(Set.of("1:10"), run.snapshot().assignmentCandidates().keySet());
+      assertEquals(7, run.snapshot().assignmentCandidates().get("1:10").cost());
+      assertThrows(
+          IllegalArgumentException.class, () -> run.generatePairAssignmentCandidates(options));
+      assertEquals(Set.of("1:10"), run.snapshot().assignmentCandidates().keySet());
+      assertThrows(
+          IllegalArgumentException.class,
+          () ->
+              run.addAssignmentCandidate(
+                  new AssignmentCandidate<>("outside", Set.of(2), Set.of(10), 0)));
 
-    run.addAssignmentCandidateFilter(assignmentCandidate -> false)
-        .generatePairAssignmentCandidates(options)
-        .addAssignmentCandidate(new AssignmentCandidate<>("explicit", Set.of(1), Set.of(10), 0));
-    assertEquals(Set.of("1:10", "explicit"), run.snapshot().assignmentCandidates().keySet());
-    assertTrue(
-        engine.createMatchingSession(manualOptions()).snapshot().assignmentCandidates().isEmpty());
+      run.addAssignmentCandidateFilter(assignmentCandidate -> false)
+          .generatePairAssignmentCandidates(options)
+          .addAssignmentCandidate(new AssignmentCandidate<>("explicit", Set.of(1), Set.of(10), 0));
+      assertEquals(Set.of("1:10", "explicit"), run.snapshot().assignmentCandidates().keySet());
+    }
+    try (var fresh = engine.createMatchingSession(manualOptions())) {
+      assertTrue(fresh.snapshot().assignmentCandidates().isEmpty());
+    }
   }
 
   @Test
   void matchingSessionSerializesFilteringAndSnapshotReads() throws Exception {
     var engine = new MatchingEngine<Integer, String, Integer, String, String>(v -> v, v -> v);
     engine.addLeftNode(1, "left", new NodeOptions());
-    var match = engine.createMatchingSession(manualOptions());
     var filterEntered = new CountDownLatch(1);
     var releaseFilter = new CountDownLatch(1);
     var readStarted = new CountDownLatch(1);
 
-    try (var threads = Executors.newFixedThreadPool(2)) {
+    try (var match = engine.createMatchingSession(manualOptions());
+        var threads = Executors.newFixedThreadPool(2)) {
       var filtering =
           threads.submit(
               () ->
@@ -229,11 +257,21 @@ class MatchingEngineTest {
     var opts =
         MatchingEngineTest.<Integer, Long>manualOptions()
             .setDefaultAssignmentCandidates(DefaultAssignmentCandidatePolicy.EXCLUDE);
-    assertTrue(engine.createMatchingSession(opts).snapshot().assignmentCandidates().isEmpty());
+    try (var session = engine.createMatchingSession(opts)) {
+      assertTrue(session.snapshot().assignmentCandidates().isEmpty());
+    }
     opts.setLeftNodeSelection(NodeSelection.only(Set.of()));
-    assertTrue(engine.createMatchingSession(opts).snapshot().left().isEmpty());
+    try (var session = engine.createMatchingSession(opts)) {
+      assertTrue(session.snapshot().left().isEmpty());
+    }
     opts.setLeftNodeSelection(NodeSelection.only(Set.of(9)));
-    assertThrows(IllegalArgumentException.class, () -> engine.createMatchingSession(opts));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> {
+          try (var session = engine.createMatchingSession(opts)) {
+            throw new AssertionError("Unexpected session: " + session);
+          }
+        });
   }
 
   @ParameterizedTest
@@ -249,9 +287,10 @@ class MatchingEngineTest {
             .setRightNodeSelection(NodeSelection.only(Set.of(2, 4)))
             .setMissingNodePolicy(MissingNodePolicy.IGNORE);
 
-    var snapshot = engine.createMatchingSession(options).snapshot();
-    assertEquals(Set.of(1), snapshot.left().keySet());
-    assertEquals(Set.of(2), snapshot.right().keySet());
+    try (var session = engine.createMatchingSession(options)) {
+      assertEquals(Set.of(1), session.snapshot().left().keySet());
+      assertEquals(Set.of(2), session.snapshot().right().keySet());
+    }
   }
 
   @ParameterizedTest
@@ -284,7 +323,13 @@ class MatchingEngineTest {
     capturing.set(true);
 
     try (var threads = Executors.newFixedThreadPool(2)) {
-      var prepared = threads.submit(() -> engine.createMatchingSession(options));
+      var prepared =
+          threads.submit(
+              () -> {
+                try (var session = engine.createMatchingSession(options)) {
+                  return session.snapshot();
+                }
+              });
       try {
         assertTrue(entered.await(5, TimeUnit.SECONDS));
         threads
@@ -297,7 +342,7 @@ class MatchingEngineTest {
       } finally {
         release.countDown();
       }
-      assertEquals(Set.of(1, 2), prepared.get(5, TimeUnit.SECONDS).snapshot().right().keySet());
+      assertEquals(Set.of(1, 2), prepared.get(5, TimeUnit.SECONDS).right().keySet());
     }
   }
 
@@ -352,9 +397,9 @@ class MatchingEngineTest {
       }
       insertion.get(5, TimeUnit.SECONDS);
     }
-    assertEquals(
-        Set.of(first, second),
-        engine.createMatchingSession(manualOptions()).snapshot().left().keySet());
+    try (var session = engine.createMatchingSession(manualOptions())) {
+      assertEquals(Set.of(first, second), session.snapshot().left().keySet());
+    }
   }
 
   @ParameterizedTest
@@ -385,9 +430,14 @@ class MatchingEngineTest {
     try (var threads = Executors.newFixedThreadPool(2)) {
       var snapshot =
           threads.submit(
-              () ->
-                  engine.createMatchingSession(
-                      MatchingEngineTest.<Integer, Integer>manualOptions().setSnapshotMode(mode)));
+              () -> {
+                try (var session =
+                    engine.createMatchingSession(
+                        MatchingEngineTest.<Integer, Integer>manualOptions()
+                            .setSnapshotMode(mode))) {
+                  return session.snapshot();
+                }
+              });
       try {
         assertTrue(entered.await(5, TimeUnit.SECONDS));
         threads.submit(() -> engine.setLeftNodeCapacity(1, 2)).get(5, TimeUnit.SECONDS);
@@ -395,7 +445,7 @@ class MatchingEngineTest {
       } finally {
         release.countDown();
       }
-      var captured = snapshot.get(5, TimeUnit.SECONDS).snapshot();
+      var captured = snapshot.get(5, TimeUnit.SECONDS);
       assertEquals(1, captured.left().get(1).capacity());
       assertEquals("old", captured.right().get(2).value());
     }
@@ -410,6 +460,7 @@ class MatchingEngineTest {
   void consumingSeveralNodesDoesNotUseTheIdsNaturalOrder() {
     record NodeId(int value) implements Comparable<NodeId> {
       @Override
+      @SuppressWarnings("NullableProblems")
       public int compareTo(NodeId other) {
         throw new AssertionError("Participant locks must not compare IDs");
       }

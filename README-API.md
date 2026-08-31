@@ -79,7 +79,7 @@ Create node options with `new NodeOptions()`.
 | ------------------------------- | --------------------------------------------------------------------------------------------------- |
 | `setCapacity(int capacity)`     | Maximum number of selected assignment candidates that may include the node. Defaults to `1`.        |
 | `setPriority(long priority)`    | Nonnegative cost bonus awarded once per covered node. Defaults to `0`.                              |
-| `setRequired(boolean required)` | Requires at least one selected assignment candidate when the node is in scope. Defaults to `false`. |
+| `setMinParticipations(int minParticipations)` | Sets the minimum number of selected assignment uses when the node is in scope. Defaults to `0`. |
 
 An assignment candidate connects two nonempty subsets and is selected as a
 whole. It consumes one unit of capacity from each participant and carries one
@@ -109,8 +109,8 @@ three policy enums from `io.github.brayandm.matching.core.policies`.
 | `setMissingNodePolicy(MissingNodePolicy policy)`                        | `FAIL_IF_EXPLICIT` (default), `FAIL`, or `IGNORE`.                     |
 
 An included default assignment candidate is eligible only if **every**
-participant remains in scope after node filtering. Required nodes outside the
-final scope are outside the run.
+participant remains in scope after node filtering. The solver enforces minimums
+for nodes in the final scope.
 
 | Snapshot mode      | Guarantee                                                                                                                                                                                                                                                                         |
 | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -191,7 +191,9 @@ Pass the selected assignment candidate IDs to `session.createResult(ids)`.
 This finishes the session and returns a `MatchingResult` with the selected
 assignment candidates in input order. The selected IDs must be distinct and
 fit the capacity captured by the session. Use this method when you already
-have a selection. Use `session.solve(options)` to let a solver choose it.
+have a selection and validate any configured participation minimums yourself.
+Use `session.solve(options)` to let a solver choose a selection that satisfies
+those minimums.
 
 Use `session.createResult(Map.of("inspection", 2))` to select two uses of
 one candidate. `result.selectedAssignmentCounts()` reports the selected
@@ -300,9 +302,14 @@ The first two objectives count every use, including repeat uses of a candidate.
 The side-specific objectives count each covered node once. One use of a group
 can cover several nodes on the same side.
 
-The solver must satisfy all in-scope required nodes. Adjusted cost equals the
-total cost of the selected assignment candidates minus the priority of each covered node,
-counted once. An impossible requirement in a supported run returns `INFEASIBLE`.
+The solver enforces the minimum participations of each in-scope node. Every use
+of an assignment counts once for each participant, including repeated uses of
+the same assignment. The minimum must be between zero and the configured
+capacity when the node is added. If the available capacity or assignments
+cannot meet an in-scope minimum, the solver returns `INFEASIBLE`.
+
+Adjusted cost equals the total cost of the selected assignment candidates minus
+the priority of each covered node, counted once.
 
 `solve()` returns a `MatchingSolveResult`. Its `result()` contains a
 session-owned `MatchingResult` for `OPTIMAL` or `FEASIBLE` outcomes. For
@@ -389,7 +396,7 @@ Assume `matchingEngine` has type
 void prepareJobMatch(MatchingEngine<Integer, Worker, Long, Job, String> matchingEngine,
                Worker ana, Job job1, Job job2) {
     matchingEngine.addLeftNode(1, ana, new NodeOptions().setCapacity(2).setPriority(25));
-    matchingEngine.addRightNode(10L, job1, new NodeOptions().setRequired(true));
+    matchingEngine.addRightNode(10L, job1, new NodeOptions().setMinParticipations(1));
     matchingEngine.addRightNode(20L, job2, new NodeOptions());
     matchingEngine.addAssignmentCandidate(new AssignmentCandidate<>(
         "ana-job-1", Set.of(1), Set.of(10L), 30));
@@ -466,7 +473,7 @@ void runDispatchExamples() {
         new NodeOptions());
 
     engine.addRightNode(10L, new Job("electrical", true, false, 1),
-        new NodeOptions().setRequired(true));
+        new NodeOptions().setMinParticipations(1));
     engine.addRightNode(20L, new Job("mechanical", true, true, 1),
         new NodeOptions().setPriority(10));
     engine.addRightNode(30L, new Job("electrical", true, true, 1),

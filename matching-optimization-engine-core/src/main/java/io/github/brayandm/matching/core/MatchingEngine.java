@@ -84,6 +84,7 @@ public final class MatchingEngine<
    * @param id unique left ID
    * @param value node value
    * @param options node options
+   * @throws IllegalArgumentException if the ID already exists or the minimum exceeds capacity
    */
   public void addLeftNode(LID id, A value, NodeOptions options) {
     leftNodes.add(id, value, options);
@@ -95,6 +96,7 @@ public final class MatchingEngine<
    * @param id unique right ID
    * @param value node value
    * @param options node options
+   * @throws IllegalArgumentException if the ID already exists or the minimum exceeds capacity
    */
   public void addRightNode(RID id, B value, NodeOptions options) {
     rightNodes.add(id, value, options);
@@ -579,6 +581,12 @@ public final class MatchingEngine<
     }
   }
 
+  static void validateMinParticipations(int capacity, int minParticipations) {
+    if (minParticipations > capacity) {
+      throw new IllegalArgumentException("Minimum participations must not exceed node capacity");
+    }
+  }
+
   static final class Node<T> {
     private final ReentrantLock lock = new ReentrantLock();
     private final long lockOrder;
@@ -587,19 +595,20 @@ public final class MatchingEngine<
     private int capacity;
     private int reservedCapacity;
     private final long priority;
-    private final boolean required;
+    private final int minParticipations;
 
     Node(T value, NodeOptions options, long lockOrder) {
       this.value = value;
       this.lockOrder = lockOrder;
       capacity = options.getCapacity();
       priority = options.getPriority();
-      required = options.isRequired();
+      minParticipations = options.getMinParticipations();
+      validateMinParticipations(capacity, minParticipations);
     }
 
     MatchSnapshot.NodeValue<T> snapshot() {
       return new MatchSnapshot.NodeValue<>(
-          value, capacity - reservedCapacity, priority, required, this);
+          value, capacity - reservedCapacity, priority, minParticipations, this);
     }
   }
 
@@ -763,7 +772,7 @@ public final class MatchingEngine<
                   Objects.requireNonNull(copy.deepClone(node.value())),
                   node.capacity(),
                   node.priority(),
-                  node.required(),
+                  node.minParticipations(),
                   node.original()));
     }
 

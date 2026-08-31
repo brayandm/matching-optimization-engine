@@ -28,12 +28,16 @@ public interface MatchingAlgorithm {
    *
    * @param capacity available units
    * @param priority cost bonus applied once if covered
-   * @param required whether the solver must cover this node
+   * @param minParticipations minimum selected assignment uses, which may exceed the available
+   *     capacity if the node cannot satisfy the minimum
    */
-  record Node(int capacity, double priority, boolean required) {
+  record Node(int capacity, double priority, int minParticipations) {
     /** Validates node limits and priority. */
     public Node {
       if (capacity < 0) throw new IllegalArgumentException("Capacity must be nonnegative");
+      if (minParticipations < 0) {
+        throw new IllegalArgumentException("Minimum participations must be nonnegative");
+      }
       if (!Double.isFinite(priority) || priority < 0) {
         throw new IllegalArgumentException("Priority must be finite and nonnegative");
       }

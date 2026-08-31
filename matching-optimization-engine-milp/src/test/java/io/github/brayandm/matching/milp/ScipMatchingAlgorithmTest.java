@@ -32,7 +32,7 @@ class ScipMatchingAlgorithmTest {
   void solvesSessionInputAndReturnsCountsTheSessionCanConsume() {
     var engine = new MatchingEngine<Integer, String, Integer, String, String>(v -> v, v -> v);
     engine.addLeftNode(1, "worker", new NodeOptions().setCapacity(3));
-    engine.addRightNode(10, "job", new NodeOptions().setCapacity(4).setRequired(true));
+    engine.addRightNode(10, "job", new NodeOptions().setCapacity(4).setMinParticipations(2));
     engine.addPairNode("repeat", 1, 10, new AssignmentCandidateOptions().setMaxUses(2));
     var options =
         new MatchPreparationOptions<Integer, Integer>()
@@ -45,36 +45,69 @@ class ScipMatchingAlgorithmTest {
               new SolveOptions().setAlgorithm(AlgorithmPolicy.MIP).setObjective(MAXIMIZE_COVERAGE));
       assertEquals(AlgorithmPolicy.MIP, algorithm.algorithm());
       assertEquals(Status.OPTIMAL, solution.status());
-      var result = solution.result().orElseThrow();
-      assertEquals(Map.of("repeat", 2), result.selectedAssignmentCounts());
-      assertTrue(result.consume());
+      try (var result = solution.result().orElseThrow()) {
+        assertEquals(Map.of("repeat", 2), result.selectedAssignmentCounts());
+        assertTrue(result.consume());
+      }
+    }
+  }
+
+  @Test
+  void inScopeMinimumUsesAvailableCapacityAndBecomesFeasibleAfterRelease() {
+    var engine = new MatchingEngine<Integer, String, Integer, String, String>(v -> v, v -> v);
+    engine.addLeftNode(1, "worker", new NodeOptions().setCapacity(2));
+    engine.addRightNode(10, "job", new NodeOptions().setCapacity(2).setMinParticipations(2));
+    engine.addPairNode("repeat", 1, 10, new AssignmentCandidateOptions().setMaxUses(2));
+    var reserve =
+        new MatchPreparationOptions<Integer, Integer>()
+            .setNodeConsumptionPolicy(
+                NodeConsumptionPolicy.AUTO_RESERVE_MANUAL_CONSUME_AND_RELEASE);
+    var manual =
+        new MatchPreparationOptions<Integer, Integer>()
+            .setNodeConsumptionPolicy(NodeConsumptionPolicy.MANUAL_CONSUME);
+
+    try (var reserved = engine.createMatchingSession(reserve);
+        var blocked = engine.createMatchingSession(manual)) {
+      assertEquals(Status.INFEASIBLE, blocked.solve(new SolveOptions()).status());
+      assertEquals(Status.OPTIMAL, reserved.solve(new SolveOptions()).status());
+    }
+
+    try (var available = engine.createMatchingSession(manual)) {
+      var solution = available.solve(new SolveOptions());
+      assertEquals(Status.OPTIMAL, solution.status());
+      try (var result = solution.result().orElseThrow()) {
+        assertEquals(Map.of("repeat", 2), result.selectedAssignmentCounts());
+      }
     }
   }
 
   @Test
   void sessionCanRetryAfterAnUnavailableAlgorithmOrAnInfeasibleSolve() {
     var engine = new MatchingEngine<Integer, String, Integer, String, String>(v -> v, v -> v);
-    engine.addLeftNode(1, "worker", new NodeOptions().setRequired(true));
+    engine.addLeftNode(1, "worker", new NodeOptions().setCapacity(2));
     try (var session = engine.createMatchingSession()) {
       assertThrows(
           UnsupportedSolverException.class,
           () -> session.solve(new SolveOptions().setAlgorithm(AlgorithmPolicy.HUNGARIAN)));
+      session.addRightNode(2, "job", new NodeOptions().setMinParticipations(2).setCapacity(2));
+      session.addPairNode("local", 1, 2);
       var infeasible = session.solve(new SolveOptions());
       assertEquals(Status.INFEASIBLE, infeasible.status());
       assertTrue(infeasible.result().isEmpty());
 
-      session.addRightNode(2, "job", new NodeOptions());
-      session.addPairNode("local", 1, 2);
+      session.addPairNode("second", 1, 2);
       var solved = session.solve(new SolveOptions());
       assertEquals(Status.OPTIMAL, solved.status());
-      assertEquals(Map.of("local", 1), solved.result().orElseThrow().selectedAssignmentCounts());
-      assertThrows(IllegalStateException.class, () -> session.solve(new SolveOptions()));
+      try (var result = solved.result().orElseThrow()) {
+        assertEquals(Map.of("local", 1, "second", 1), result.selectedAssignmentCounts());
+        assertThrows(IllegalStateException.class, () -> session.solve(new SolveOptions()));
+      }
     }
   }
 
   @Test
   void choosesAnAtomicGroupAccordingToTheRequestedSide() {
-    var unit = new Node(1, 0, false);
+    var unit = new Node(1, 0, 0);
     var problem =
         new Problem<>(
             Map.of(1, unit, 2, unit),
@@ -93,8 +126,8 @@ class ScipMatchingAlgorithmTest {
 
   @Test
   void minimizesDecimalCostAfterMaximizingUsesAndAwardsPriorityOncePerNode() {
-    var preferred = new Node(2, 0.75, false);
-    var job = new Node(2, 0, false);
+    var preferred = new Node(2, 0.75, 0);
+    var job = new Node(2, 0, 0);
     var problem =
         new Problem<>(
             Map.of(1, preferred, 2, preferred),
@@ -112,8 +145,8 @@ class ScipMatchingAlgorithmTest {
   void maximizesUsesThenMinimizesCostAcrossOverlappingRepeatableGroups() {
     var problem =
         new Problem<>(
-            Map.of(1, new Node(4, 0, false), 2, new Node(3, 0, false)),
-            Map.of(10, new Node(4, 0, false), 20, new Node(3, 0, false)),
+            Map.of(1, new Node(4, 0, 0), 2, new Node(3, 0, 0)),
+            Map.of(10, new Node(4, 0, 0), 20, new Node(3, 0, 0)),
             Map.of(
                 "left-group", new AssignmentCandidate<>(Set.of(1, 2), Set.of(10), 2, 2),
                 "right-budget", new AssignmentCandidate<>(Set.of(1), Set.of(10, 20), 1, 4),
@@ -131,7 +164,7 @@ class ScipMatchingAlgorithmTest {
 
   @Test
   void coversARequiredNodeAndPrefersAMoreExpensiveGroupWithHighPriority() {
-    var right = Map.of(10, new Node(3, 0, false), 20, new Node(3, 0, false));
+    var right = Map.of(10, new Node(3, 0, 0), 20, new Node(3, 0, 0));
     var groups =
         Map.of(
             "cheap", new AssignmentCandidate<>(Set.of(1, 2), Set.of(10, 20), 3, 2),
@@ -139,24 +172,17 @@ class ScipMatchingAlgorithmTest {
             "required", new AssignmentCandidate<>(Set.of(1, 4), Set.of(10, 20), 1, 20));
     var withoutPriority =
         Map.of(
-            1,
-            new Node(3, 0, false),
-            2,
-            new Node(3, 0, false),
-            3,
-            new Node(2, 0, false),
-            4,
-            new Node(1, 0, true));
+            1, new Node(3, 0, 0), 2, new Node(3, 0, 0), 3, new Node(2, 0, 0), 4, new Node(1, 0, 1));
     var withPriority =
         Map.of(
             1,
-            new Node(3, 0, false),
+            new Node(3, 0, 0),
             2,
-            new Node(3, 0, false),
+            new Node(3, 0, 0),
             3,
-            new Node(2, 10, false),
+            new Node(2, 10, 0),
             4,
-            new Node(1, 0, true));
+            new Node(1, 0, 1));
 
     var baseline =
         algorithm.solve(
@@ -176,7 +202,7 @@ class ScipMatchingAlgorithmTest {
   void reportsInfeasibleWhenRequiredCoverageCannotBeSatisfied() {
     var problem =
         new Problem<Integer, Integer, String>(
-            Map.of(1, new Node(1, 0, true)), Map.of(10, new Node(1, 0, false)), Map.of());
+            Map.of(1, new Node(1, 0, 1)), Map.of(10, new Node(1, 0, 0)), Map.of());
 
     var solution = algorithm.solve(problem, MAXIMIZE_COVERAGE);
     assertEquals(Status.INFEASIBLE, solution.status());

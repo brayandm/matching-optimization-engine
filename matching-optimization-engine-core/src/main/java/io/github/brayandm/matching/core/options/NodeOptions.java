@@ -4,13 +4,13 @@ package io.github.brayandm.matching.core.options;
 public final class NodeOptions {
   private int capacity = 1;
   private long priority;
-  private boolean required;
+  private int minParticipations;
 
   /** Creates options for a node with one slot, zero priority and no coverage requirement. */
   public NodeOptions() {}
 
   /**
-   * Returns the maximum number of selected assignment candidates for this node.
+   * Returns the maximum number of selected assignment uses for this node.
    *
    * @return the capacity
    */
@@ -19,7 +19,7 @@ public final class NodeOptions {
   }
 
   /**
-   * Sets the maximum number of selected assignment candidates for this node.
+   * Sets the maximum number of selected assignment uses for this node.
    *
    * @param capacity the nonnegative capacity
    * @return these options
@@ -58,22 +58,27 @@ public final class NodeOptions {
   }
 
   /**
-   * Returns whether this node must be covered when it is in scope.
+   * Returns the minimum number of selected assignment uses for this node.
    *
-   * @return whether coverage is required
+   * @return the minimum, or zero if participation is optional
    */
-  public boolean isRequired() {
-    return required;
+  public int getMinParticipations() {
+    return minParticipations;
   }
 
   /**
-   * Sets whether this node must be covered when it is in scope.
+   * Sets the minimum number of selected assignment uses when this node is in scope. The minimum
+   * must be at most the configured capacity when the node is added.
    *
-   * @param required whether coverage is required
+   * @param minParticipations the nonnegative minimum
    * @return these options
+   * @throws IllegalArgumentException if the minimum is negative
    */
-  public NodeOptions setRequired(boolean required) {
-    this.required = required;
+  public NodeOptions setMinParticipations(int minParticipations) {
+    if (minParticipations < 0) {
+      throw new IllegalArgumentException("Minimum participations must be nonnegative");
+    }
+    this.minParticipations = minParticipations;
     return this;
   }
 }

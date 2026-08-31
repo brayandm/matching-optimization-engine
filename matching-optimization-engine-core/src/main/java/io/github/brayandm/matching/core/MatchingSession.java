@@ -179,7 +179,9 @@ public final class MatchingSession<LID, A, RID, B, CID> implements AutoCloseable
    * @param value the node value
    * @param options node settings
    * @return this session
+   * @throws IllegalArgumentException if the ID already exists or the minimum exceeds capacity
    */
+  @SuppressWarnings("UnusedReturnValue") // Supports fluent calls by library users.
   public synchronized MatchingSession<LID, A, RID, B, CID> addLeftNode(
       LID id, A value, NodeOptions options) {
     ensureOpen();
@@ -195,7 +197,9 @@ public final class MatchingSession<LID, A, RID, B, CID> implements AutoCloseable
    * @param value the node value
    * @param options node settings
    * @return this session
+   * @throws IllegalArgumentException if the ID already exists or the minimum exceeds capacity
    */
+  @SuppressWarnings("UnusedReturnValue") // Supports fluent calls by library users.
   public synchronized MatchingSession<LID, A, RID, B, CID> addRightNode(
       RID id, B value, NodeOptions options) {
     ensureOpen();
@@ -216,14 +220,17 @@ public final class MatchingSession<LID, A, RID, B, CID> implements AutoCloseable
     if (nodes.containsKey(id) || sharedNodes.containsKey(id)) {
       throw new IllegalArgumentException("Duplicate node ID: " + id);
     }
+    int capacity = options.getCapacity();
+    int minParticipations = options.getMinParticipations();
+    MatchingEngine.validateMinParticipations(capacity, minParticipations);
     var added = new HashMap<>(nodes);
     added.put(
         id,
         new MatchSnapshot.NodeValue<>(
             Objects.requireNonNull(copy.deepClone(Objects.requireNonNull(value))),
-            options.getCapacity(),
+            capacity,
             options.getPriority(),
-            options.isRequired(),
+            minParticipations,
             null));
     return added;
   }
@@ -296,6 +303,7 @@ public final class MatchingSession<LID, A, RID, B, CID> implements AutoCloseable
    * @param filter a predicate over captured right values
    * @return this match
    */
+  @SuppressWarnings("UnusedReturnValue") // Supports fluent calls by library users.
   public synchronized MatchingSession<LID, A, RID, B, CID> addRightNodeFilter(Predicate<B> filter) {
     ensureOpen();
     retain(snapshot.left(), filtered(snapshot.right(), filter));
@@ -324,6 +332,7 @@ public final class MatchingSession<LID, A, RID, B, CID> implements AutoCloseable
    * @param rightId the right node ID
    * @return this session
    */
+  @SuppressWarnings("UnusedReturnValue") // Supports fluent calls by library users.
   public MatchingSession<LID, A, RID, B, CID> addPairNode(CID id, LID leftId, RID rightId) {
     return addAssignmentCandidate(AssignmentCandidate.pair(id, leftId, rightId));
   }
@@ -337,6 +346,7 @@ public final class MatchingSession<LID, A, RID, B, CID> implements AutoCloseable
    * @param options the cost and use limit copied into the candidate
    * @return this session
    */
+  @SuppressWarnings("UnusedReturnValue") // Supports fluent calls by library users.
   public MatchingSession<LID, A, RID, B, CID> addPairNode(
       CID id, LID leftId, RID rightId, AssignmentCandidateOptions options) {
     return addAssignmentCandidate(AssignmentCandidate.pair(id, leftId, rightId, options));
@@ -505,7 +515,9 @@ public final class MatchingSession<LID, A, RID, B, CID> implements AutoCloseable
     nodes.forEach(
         (id, node) ->
             model.put(
-                id, new MatchingAlgorithm.Node(node.capacity(), node.priority(), node.required())));
+                id,
+                new MatchingAlgorithm.Node(
+                    node.capacity(), node.priority(), node.minParticipations())));
     return model;
   }
 
@@ -524,6 +536,10 @@ public final class MatchingSession<LID, A, RID, B, CID> implements AutoCloseable
     }
 
     record NodeValue<T>(
-        T value, int capacity, long priority, boolean required, MatchingEngine.Node<T> original) {}
+        T value,
+        int capacity,
+        long priority,
+        int minParticipations,
+        MatchingEngine.Node<T> original) {}
   }
 }

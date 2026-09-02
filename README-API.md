@@ -279,26 +279,31 @@ nodes with reserved capacity.
 ## 6. Solve a session
 
 `session.solve(SolveOptions options)` uses the nodes and assignment candidates
-currently in the session. `SolveOptions` defaults to `MIP` and
-`MAXIMIZE_COVERAGE`. Set the algorithm and objective to override either default.
+currently in the session. `SolveOptions` defaults to `AUTO` and
+`MAXIMIZE_COVERAGE`. Each solver module supplies an adapter on the runtime
+classpath. Install the modules for the algorithms your application needs.
 
-`AlgorithmPolicy` includes `MIN_COST_MAX_FLOW` for compatible pair assignments
-with capacities, `HUNGARIAN` for compatible unit-capacity pair assignments,
-and `MIP` for integer programs including atomic groups. The optional MILP
-module provides the SCIP implementation of `MIP` on the runtime classpath.
-Requesting an algorithm without an installed adapter throws
-`UnsupportedSolverException`. Hungarian and min-cost max-flow adapters are planned.
-Import `UnsupportedSolverException` and `CapacityReservationException` from
-`io.github.brayandm.matching.core.exceptions` to handle these cases.
+| Algorithm | Supported problems |
+| --- | --- |
+| `HOPCROFT_KARP` | Unit-capacity pairs when cardinality determines the objective and nodes have no participation minimums. |
+| `HUNGARIAN` | Unit-capacity pairs with optional costs and node priorities, without participation minimums. |
+| `MIN_COST_MAX_FLOW` | Pairs with capacities, repeated uses, participation minimums, costs, and node priorities. |
+| `MIP` | All supported problem features, including atomic groups, through SCIP. |
+
+An explicit algorithm request throws `UnsupportedSolverException` when its
+adapter is unavailable or lacks a required capability. `AUTO` throws that
+exception when the classpath has no compatible adapter.
 
 | Objective                                    | Behavior                                                                            |
 | -------------------------------------------- | ----------------------------------------------------------------------------------- |
 | `MAXIMIZE_COVERAGE` | Maximizes total candidate uses. |
+| `MAXIMIZE_LEFT_COVERAGE` | Maximizes the number of distinct left nodes covered. |
+| `MAXIMIZE_RIGHT_COVERAGE` | Maximizes the number of distinct right nodes covered. |
 | `MAXIMIZE_COVERAGE_THEN_MINIMIZE_COST` | Maximizes total candidate uses, then minimizes adjusted cost. |
 | `MAXIMIZE_LEFT_COVERAGE_THEN_MINIMIZE_COST`  | Maximizes the number of distinct left nodes covered, then minimizes adjusted cost.  |
 | `MAXIMIZE_RIGHT_COVERAGE_THEN_MINIMIZE_COST` | Maximizes the number of distinct right nodes covered, then minimizes adjusted cost. |
 
-The first two objectives count every use, including repeat uses of a candidate.
+The total coverage objectives count every use, including repeat uses of a candidate.
 The side-specific objectives count each covered node once. One use of a group
 can cover several nodes on the same side.
 
@@ -342,27 +347,30 @@ The SCIP adapter supports atomic groups, whole-use capacities and decimal
 objective coefficients. `solve()` prepares the solver data internally and applies
 the selection using the session's existing reservation and validation rules.
 
-### Preview the execution plan (planned)
+### Preview the execution plan
 
-`session.plan(SolveOptions options)` will report the chosen algorithm, the
-objective, and the reason for the choice. It will inspect the current session
-and installed adapters without running the solver or changing reservations.
+`session.plan(SolveOptions options)` reports the chosen algorithm, objective,
+required capabilities, and estimated work. It uses the same selection rules as
+`solve()` and leaves the session and its reservations untouched. Both methods
+analyze the current session, so filtering nodes or adding candidates can change
+the plan.
 
-When `setAlgorithm(...)` is omitted, both `plan(...)` and `solve(...)` will
-select a compatible installed adapter using the same rules. When an algorithm
-is specified, both methods will validate it and report why it is unavailable
-or incompatible. `solve(...)` will use the session as it exists at the time of
-the call, including any changes made after previewing the plan.
+`MatchingAlgorithm.Problem.requiredCapabilities(objective)` extracts the
+requirements from the captured problem. Coverage-only objectives ignore
+costs and priorities. Each adapter declares its supported features through
+`capabilities()` and returns a nonnegative, finite work estimate through
+`estimateComplexity(problem, objective)`. `AUTO` selects the lowest estimate
+among installed adapters that support every required feature. Estimates use
+problem dimensions and describe relative work rather than measured run times.
 
 ```text
 var options = new SolveOptions()
     .setObjective(ObjectivePolicy.MAXIMIZE_COVERAGE_THEN_MINIMIZE_COST);
 var plan = session.plan(options);
 System.out.println(plan.algorithm());
+System.out.println(plan.requiredCapabilities());
+System.out.println(plan.estimatedComplexity());
 ```
-
-This preview and automatic selection are planned. `SolveOptions` currently
-defaults to `MIP`.
 
 ## Options and immutability
 

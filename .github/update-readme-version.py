@@ -35,8 +35,8 @@ def main():
     old_version = re.escape(current)
     examples = (
         (rf"^(\*\*Dependency version:\*\* `){old_version}(`)", 1),
-        (rf"(io\.github\.brayandm:matching-optimization-engine-(?:core|mincost-maxflow|milp):){old_version}([`\"])", 3),
-        (rf"(<groupId>io\.github\.brayandm</groupId>\s*<artifactId>matching-optimization-engine-(?:core|mincost-maxflow|milp)</artifactId>\s*<version>){old_version}(</version>)", 3),
+        (rf"(io\.github\.brayandm:matching-optimization-engine-(?:core|hopcroft-karp|hungarian|mincost-maxflow|milp):){old_version}([`\"])", 3),
+        (rf"(<groupId>io\.github\.brayandm</groupId>\s*<artifactId>matching-optimization-engine-(?:core|hopcroft-karp|hungarian|mincost-maxflow|milp)</artifactId>\s*<version>){old_version}(</version>)", 3),
     )
     for pattern, expected in examples:
         content, count = re.subn(

@@ -62,6 +62,8 @@ tasks.register("verifyLibrary") {{
 if __name__ == "__main__":
     for artifact in (
         "matching-optimization-engine-core",
+        "matching-optimization-engine-hopcroft-karp",
+        "matching-optimization-engine-hungarian",
         "matching-optimization-engine-mincost-maxflow",
         "matching-optimization-engine-milp",
     ):

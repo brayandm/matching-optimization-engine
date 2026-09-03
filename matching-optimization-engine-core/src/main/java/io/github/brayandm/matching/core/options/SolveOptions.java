@@ -6,10 +6,10 @@ import java.util.Objects;
 
 /** Selects the algorithm and objective for a matching solve. */
 public final class SolveOptions {
-  private AlgorithmPolicy algorithm = AlgorithmPolicy.MIP;
+  private AlgorithmPolicy algorithm = AlgorithmPolicy.AUTO;
   private ObjectivePolicy objective = ObjectivePolicy.MAXIMIZE_COVERAGE;
 
-  /** Creates options for maximizing coverage with MIP. */
+  /** Creates options for maximizing coverage with automatic algorithm selection. */
   public SolveOptions() {}
 
   /** {@return the requested algorithm} */

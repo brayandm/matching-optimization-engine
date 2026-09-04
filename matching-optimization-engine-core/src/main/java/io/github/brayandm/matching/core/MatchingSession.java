@@ -10,9 +10,13 @@ import io.github.brayandm.matching.core.options.AssignmentCandidateOptions;
 import io.github.brayandm.matching.core.options.NodeOptions;
 import io.github.brayandm.matching.core.options.PairAssignmentCandidateOptions;
 import io.github.brayandm.matching.core.options.SolveOptions;
+import io.github.brayandm.matching.core.policies.AlgorithmPolicy;
 import io.github.brayandm.matching.core.policies.NodeConsumptionPolicy;
+import io.github.brayandm.matching.core.policies.ObjectivePolicy;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -475,16 +479,10 @@ public final class MatchingSession<LID, A, RID, B, CID> implements AutoCloseable
    */
   public synchronized MatchingSolveResult<LID, RID, CID> solve(SolveOptions options) {
     ensureOpen();
-    var algorithm = options.getAlgorithm();
+    var problem = optimizationProblem();
     var objective = options.getObjective();
-    var solver =
-        ServiceLoader.load(MatchingAlgorithm.class).stream()
-            .map(ServiceLoader.Provider::get)
-            .filter(adapter -> adapter.algorithm() == algorithm)
-            .findFirst()
-            .orElseThrow(
-                () -> new UnsupportedSolverException("No solver installed for " + algorithm));
-    var solution = solver.solve(optimizationProblem(), objective);
+    var selection = selectAlgorithm(problem, options.getAlgorithm(), objective);
+    var solution = selection.adapter().solve(problem, objective);
     return switch (solution.status()) {
       case OPTIMAL, FEASIBLE ->
           new MatchingSolveResult<>(
@@ -492,6 +490,64 @@ public final class MatchingSession<LID, A, RID, B, CID> implements AutoCloseable
       case INFEASIBLE, NOT_SOLVED -> new MatchingSolveResult<>(solution.status(), Optional.empty());
     };
   }
+
+  /**
+   * Selects an installed solver for the current session without running it or changing
+   * reservations.
+   *
+   * @param options the algorithm policy and objective
+   * @return the selected algorithm and its estimate
+   * @throws IllegalStateException if the session is closed or already has a result
+   * @throws UnsupportedSolverException if no eligible solver is installed
+   */
+  public synchronized MatchingPlan plan(SolveOptions options) {
+    ensureOpen();
+    return selectAlgorithm(optimizationProblem(), options.getAlgorithm(), options.getObjective())
+        .plan();
+  }
+
+  private static SolverSelection selectAlgorithm(
+      MatchingAlgorithm.Problem<?, ?, ?> problem,
+      AlgorithmPolicy requested,
+      ObjectivePolicy objective) {
+    var required = problem.requiredCapabilities(objective);
+    var adapters =
+        ServiceLoader.load(MatchingAlgorithm.class).stream()
+            .map(ServiceLoader.Provider::get)
+            .filter(
+                adapter -> requested == AlgorithmPolicy.AUTO || adapter.algorithm() == requested)
+            .toList();
+    if (adapters.isEmpty()) {
+      throw new UnsupportedSolverException("No solver installed for " + requested);
+    }
+    return adapters.stream()
+        .filter(adapter -> adapter.capabilities().containsAll(required))
+        .map(
+            adapter -> {
+              double estimate = adapter.estimateComplexity(problem, objective);
+              if (!Double.isFinite(estimate) || estimate < 0) {
+                throw new IllegalStateException(
+                    "Invalid complexity estimate from " + adapter.algorithm());
+              }
+              return new SolverSelection(
+                  adapter, new MatchingPlan(adapter.algorithm(), objective, required, estimate));
+            })
+        .min(
+            Comparator.comparingDouble((SolverSelection s) -> s.plan().estimatedComplexity())
+                .thenComparing(s -> s.plan().algorithm()))
+        .orElseThrow(
+            () -> {
+              if (requested != AlgorithmPolicy.AUTO) {
+                var missing = EnumSet.noneOf(MatchingAlgorithm.Capability.class);
+                missing.addAll(required);
+                missing.removeAll(adapters.getFirst().capabilities());
+                return new UnsupportedSolverException(requested + " does not support " + missing);
+              }
+              return new UnsupportedSolverException("No installed solver supports " + required);
+            });
+  }
+
+  private record SolverSelection(MatchingAlgorithm adapter, MatchingPlan plan) {}
 
   private MatchingAlgorithm.Problem<LID, RID, CID> optimizationProblem() {
     var assignmentCandidates = new HashMap<CID, MatchingAlgorithm.AssignmentCandidate<LID, RID>>();

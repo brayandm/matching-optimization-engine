@@ -297,15 +297,17 @@ exception when the classpath has no compatible adapter.
 | Objective                                    | Behavior                                                                            |
 | -------------------------------------------- | ----------------------------------------------------------------------------------- |
 | `MAXIMIZE_COVERAGE` | Maximizes total candidate uses. |
-| `MAXIMIZE_LEFT_COVERAGE` | Maximizes the number of distinct left nodes covered. |
-| `MAXIMIZE_RIGHT_COVERAGE` | Maximizes the number of distinct right nodes covered. |
+| `MAXIMIZE_LEFT_COVERAGE` | Maximizes total left node participations. |
+| `MAXIMIZE_RIGHT_COVERAGE` | Maximizes total right node participations. |
 | `MAXIMIZE_COVERAGE_THEN_MINIMIZE_COST` | Maximizes total candidate uses, then minimizes adjusted cost. |
-| `MAXIMIZE_LEFT_COVERAGE_THEN_MINIMIZE_COST`  | Maximizes the number of distinct left nodes covered, then minimizes adjusted cost.  |
-| `MAXIMIZE_RIGHT_COVERAGE_THEN_MINIMIZE_COST` | Maximizes the number of distinct right nodes covered, then minimizes adjusted cost. |
+| `MAXIMIZE_LEFT_COVERAGE_THEN_MINIMIZE_COST`  | Maximizes total left node participations, then minimizes adjusted cost.  |
+| `MAXIMIZE_RIGHT_COVERAGE_THEN_MINIMIZE_COST` | Maximizes total right node participations, then minimizes adjusted cost. |
 
 The total coverage objectives count every use, including repeat uses of a candidate.
-The side-specific objectives count each covered node once. One use of a group
-can cover several nodes on the same side.
+The side-specific objectives multiply each candidate's selected use count by
+its number of participants on that side and sum those contributions. For
+example, two uses of a candidate with two left participants contribute four
+left participations. For pair candidates, each use contributes one to each side.
 
 The solver enforces the minimum participations of each in-scope node. Every use
 of an assignment counts once for each participant, including repeated uses of

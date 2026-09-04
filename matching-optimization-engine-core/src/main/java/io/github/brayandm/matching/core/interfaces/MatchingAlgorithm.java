@@ -2,14 +2,50 @@ package io.github.brayandm.matching.core.interfaces;
 
 import io.github.brayandm.matching.core.policies.AlgorithmPolicy;
 import io.github.brayandm.matching.core.policies.ObjectivePolicy;
+import java.util.EnumSet;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Stream;
 
 /** Solves matching problems independently of the engine's reservation lifecycle. */
 public interface MatchingAlgorithm {
   /** {@return the algorithm implemented by this adapter} */
   AlgorithmPolicy algorithm();
+
+  /** Features a solver may need to preserve to solve a matching problem. */
+  enum Capability {
+    /** Nodes with capacity greater than one. */
+    NODE_CAPACITY,
+    /** Nodes requiring a minimum number of participations. */
+    NODE_MIN_PARTICIPATIONS,
+    /** Bonuses for covering a node. */
+    NODE_PRIORITIES,
+    /** Candidate costs that can affect the objective. */
+    ASSIGNMENT_CANDIDATE_COSTS,
+    /** Atomic candidates with several participants on either side. */
+    ASSIGNMENT_CANDIDATE_NODE_GROUPS,
+    /** Candidates that can be used more than once at available node capacities. */
+    ASSIGNMENT_CANDIDATE_MULTIPLE_USES,
+    /** Maximizing side participations when a candidate contributes more than one per use. */
+    MAXIMIZE_SIDE_PARTICIPATIONS
+  }
+
+  /** {@return the features supported by this adapter} */
+  default Set<Capability> capabilities() {
+    return Set.of();
+  }
+
+  /**
+   * Estimates work on the common planner scale, where smaller values are preferred.
+   *
+   * @param problem the input to solve
+   * @param objective the objective to optimize
+   * @return a nonnegative finite estimate
+   */
+  default double estimateComplexity(Problem<?, ?, ?> problem, ObjectivePolicy objective) {
+    return Double.MAX_VALUE;
+  }
 
   /**
    * Solves an immutable matching problem.
@@ -94,6 +130,70 @@ public interface MatchingAlgorithm {
           throw new IllegalArgumentException("Unknown participant in candidate: " + entry.getKey());
         }
       }
+    }
+
+    /**
+     * Caps a candidate's available uses by the capacity of every participant.
+     *
+     * @param candidate a candidate in this problem
+     * @return the upper bound on its uses
+     */
+    public int availableUses(AssignmentCandidate<LID, RID> candidate) {
+      return Stream.concat(
+              candidate.leftIds().stream().map(left::get),
+              candidate.rightIds().stream().map(right::get))
+          .mapToInt(Node::capacity)
+          .reduce(candidate.maxUses(), Math::min);
+    }
+
+    /**
+     * Extracts the features needed to preserve the requested objective and constraints.
+     *
+     * @param objective the objective to optimize
+     * @return the required capabilities
+     */
+    public Set<Capability> requiredCapabilities(ObjectivePolicy objective) {
+      Objects.requireNonNull(objective);
+      var required = EnumSet.noneOf(Capability.class);
+      var nodes = Stream.concat(left.values().stream(), right.values().stream());
+      nodes.forEach(
+          node -> {
+            if (node.capacity() > 1) required.add(Capability.NODE_CAPACITY);
+            if (node.minParticipations() > 0) required.add(Capability.NODE_MIN_PARTICIPATIONS);
+            if (objective.minimizesCost() && node.capacity() > 0 && node.priority() != 0) {
+              required.add(Capability.NODE_PRIORITIES);
+            }
+          });
+      int firstWeight = 0;
+      boolean variableWeights = false;
+      Double firstCost = null;
+      boolean nonzeroCost = false;
+      for (var candidate : assignmentCandidates.values()) {
+        int limit = availableUses(candidate);
+        if (limit == 0) continue;
+        if (candidate.leftIds().size() != 1 || candidate.rightIds().size() != 1) {
+          required.add(Capability.ASSIGNMENT_CANDIDATE_NODE_GROUPS);
+        }
+        if (limit > 1) required.add(Capability.ASSIGNMENT_CANDIDATE_MULTIPLE_USES);
+        int weight =
+            objective.coverageWeight(candidate.leftIds().size(), candidate.rightIds().size());
+        if (weight != 1) required.add(Capability.MAXIMIZE_SIDE_PARTICIPATIONS);
+        if (firstWeight == 0) firstWeight = weight;
+        variableWeights |= weight != firstWeight;
+
+        if (objective.minimizesCost()) {
+          double cost = candidate.cost();
+          nonzeroCost |= cost != 0;
+          if (firstCost != null && firstCost.doubleValue() != cost) {
+            required.add(Capability.ASSIGNMENT_CANDIDATE_COSTS);
+          }
+          if (firstCost == null) firstCost = cost;
+        }
+      }
+      if (variableWeights && nonzeroCost) {
+        required.add(Capability.ASSIGNMENT_CANDIDATE_COSTS);
+      }
+      return Set.copyOf(required);
     }
   }
 

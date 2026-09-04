@@ -82,14 +82,14 @@ class ScipMatchingAlgorithmTest {
   }
 
   @Test
-  void sessionCanRetryAfterAnUnavailableAlgorithmOrAnInfeasibleSolve() {
+  void sessionCanRetryAfterAnIncompatibleAlgorithmOrAnInfeasibleSolve() {
     var engine = new MatchingEngine<Integer, String, Integer, String, String>(v -> v, v -> v);
     engine.addLeftNode(1, "worker", new NodeOptions().setCapacity(2));
     try (var session = engine.createMatchingSession()) {
+      session.addRightNode(2, "job", new NodeOptions().setMinParticipations(2).setCapacity(2));
       assertThrows(
           UnsupportedSolverException.class,
           () -> session.solve(new SolveOptions().setAlgorithm(AlgorithmPolicy.HUNGARIAN)));
-      session.addRightNode(2, "job", new NodeOptions().setMinParticipations(2).setCapacity(2));
       session.addPairNode("local", 1, 2);
       var infeasible = session.solve(new SolveOptions());
       assertEquals(Status.INFEASIBLE, infeasible.status());

@@ -12,6 +12,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 /** OR-Tools adapter for solving matching as a mixed-integer program with SCIP. */
 public final class ScipMatchingAlgorithm implements MatchingAlgorithm {
@@ -21,6 +22,21 @@ public final class ScipMatchingAlgorithm implements MatchingAlgorithm {
   @Override
   public AlgorithmPolicy algorithm() {
     return AlgorithmPolicy.MIP;
+  }
+
+  @Override
+  public Set<Capability> capabilities() {
+    return Set.of(Capability.values());
+  }
+
+  @Override
+  public double estimateComplexity(Problem<?, ?, ?> problem, ObjectivePolicy objective) {
+    double variables =
+        (double) problem.left().size()
+            + problem.right().size()
+            + problem.assignmentCandidates().size();
+    // Used as a planning heuristic for a general integer program with native startup overhead.
+    return 1_000_000 + Math.pow(variables, 4);
   }
 
   @Override
@@ -36,36 +52,34 @@ public final class ScipMatchingAlgorithm implements MatchingAlgorithm {
       var left = addNodes(solver, problem.left());
       var right = addNodes(solver, problem.right());
       var uses = new LinkedHashMap<CID, MPVariable>();
+      var primary = new LinkedHashMap<MPVariable, Integer>();
       for (var entry : problem.assignmentCandidates().entrySet()) {
         var assignmentCandidate = entry.getValue();
         // The same variable is attached to every participant, so a group is atomic.
         var use = solver.makeIntVar(0, assignmentCandidate.maxUses(), "use_" + uses.size());
         uses.put(entry.getKey(), use);
+        primary.put(
+            use,
+            objective.coverageWeight(
+                assignmentCandidate.leftIds().size(), assignmentCandidate.rightIds().size()));
         assignmentCandidate.leftIds().forEach(id -> left.get(id).add(use));
         assignmentCandidate.rightIds().forEach(id -> right.get(id).add(use));
       }
 
-      var primary =
-          switch (objective) {
-            case MAXIMIZE_COVERAGE, MAXIMIZE_COVERAGE_THEN_MINIMIZE_COST ->
-                uses.values().stream().toList();
-            case MAXIMIZE_LEFT_COVERAGE_THEN_MINIMIZE_COST ->
-                left.values().stream().map(Coverage::covered).toList();
-            case MAXIMIZE_RIGHT_COVERAGE_THEN_MINIMIZE_COST ->
-                right.values().stream().map(Coverage::covered).toList();
-          };
       var score = solver.objective();
-      primary.forEach(variable -> score.setCoefficient(variable, 1));
+      primary.forEach(score::setCoefficient);
       score.setMaximization();
       var first = readSolution(solver.solve(), uses);
-      if (first.status() != Status.OPTIMAL || objective == ObjectivePolicy.MAXIMIZE_COVERAGE) {
+      if (first.status() != Status.OPTIMAL || !objective.minimizesCost()) {
         return first;
       }
 
-      long bestCoverage =
-          primary.stream().mapToLong(variable -> Math.round(variable.solutionValue())).sum();
+      long bestCoverage = 0;
+      for (var entry : first.selectedCounts().entrySet()) {
+        bestCoverage += (long) entry.getValue() * primary.get(uses.get(entry.getKey()));
+      }
       var fixed = solver.makeConstraint(bestCoverage, bestCoverage);
-      primary.forEach(variable -> fixed.setCoefficient(variable, 1));
+      primary.forEach(fixed::setCoefficient);
       score.clear();
       problem
           .assignmentCandidates()

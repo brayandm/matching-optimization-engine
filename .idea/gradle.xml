@@ -10,8 +10,10 @@
           <set>
             <option value="$PROJECT_DIR$" />
             <option value="$PROJECT_DIR$/matching-optimization-engine-core" />
-            <option value="$PROJECT_DIR$/matching-optimization-engine-mincost-maxflow" />
+            <option value="$PROJECT_DIR$/matching-optimization-engine-hopcroft-karp" />
+            <option value="$PROJECT_DIR$/matching-optimization-engine-hungarian" />
             <option value="$PROJECT_DIR$/matching-optimization-engine-milp" />
+            <option value="$PROJECT_DIR$/matching-optimization-engine-mincost-maxflow" />
           </set>
         </option>
       </GradleProjectSettings>

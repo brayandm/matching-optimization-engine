@@ -184,7 +184,7 @@ public interface MatchingAlgorithm {
         if (objective.minimizesCost()) {
           double cost = candidate.cost();
           nonzeroCost |= cost != 0;
-          if (firstCost != null && firstCost.doubleValue() != cost) {
+          if (firstCost != null && firstCost != cost) {
             required.add(Capability.ASSIGNMENT_CANDIDATE_COSTS);
           }
           if (firstCost == null) firstCost = cost;

@@ -40,7 +40,7 @@ public final class MatchingResult<LID, RID, CID> implements AutoCloseable {
     return selected;
   }
 
-  /** {@return the number of selected uses by assignment candidate ID, even after closing} */
+  /** {@return a map from assignment candidate IDs to selected use counts, even after closing} */
   public Map<CID, Integer> selectedAssignmentCounts() {
     return selectedCounts;
   }

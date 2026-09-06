@@ -153,6 +153,26 @@ class MatchingEngineTest {
   }
 
   @Test
+  void pairGenerationAppliesBothNodeFiltersAndThePairFilter() {
+    var engine = new MatchingEngine<Integer, String, Integer, String, String>(v -> v, v -> v);
+    engine.addLeftNode(1, "keep", new NodeOptions());
+    engine.addLeftNode(2, "skip", new NodeOptions());
+    engine.addRightNode(10, "keep", new NodeOptions());
+    engine.addRightNode(20, "other", new NodeOptions());
+    engine.addRightNode(30, "skip", new NodeOptions());
+    var options =
+        new PairAssignmentCandidateOptions<Integer, String, Integer, String, String>()
+            .setLeftNodeFilter(value -> !value.equals("skip"))
+            .setRightNodeFilter(value -> !value.equals("skip"))
+            .setPairNodeFilter((left, right) -> !right.equals("other"))
+            .setAssignmentCandidateId((left, right) -> left + ":" + right);
+    try (var session = engine.createMatchingSession(manualOptions())) {
+      session.generatePairAssignmentCandidates(options);
+      assertEquals(Set.of("1:10"), session.snapshot().assignmentCandidates().keySet());
+    }
+  }
+
+  @Test
   void matchingSessionSerializesFilteringAndSnapshotReads() throws Exception {
     var engine = new MatchingEngine<Integer, String, Integer, String, String>(v -> v, v -> v);
     engine.addLeftNode(1, "left", new NodeOptions());

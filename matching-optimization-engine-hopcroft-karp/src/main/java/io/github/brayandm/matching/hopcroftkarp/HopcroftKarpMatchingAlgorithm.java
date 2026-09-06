@@ -24,8 +24,8 @@ public final class HopcroftKarpMatchingAlgorithm implements MatchingAlgorithm {
   @Override
   public double estimateComplexity(Problem<?, ?, ?> problem, ObjectivePolicy objective) {
     double vertices = (double) problem.left().size() + problem.right().size();
-    return (vertices + problem.assignmentCandidates().size())
-        * Math.sqrt(Math.max(1, Math.min(problem.left().size(), problem.right().size())));
+    int smallerSide = Math.min(problem.left().size(), problem.right().size());
+    return (vertices + problem.assignmentCandidates().size()) * Math.sqrt(Math.max(1, smallerSide));
   }
 
   @Override

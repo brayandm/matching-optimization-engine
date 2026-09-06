@@ -1,8 +1,10 @@
 package io.github.brayandm.matching.core.exceptions;
 
+import java.io.Serial;
+
 /** Indicates that the requested solver is unavailable or incompatible with the problem. */
 public final class UnsupportedSolverException extends IllegalStateException {
-  private static final long serialVersionUID = 1L;
+  @Serial private static final long serialVersionUID = 1L;
 
   /**
    * Creates a solver compatibility error.

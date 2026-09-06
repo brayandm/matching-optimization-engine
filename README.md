@@ -7,13 +7,13 @@ optimization. The modules are set up for development.
 
 ## Modules
 
-| Module                                         | Java package                         |
+| Module                                         | Java package                                 |
 | ---------------------------------------------- | -------------------------------------------- |
 | `matching-optimization-engine-core`            | `io.github.brayandm.matching.core`           |
-| `matching-optimization-engine-hopcroft-karp` | `io.github.brayandm.matching.hopcroftkarp` |
-| `matching-optimization-engine-hungarian` | `io.github.brayandm.matching.hungarian` |
+| `matching-optimization-engine-hopcroft-karp`   | `io.github.brayandm.matching.hopcroftkarp`   |
+| `matching-optimization-engine-hungarian`       | `io.github.brayandm.matching.hungarian`      |
 | `matching-optimization-engine-mincost-maxflow` | `io.github.brayandm.matching.mincostmaxflow` |
-| `matching-optimization-engine-milp`          | `io.github.brayandm.matching.milp`         |
+| `matching-optimization-engine-milp`            | `io.github.brayandm.matching.milp`           |
 
 Each solver module registers an adapter for automatic selection. The optional
 MILP module loads the native SCIP solver when called.

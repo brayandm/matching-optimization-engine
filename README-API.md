@@ -75,10 +75,10 @@ sets the limit from the two node values.
 
 Create node options with `new NodeOptions()`.
 
-| Setter                          | Meaning                                                                                             |
-| ------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `setCapacity(int capacity)`     | Maximum number of selected assignment candidates that may include the node. Defaults to `1`.        |
-| `setPriority(long priority)`    | Nonnegative cost bonus awarded once per covered node. Defaults to `0`.                              |
+| Setter                                        | Meaning                                                                                         |
+| --------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `setCapacity(int capacity)`                   | Maximum number of selected assignment candidates that may include the node. Defaults to `1`.    |
+| `setPriority(long priority)`                  | Nonnegative cost bonus awarded once per covered node. Defaults to `0`.                          |
 | `setMinParticipations(int minParticipations)` | Sets the minimum number of selected assignment uses when the node is in scope. Defaults to `0`. |
 
 An assignment candidate connects two nonempty subsets and is selected as a
@@ -148,14 +148,14 @@ participant, including previously generated pairs.
 
 Create generation options with `new PairAssignmentCandidateOptions<>()`.
 
-| Setter                                                   | Behavior                                                              |
-| -------------------------------------------------------- | --------------------------------------------------------------------- |
-| `setLeftNodeFilter(Predicate<A> filter)`                 | Optional. Limits which left nodes participate in this generation.     |
-| `setRightNodeFilter(Predicate<B> filter)`                | Optional. Limits which right nodes participate in this generation.    |
-| `setPairNodeFilter(BiPredicate<A, B> filter)`            | Optional. Tests each combination after applying the node filters.     |
+| Setter                                                   | Behavior                                                               |
+| -------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `setLeftNodeFilter(Predicate<A> filter)`                 | Optional. Limits which left nodes participate in this generation.      |
+| `setRightNodeFilter(Predicate<B> filter)`                | Optional. Limits which right nodes participate in this generation.     |
+| `setPairNodeFilter(BiPredicate<A, B> filter)`            | Optional. Tests each combination after applying the node filters.      |
 | `setPairNodeCost(ToLongBiFunction<A, B> cost)`           | Optional. Computes the cost from the two node values. Defaults to `0`. |
-| `setPairMaxUses(ToIntBiFunction<A, B> maxUses)`          | Optional. Computes a positive use limit. Defaults to `1`. |
-| `setAssignmentCandidateId(BiFunction<LID, RID, CID> id)` | Required. Computes the assignment candidate ID from the two node IDs. |
+| `setPairMaxUses(ToIntBiFunction<A, B> maxUses)`          | Optional. Computes a positive use limit. Defaults to `1`.              |
+| `setAssignmentCandidateId(BiFunction<LID, RID, CID> id)` | Required. Computes the assignment candidate ID from the two node IDs.  |
 
 An omitted generation filter accepts all its inputs. Every generated assignment candidate
 contains exactly one left node and one right node.
@@ -255,8 +255,8 @@ import java.util.List;
 
 class MatchingExample {
   static boolean consumeInspection(MatchingEngine<Integer, ?, Long, ?, String> engine) {
-    var options = new MatchPreparationOptions<Integer, Long>()
-        .setNodeConsumptionPolicy(NodeConsumptionPolicy.AUTO_RESERVE_MANUAL_CONSUME_AND_RELEASE);
+    var options = new MatchPreparationOptions<Integer, Long>();
+    options.setNodeConsumptionPolicy(NodeConsumptionPolicy.AUTO_RESERVE_MANUAL_CONSUME_AND_RELEASE);
     try (var session = engine.createMatchingSession(options)) {
       var result = session.createResult(List.of("inspection", "service-bundle"));
       return result.consume("inspection");
@@ -283,23 +283,23 @@ currently in the session. `SolveOptions` defaults to `AUTO` and
 `MAXIMIZE_COVERAGE`. Each solver module supplies an adapter on the runtime
 classpath. Install the modules for the algorithms your application needs.
 
-| Algorithm | Supported problems |
-| --- | --- |
-| `HOPCROFT_KARP` | Unit-capacity pairs when cardinality determines the objective and nodes have no participation minimums. |
-| `HUNGARIAN` | Unit-capacity pairs with optional costs and node priorities, without participation minimums. |
-| `MIN_COST_MAX_FLOW` | Pairs with capacities, repeated uses, participation minimums, costs, and node priorities. |
-| `MIP` | All supported problem features, including atomic groups, through SCIP. |
+| Algorithm           | Supported problems                                                                                      |
+| ------------------- | ------------------------------------------------------------------------------------------------------- |
+| `HOPCROFT_KARP`     | Unit-capacity pairs when cardinality determines the objective and nodes have no participation minimums. |
+| `HUNGARIAN`         | Unit-capacity pairs with optional costs and node priorities, without participation minimums.            |
+| `MIN_COST_MAX_FLOW` | Pairs with capacities, repeated uses, participation minimums, costs, and node priorities.               |
+| `MIP`               | All supported problem features, including atomic groups, through SCIP.                                  |
 
 An explicit algorithm request throws `UnsupportedSolverException` when its
 adapter is unavailable or lacks a required capability. `AUTO` throws that
 exception when the classpath has no compatible adapter.
 
-| Objective                                    | Behavior                                                                            |
-| -------------------------------------------- | ----------------------------------------------------------------------------------- |
-| `MAXIMIZE_COVERAGE` | Maximizes total candidate uses. |
-| `MAXIMIZE_LEFT_COVERAGE` | Maximizes total left node participations. |
-| `MAXIMIZE_RIGHT_COVERAGE` | Maximizes total right node participations. |
-| `MAXIMIZE_COVERAGE_THEN_MINIMIZE_COST` | Maximizes total candidate uses, then minimizes adjusted cost. |
+| Objective                                    | Behavior                                                                 |
+| -------------------------------------------- | ------------------------------------------------------------------------ |
+| `MAXIMIZE_COVERAGE`                          | Maximizes total candidate uses.                                          |
+| `MAXIMIZE_LEFT_COVERAGE`                     | Maximizes total left node participations.                                |
+| `MAXIMIZE_RIGHT_COVERAGE`                    | Maximizes total right node participations.                               |
+| `MAXIMIZE_COVERAGE_THEN_MINIMIZE_COST`       | Maximizes total candidate uses, then minimizes adjusted cost.            |
 | `MAXIMIZE_LEFT_COVERAGE_THEN_MINIMIZE_COST`  | Maximizes total left node participations, then minimizes adjusted cost.  |
 | `MAXIMIZE_RIGHT_COVERAGE_THEN_MINIMIZE_COST` | Maximizes total right node participations, then minimizes adjusted cost. |
 
@@ -332,11 +332,11 @@ import io.github.brayandm.matching.core.policies.ObjectivePolicy;
 
 class SolveExample {
   static void solveAndConsume(MatchingEngine<Integer, ?, Long, ?, String> engine) {
-    var preparation = new MatchPreparationOptions<Integer, Long>()
-        .setNodeConsumptionPolicy(NodeConsumptionPolicy.AUTO_RESERVE_MANUAL_CONSUME_AND_RELEASE);
-    var solveOptions = new SolveOptions()
-        .setAlgorithm(AlgorithmPolicy.MIP)
-        .setObjective(ObjectivePolicy.MAXIMIZE_COVERAGE_THEN_MINIMIZE_COST);
+    var preparation = new MatchPreparationOptions<Integer, Long>();
+    preparation.setNodeConsumptionPolicy(NodeConsumptionPolicy.AUTO_RESERVE_MANUAL_CONSUME_AND_RELEASE);
+    var solveOptions = new SolveOptions();
+    solveOptions.setAlgorithm(AlgorithmPolicy.MIP);
+    solveOptions.setObjective(ObjectivePolicy.MAXIMIZE_COVERAGE_THEN_MINIMIZE_COST);
     try (var session = engine.createMatchingSession(preparation)) {
       var solved = session.solve(solveOptions);
       solved.result().ifPresent(result -> result.consume());

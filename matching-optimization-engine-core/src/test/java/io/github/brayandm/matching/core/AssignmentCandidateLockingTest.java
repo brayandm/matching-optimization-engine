@@ -33,7 +33,7 @@ class AssignmentCandidateLockingTest {
         new AssignmentCandidate<>("group", Set.of(1, 2), Set.of(1, 2), 0));
     engine.addAssignmentCandidate(new AssignmentCandidate<>("left", Set.of(1), Set.of(3), 0));
     engine.addAssignmentCandidate(new AssignmentCandidate<>("right", Set.of(3), Set.of(1), 0));
-    var before = engine.createMatchingSession(manualOptions());
+    var before = manualSnapshot(engine);
     var options = new NodeDeletionOptions();
     if (deleteLeft) {
       assertThrows(IllegalStateException.class, () -> engine.deleteLeftNode(1, options));
@@ -42,11 +42,11 @@ class AssignmentCandidateLockingTest {
       assertThrows(IllegalStateException.class, () -> engine.deleteRightNode(1, options));
       engine.deleteRightNode(1, options.setDeleteReferencingAssignmentCandidates(true));
     }
-    var after = engine.createMatchingSession(manualOptions()).snapshot();
+    var after = manualSnapshot(engine);
     assertEquals(Set.of(deleteLeft ? "right" : "left"), after.assignmentCandidates().keySet());
     assertEquals(Set.of(1, 2, 3), (deleteLeft ? after.right() : after.left()).keySet());
     assertEquals(Set.of(2, 3), (deleteLeft ? after.left() : after.right()).keySet());
-    assertEquals(3, before.snapshot().assignmentCandidates().size());
+    assertEquals(3, before.assignmentCandidates().size());
   }
 
   @Test
@@ -145,7 +145,7 @@ class AssignmentCandidateLockingTest {
       }
       snapshot.get(5, TimeUnit.SECONDS);
     }
-    var remaining = engine.createMatchingSession(manualOptions()).snapshot();
+    var remaining = manualSnapshot(engine);
     assertTrue(remaining.right().isEmpty());
     assertTrue(remaining.assignmentCandidates().isEmpty());
     assertEquals(Set.of(1, 2), remaining.left().keySet());
@@ -181,14 +181,16 @@ class AssignmentCandidateLockingTest {
         start.countDown();
         assertTrue(left.get(5, TimeUnit.SECONDS));
         assertTrue(right.get(5, TimeUnit.SECONDS));
-        assertEquals(
-            Set.of(2),
-            engine
-                .createMatchingSession(manualOptions())
-                .snapshot()
-                .assignmentCandidates()
-                .keySet());
+        assertEquals(Set.of(2), manualSnapshot(engine).assignmentCandidates().keySet());
       }
+    }
+  }
+
+  private static <CID>
+      MatchingSession.MatchSnapshot<Integer, String, Integer, String, CID> manualSnapshot(
+          MatchingEngine<Integer, String, Integer, String, CID> engine) {
+    try (var session = engine.createMatchingSession(manualOptions())) {
+      return session.snapshot();
     }
   }
 

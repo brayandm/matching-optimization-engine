@@ -9,60 +9,34 @@ import io.github.brayandm.matching.core.interfaces.MatchingAlgorithm.AssignmentC
 import io.github.brayandm.matching.core.interfaces.MatchingAlgorithm.Capability;
 import io.github.brayandm.matching.core.interfaces.MatchingAlgorithm.Node;
 import io.github.brayandm.matching.core.interfaces.MatchingAlgorithm.Problem;
-import io.github.brayandm.matching.core.interfaces.MatchingAlgorithm.Solution;
+import io.github.brayandm.matching.core.interfaces.MatchingAlgorithm.Status;
 import io.github.brayandm.matching.core.options.NodeOptions;
 import io.github.brayandm.matching.core.options.SolveOptions;
 import io.github.brayandm.matching.core.policies.AlgorithmPolicy;
 import io.github.brayandm.matching.core.policies.ObjectivePolicy;
-import io.github.brayandm.matching.hopcroftkarp.HopcroftKarpMatchingAlgorithm;
-import io.github.brayandm.matching.hungarian.HungarianMatchingAlgorithm;
 import io.github.brayandm.matching.mincostmaxflow.MinCostMaxFlowMatchingAlgorithm;
-import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
-import java.util.Random;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class SolverAgreementTest {
   private final MatchingAlgorithm scip = new ScipMatchingAlgorithm();
-  private final List<MatchingAlgorithm> adapters =
-      List.of(
-          new HopcroftKarpMatchingAlgorithm(),
-          new HungarianMatchingAlgorithm(),
-          new MinCostMaxFlowMatchingAlgorithm());
 
   @Test
-  void agreesWithScipOnSmallPairProblemsForEveryObjective() {
-    var random = new Random(4233);
-    for (int trial = 0; trial < 42; trial++) {
-      var left = nodes(random, trial % 3);
-      var right = nodes(random, trial % 3);
-      var candidates = new HashMap<Integer, AssignmentCandidate<Integer, Integer>>();
-      int edgeCount = random.nextInt(1, 19);
-      for (int i = 0; i < edgeCount; i++) {
-        int cost = random.nextInt(-8, 9);
-        candidates.put(
-            i,
-            new AssignmentCandidate<>(
-                Set.of(random.nextInt(left.size())),
-                Set.of(random.nextInt(right.size())),
-                random.nextInt(4),
-                cost));
-      }
-      var problem = new Problem<>(left, right, candidates);
-      for (var objective : ObjectivePolicy.values()) {
-        var expected = scip.solve(problem, objective);
-        for (var adapter : adapters) {
-          if (!adapter.capabilities().containsAll(problem.requiredCapabilities(objective)))
-            continue;
-          var result = adapter.solve(problem, objective);
-          String context = adapter.algorithm() + " " + objective + " trial " + trial;
-          assertEquals(expected.status(), result.status(), context);
-          assertEquals(
-              score(problem, objective, expected), score(problem, objective, result), context);
-        }
-      }
+  void flowRejectsCompetingMandatoryNodesWhenTheirCommonNeighborHasOneSlot() {
+    var problem =
+        new Problem<>(
+            Map.of(0, new Node(1, 0, 1), 1, new Node(1, 0, 1)),
+            Map.of(0, new Node(1, 0, 0)),
+            Map.of(
+                0, new AssignmentCandidate<>(Set.of(0), Set.of(0), 1, 0),
+                1, new AssignmentCandidate<>(Set.of(1), Set.of(0), 1, 0)));
+    for (var objective : ObjectivePolicy.values()) {
+      var scipSolution = scip.solve(problem, objective);
+      var flow = new MinCostMaxFlowMatchingAlgorithm().solve(problem, objective);
+      assertEquals(Status.INFEASIBLE, scipSolution.status());
+      assertEquals(Status.INFEASIBLE, flow.status());
+      assertTrue(flow.selectedCounts().isEmpty());
     }
   }
 
@@ -88,9 +62,7 @@ class SolverAgreementTest {
         problem.requiredCapabilities(leftCost));
     assertEquals(Map.of(0, 2, 1, 1), flow.solve(problem, leftCost).selectedCounts());
     assertEquals(Map.of(0, 2, 1, 1), flow.solve(problem, totalCost).selectedCounts());
-    assertEquals(
-        score(problem, leftCost, scip.solve(problem, leftCost)),
-        score(problem, leftCost, flow.solve(problem, leftCost)));
+    assertEquals(Map.of(0, 2, 1, 1), scip.solve(problem, leftCost).selectedCounts());
   }
 
   @Test
@@ -147,54 +119,4 @@ class SolverAgreementTest {
       assertEquals(AlgorithmPolicy.MIP, session.plan(cost).algorithm());
     }
   }
-
-  private static Map<Integer, Node> nodes(Random random, int mode) {
-    var nodes = new HashMap<Integer, Node>();
-    int size = random.nextInt(1, 6);
-    for (int i = 0; i < size; i++) {
-      int capacity = mode == 0 ? random.nextInt(4) : random.nextInt(2);
-      int minimum = mode == 0 && random.nextBoolean() ? random.nextInt(capacity + 2) : 0;
-      int priority = mode == 1 ? 0 : random.nextInt(9);
-      nodes.put(i, new Node(capacity, priority, minimum));
-    }
-    return nodes;
-  }
-
-  private static Score score(
-      Problem<Integer, Integer, Integer> problem,
-      ObjectivePolicy objective,
-      Solution<Integer> solution) {
-    var left = new HashMap<Integer, Integer>();
-    var right = new HashMap<Integer, Integer>();
-    double cost = 0;
-    long coverage = 0;
-    for (var entry : solution.selectedCounts().entrySet()) {
-      var candidate = problem.assignmentCandidates().get(entry.getKey());
-      int count = entry.getValue();
-      assertTrue(count > 0 && count <= candidate.maxUses());
-      candidate.leftIds().forEach(id -> left.merge(id, count, Integer::sum));
-      candidate.rightIds().forEach(id -> right.merge(id, count, Integer::sum));
-      cost += candidate.cost() * count;
-      coverage +=
-          (long) count
-              * objective.coverageWeight(candidate.leftIds().size(), candidate.rightIds().size());
-    }
-    if (solution.status() == MatchingAlgorithm.Status.OPTIMAL) {
-      validateLoads(problem.left(), left);
-      validateLoads(problem.right(), right);
-    }
-    for (int id : left.keySet()) cost -= problem.left().get(id).priority();
-    for (int id : right.keySet()) cost -= problem.right().get(id).priority();
-    return new Score(coverage, objective.minimizesCost() ? cost : 0);
-  }
-
-  private static void validateLoads(Map<Integer, Node> nodes, Map<Integer, Integer> load) {
-    nodes.forEach(
-        (id, node) -> {
-          int count = load.getOrDefault(id, 0);
-          assertTrue(count >= node.minParticipations() && count <= node.capacity());
-        });
-  }
-
-  private record Score(long coverage, double cost) {}
 }

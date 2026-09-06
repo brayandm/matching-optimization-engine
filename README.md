@@ -76,3 +76,13 @@ With JDK 21, run `./gradlew check publishToMavenLocal` from this checkout.
 Use `developmentVersion` from `gradle.properties` in your application's
 dependencies. If your application uses Gradle, add `mavenLocal()` before
 `mavenCentral()`. Maven uses its local repository by default.
+
+Each specialized solver runs 300 regression cases from its own
+`src/test/resources/solver-corpus/` directory. Each JSON stores the full inputs
+and the reference selections proven optimal by SCIP. Most problems have at
+least 25 nodes on each side and 100 usable candidates.
+
+To run only Hungarian, use
+`./gradlew :matching-optimization-engine-hungarian:test`.
+To regenerate all references with SCIP, use
+`./gradlew :testing:generateSolverCorpus`.

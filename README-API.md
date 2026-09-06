@@ -374,6 +374,22 @@ System.out.println(plan.requiredCapabilities());
 System.out.println(plan.estimatedComplexity());
 ```
 
+## Exceptions applications can handle
+
+These exceptions are in `io.github.brayandm.matching.core.exceptions`.
+
+| Exception                                 | When it is thrown                                                                                               |
+| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `NodeNotFoundException`                   | A node is absent during a registry operation or session capture with a missing-node policy that rejects it.     |
+| `NodeDeletionInProgressException`         | A node marked for deletion still exists and blocks a mutation.                                                  |
+| `AssignmentCandidateNotFoundException`    | A registered candidate is absent when updating its cost or deleting it.                                         |
+| `ReservationConflictException`            | Existing reservations block deletion or a capacity reduction.                                                   |
+| `NodeReferencedException`                 | Registered candidates block a node deletion with cascading disabled. The exception exposes their IDs.           |
+| `InsufficientNodeCapacityException`       | A subtraction exceeds the node's remaining capacity. The exception exposes the remaining and requested amounts. |
+| `ConcurrentMatchingModificationException` | A concurrent change blocks a mutation, including candidate replacement and ongoing node deletion.               |
+| `CapacityReservationException`            | A session or result cannot acquire the required node or candidate capacity.                                     |
+| `UnsupportedSolverException`              | The requested solver is unavailable or incompatible, or automatic selection finds no compatible adapter.        |
+
 ## Options and immutability
 
 Each options setter mutates its object and returns `this` for chaining. The

@@ -3,7 +3,14 @@ package io.github.brayandm.matching.core;
 import io.github.brayandm.matching.core.MatchingResult.Capacity;
 import io.github.brayandm.matching.core.MatchingResult.CapacityChange;
 import io.github.brayandm.matching.core.MatchingSession.MatchSnapshot;
+import io.github.brayandm.matching.core.exceptions.AssignmentCandidateNotFoundException;
 import io.github.brayandm.matching.core.exceptions.CapacityReservationException;
+import io.github.brayandm.matching.core.exceptions.ConcurrentMatchingModificationException;
+import io.github.brayandm.matching.core.exceptions.InsufficientNodeCapacityException;
+import io.github.brayandm.matching.core.exceptions.NodeDeletionInProgressException;
+import io.github.brayandm.matching.core.exceptions.NodeNotFoundException;
+import io.github.brayandm.matching.core.exceptions.NodeReferencedException;
+import io.github.brayandm.matching.core.exceptions.ReservationConflictException;
 import io.github.brayandm.matching.core.functions.DeepCloneFunction;
 import io.github.brayandm.matching.core.options.AssignmentCandidateOptions;
 import io.github.brayandm.matching.core.options.MatchPreparationOptions;
@@ -107,6 +114,7 @@ public final class MatchingEngine<
    *
    * @param id left ID
    * @param value replacement value
+   * @throws NodeNotFoundException if the node is absent
    */
   public void updateLeftNode(LID id, A value) {
     leftNodes.update(id, value);
@@ -117,6 +125,7 @@ public final class MatchingEngine<
    *
    * @param id right ID
    * @param value replacement value
+   * @throws NodeNotFoundException if the node is absent
    */
   public void updateRightNode(RID id, B value) {
     rightNodes.update(id, value);
@@ -127,6 +136,9 @@ public final class MatchingEngine<
    *
    * @param id left node ID
    * @param capacity the new nonnegative capacity, including reserved units
+   * @throws NodeNotFoundException if the node is absent
+   * @throws ReservationConflictException if the new capacity is below the reserved units
+   * @throws NodeDeletionInProgressException if the node is being deleted
    */
   public void setLeftNodeCapacity(LID id, int capacity) {
     requireNonnegativeCapacity(capacity);
@@ -138,6 +150,8 @@ public final class MatchingEngine<
    *
    * @param id left node ID
    * @param amount the nonnegative number of units
+   * @throws NodeNotFoundException if the node is absent
+   * @throws NodeDeletionInProgressException if the node is being deleted
    */
   public void addLeftNodeCapacity(LID id, int amount) {
     requireNonnegativeCapacity(amount);
@@ -149,6 +163,10 @@ public final class MatchingEngine<
    *
    * @param id left node ID
    * @param amount the nonnegative number of units
+   * @throws NodeNotFoundException if the node is absent
+   * @throws InsufficientNodeCapacityException if the amount exceeds remaining capacity
+   * @throws ReservationConflictException if the subtraction would remove reserved units
+   * @throws NodeDeletionInProgressException if the node is being deleted
    */
   public void subtractLeftNodeCapacity(LID id, int amount) {
     requireNonnegativeCapacity(amount);
@@ -160,6 +178,9 @@ public final class MatchingEngine<
    *
    * @param id right node ID
    * @param capacity the new nonnegative capacity, including reserved units
+   * @throws NodeNotFoundException if the node is absent
+   * @throws ReservationConflictException if the new capacity is below the reserved units
+   * @throws NodeDeletionInProgressException if the node is being deleted
    */
   public void setRightNodeCapacity(RID id, int capacity) {
     requireNonnegativeCapacity(capacity);
@@ -171,6 +192,8 @@ public final class MatchingEngine<
    *
    * @param id right node ID
    * @param amount the nonnegative number of units
+   * @throws NodeNotFoundException if the node is absent
+   * @throws NodeDeletionInProgressException if the node is being deleted
    */
   public void addRightNodeCapacity(RID id, int amount) {
     requireNonnegativeCapacity(amount);
@@ -182,6 +205,10 @@ public final class MatchingEngine<
    *
    * @param id right node ID
    * @param amount the nonnegative number of units
+   * @throws NodeNotFoundException if the node is absent
+   * @throws InsufficientNodeCapacityException if the amount exceeds remaining capacity
+   * @throws ReservationConflictException if the subtraction would remove reserved units
+   * @throws NodeDeletionInProgressException if the node is being deleted
    */
   public void subtractRightNodeCapacity(RID id, int amount) {
     requireNonnegativeCapacity(amount);
@@ -204,6 +231,10 @@ public final class MatchingEngine<
    * Deletes an unreferenced left node.
    *
    * @param id left ID
+   * @throws NodeNotFoundException if the node is absent
+   * @throws NodeReferencedException if references block deletion
+   * @throws ReservationConflictException if capacity is reserved
+   * @throws NodeDeletionInProgressException if deletion is already in progress
    */
   public void deleteLeftNode(LID id) {
     deleteLeftNode(id, new NodeDeletionOptions());
@@ -214,6 +245,10 @@ public final class MatchingEngine<
    *
    * @param id left ID
    * @param options deletion options
+   * @throws NodeNotFoundException if the node is absent
+   * @throws NodeReferencedException if references block deletion
+   * @throws ReservationConflictException if capacity is reserved
+   * @throws NodeDeletionInProgressException if deletion is already in progress
    */
   public void deleteLeftNode(LID id, NodeDeletionOptions options) {
     deleteNode(id, leftNodes, AssignmentCandidate::leftIds, options);
@@ -223,6 +258,10 @@ public final class MatchingEngine<
    * Deletes an unreferenced right node.
    *
    * @param id right ID
+   * @throws NodeNotFoundException if the node is absent
+   * @throws NodeReferencedException if references block deletion
+   * @throws ReservationConflictException if capacity is reserved
+   * @throws NodeDeletionInProgressException if deletion is already in progress
    */
   public void deleteRightNode(RID id) {
     deleteRightNode(id, new NodeDeletionOptions());
@@ -233,6 +272,10 @@ public final class MatchingEngine<
    *
    * @param id right ID
    * @param options deletion options
+   * @throws NodeNotFoundException if the node is absent
+   * @throws NodeReferencedException if references block deletion
+   * @throws ReservationConflictException if capacity is reserved
+   * @throws NodeDeletionInProgressException if deletion is already in progress
    */
   public void deleteRightNode(RID id, NodeDeletionOptions options) {
     deleteNode(id, rightNodes, AssignmentCandidate::rightIds, options);
@@ -303,11 +346,13 @@ public final class MatchingEngine<
    *
    * @param id assignment candidate ID
    * @param cost the new signed cost
+   * @throws AssignmentCandidateNotFoundException if the candidate is absent
+   * @throws ConcurrentMatchingModificationException if the candidate was replaced
+   * @throws NodeDeletionInProgressException if a participant is being deleted
    */
   public void updateAssignmentCandidateCost(CID id, long cost) {
     var assignmentCandidate = assignmentCandidates.get(id);
-    if (assignmentCandidate == null)
-      throw new IllegalArgumentException("Unknown assignment candidate: " + id);
+    if (assignmentCandidate == null) throw new AssignmentCandidateNotFoundException(id);
 
     boolean updated =
         withParticipantLocks(
@@ -317,16 +362,16 @@ public final class MatchingEngine<
             () -> {
               var registeredAssignmentCandidate = assignmentCandidates.get(id);
               if (registeredAssignmentCandidate == null)
-                throw new IllegalArgumentException("Unknown assignment candidate: " + id);
+                throw new AssignmentCandidateNotFoundException(id);
               if (registeredAssignmentCandidate != assignmentCandidate)
-                throw new IllegalStateException("Assignment candidate replaced: " + id);
+                throw new ConcurrentMatchingModificationException(
+                    "Assignment candidate replaced: " + id);
               write(() -> assignmentCandidate.setCost(cost));
               return true;
             });
     if (!updated) {
-      if (assignmentCandidates.get(id) == null)
-        throw new IllegalArgumentException("Unknown assignment candidate: " + id);
-      throw new IllegalStateException("Assignment candidate replaced: " + id);
+      if (assignmentCandidates.get(id) == null) throw new AssignmentCandidateNotFoundException(id);
+      throw new ConcurrentMatchingModificationException("Assignment candidate replaced: " + id);
     }
   }
 
@@ -334,11 +379,14 @@ public final class MatchingEngine<
    * Deletes a registered assignment candidate.
    *
    * @param id assignment candidate ID
+   * @throws AssignmentCandidateNotFoundException if the candidate is absent
+   * @throws ReservationConflictException if candidate uses are reserved
+   * @throws ConcurrentMatchingModificationException if the candidate was replaced
+   * @throws NodeDeletionInProgressException if a participant is being deleted
    */
   public void deleteAssignmentCandidate(CID id) {
     var assignmentCandidate = assignmentCandidates.get(id);
-    if (assignmentCandidate == null)
-      throw new IllegalArgumentException("Unknown assignment candidate: " + id);
+    if (assignmentCandidate == null) throw new AssignmentCandidateNotFoundException(id);
     deleteRegisteredAssignmentCandidate(assignmentCandidate, false);
   }
 
@@ -355,10 +403,11 @@ public final class MatchingEngine<
               if (registeredAssignmentCandidate == null) return true;
               if (registeredAssignmentCandidate != assignmentCandidate) {
                 if (allowDeleting) return true;
-                throw new IllegalStateException("Assignment candidate replaced: " + id);
+                throw new ConcurrentMatchingModificationException(
+                    "Assignment candidate replaced: " + id);
               }
               if (assignmentCandidate.reservedUses() != 0) {
-                throw new IllegalStateException("Reserved assignment candidate: " + id);
+                throw new ReservationConflictException("Reserved assignment candidate: " + id);
               }
               write(() -> assignmentCandidates.remove(id));
               return true;
@@ -368,7 +417,7 @@ public final class MatchingEngine<
       if (registeredAssignmentCandidate == assignmentCandidate)
         throw new IllegalStateException("Missing participant for assignment candidate: " + id);
       if (!allowDeleting && registeredAssignmentCandidate != null)
-        throw new IllegalStateException("Assignment candidate replaced: " + id);
+        throw new ConcurrentMatchingModificationException("Assignment candidate replaced: " + id);
     }
   }
 
@@ -387,6 +436,7 @@ public final class MatchingEngine<
    *
    * @param options selection and consistency settings
    * @return the prepared match
+   * @throws NodeNotFoundException if the missing-node policy rejects an absent node
    * @throws CapacityReservationException if the captured node capacity could not be reserved
    */
   public MatchingSession<LID, A, RID, B, CID> createMatchingSession(
@@ -538,12 +588,15 @@ public final class MatchingEngine<
       if (registry.nodes.get(id) != target) throw registry.unknown(id);
       if (target.deleting) throw registry.deleting(id);
       if (target.reservedCapacity != 0)
-        throw new IllegalStateException("Reserved " + registry.name + " node: " + id);
+        throw new ReservationConflictException("Reserved " + registry.name + " node: " + id);
       referencingAssignmentCandidates =
           referencingAssignmentCandidates(id, assignmentCandidateNodeIds);
       if (!referencingAssignmentCandidates.isEmpty()
           && !options.isDeleteReferencingAssignmentCandidates())
-        throw new IllegalStateException("Referenced " + registry.name + " node: " + id);
+        throw new NodeReferencedException(
+            registry.name,
+            id,
+            referencingAssignmentCandidates.stream().map(AssignmentCandidate::id).toList());
       target.deleting = true;
     } finally {
       target.lock.unlock();
@@ -681,9 +734,11 @@ public final class MatchingEngine<
             if (node.deleting) throw deleting(id);
             int previous = node.capacity;
             int capacity = change.applyAsInt(previous);
-            requireNonnegativeCapacity(capacity);
+            if (capacity < 0) {
+              throw new InsufficientNodeCapacityException(name, id, previous, previous - capacity);
+            }
             if (capacity < node.reservedCapacity)
-              throw new IllegalStateException(
+              throw new ReservationConflictException(
                   "Capacity below reserved units for " + name + " node: " + id);
             node.capacity = capacity;
             if (previous > 0
@@ -776,12 +831,12 @@ public final class MatchingEngine<
                   node.original()));
     }
 
-    IllegalStateException deleting(ID id) {
-      return new IllegalStateException("Deletion in progress for " + name + " node: " + id);
+    NodeDeletionInProgressException deleting(ID id) {
+      return new NodeDeletionInProgressException(name, id);
     }
 
-    IllegalArgumentException unknown(ID id) {
-      return new IllegalArgumentException("Unknown " + name + " node: " + id);
+    NodeNotFoundException unknown(ID id) {
+      return new NodeNotFoundException(name, id);
     }
   }
 }

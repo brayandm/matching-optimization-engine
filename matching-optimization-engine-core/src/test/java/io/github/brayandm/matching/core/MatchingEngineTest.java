@@ -4,6 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.brayandm.matching.core.exceptions.AssignmentCandidateNotFoundException;
+import io.github.brayandm.matching.core.exceptions.NodeNotFoundException;
+import io.github.brayandm.matching.core.exceptions.NodeReferencedException;
 import io.github.brayandm.matching.core.options.AssignmentCandidateOptions;
 import io.github.brayandm.matching.core.options.MatchPreparationOptions;
 import io.github.brayandm.matching.core.options.MatchPreparationOptions.NodeSelection;
@@ -42,7 +45,10 @@ class MatchingEngineTest {
     engine.addAssignmentCandidate(group);
     assertThrows(IllegalArgumentException.class, () -> engine.addAssignmentCandidate(group));
     assertThrows(IllegalArgumentException.class, () -> engine.addLeftNode(1, value, options));
-    assertThrows(IllegalStateException.class, () -> engine.deleteRightNode(2));
+    var referenced = assertThrows(NodeReferencedException.class, () -> engine.deleteRightNode(2));
+    assertEquals("right", referenced.side());
+    assertEquals(2, referenced.nodeId());
+    assertEquals(List.of("group"), referenced.assignmentCandidateIds());
     try (var prepared =
         engine.createMatchingSession(
             MatchingEngineTest.<Integer, Integer>manualOptions().setSnapshotMode(mode))) {
@@ -50,6 +56,9 @@ class MatchingEngineTest {
       engine.updateRightNode(1, "changed");
       engine.deleteAssignmentCandidate("group");
       engine.deleteRightNode(2);
+      var missing = assertThrows(NodeNotFoundException.class, () -> engine.deleteRightNode(2));
+      assertEquals("right", missing.side());
+      assertEquals(2, missing.nodeId());
       engine.deleteLeftNode(1);
       assertEquals(List.of("available"), prepared.snapshot().left().get(1).value());
       assertEquals(2, prepared.snapshot().left().get(1).capacity());
@@ -94,8 +103,11 @@ class MatchingEngineTest {
         assertEquals(-3, updated.cost());
       }
     }
-    assertThrows(
-        IllegalArgumentException.class, () -> engine.updateAssignmentCandidateCost("missing", 0));
+    var missing =
+        assertThrows(
+            AssignmentCandidateNotFoundException.class,
+            () -> engine.updateAssignmentCandidateCost("missing", 0));
+    assertEquals("missing", missing.assignmentCandidateId());
   }
 
   @Test
@@ -286,7 +298,7 @@ class MatchingEngineTest {
     }
     opts.setLeftNodeSelection(NodeSelection.only(Set.of(9)));
     assertThrows(
-        IllegalArgumentException.class,
+        NodeNotFoundException.class,
         () -> {
           try (var session = engine.createMatchingSession(opts)) {
             throw new AssertionError("Unexpected session: " + session);

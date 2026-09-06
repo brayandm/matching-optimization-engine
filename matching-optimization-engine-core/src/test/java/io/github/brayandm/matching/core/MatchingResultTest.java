@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.brayandm.matching.core.exceptions.CapacityReservationException;
+import io.github.brayandm.matching.core.exceptions.InsufficientNodeCapacityException;
+import io.github.brayandm.matching.core.exceptions.ReservationConflictException;
 import io.github.brayandm.matching.core.options.AssignmentCandidateOptions;
 import io.github.brayandm.matching.core.options.MatchPreparationOptions;
 import io.github.brayandm.matching.core.options.MatchingEngineOptions;
@@ -405,8 +407,9 @@ class MatchingResultTest {
                 NodeConsumptionPolicy.AUTO_RESERVE_MANUAL_CONSUME_AND_RELEASE);
     try (var session = engine.createMatchingSession(options)) {
       assertEquals(2, session.snapshot().left().get(1).capacity());
-      assertThrows(IllegalStateException.class, () -> engine.setLeftNodeCapacity(1, 1));
-      assertThrows(IllegalStateException.class, () -> engine.subtractRightNodeCapacity(1, 1));
+      assertThrows(ReservationConflictException.class, () -> engine.setLeftNodeCapacity(1, 1));
+      assertThrows(
+          ReservationConflictException.class, () -> engine.subtractRightNodeCapacity(1, 1));
       engine.addLeftNodeCapacity(1, 2);
       engine.addRightNodeCapacity(1, 2);
       engine.subtractLeftNodeCapacity(1, 1);
@@ -416,7 +419,11 @@ class MatchingResultTest {
       assertEquals(1, available.right().get(1).capacity());
     }
 
-    assertThrows(IllegalArgumentException.class, () -> engine.subtractLeftNodeCapacity(1, 4));
+    var insufficient =
+        assertThrows(
+            InsufficientNodeCapacityException.class, () -> engine.subtractLeftNodeCapacity(1, 4));
+    assertEquals(3, insufficient.remainingCapacity());
+    assertEquals(4, insufficient.requestedAmount());
     assertThrows(IllegalArgumentException.class, () -> engine.subtractRightNodeCapacity(1, 3));
     engine.setLeftNodeCapacity(1, 0);
     engine.subtractRightNodeCapacity(1, 2);

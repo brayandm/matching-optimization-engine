@@ -14,6 +14,7 @@
             <option value="$PROJECT_DIR$/matching-optimization-engine-hungarian" />
             <option value="$PROJECT_DIR$/matching-optimization-engine-milp" />
             <option value="$PROJECT_DIR$/matching-optimization-engine-mincost-maxflow" />
+            <option value="$PROJECT_DIR$/testing" />
           </set>
         </option>
       </GradleProjectSettings>

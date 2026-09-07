@@ -6,6 +6,7 @@ import io.github.brayandm.matching.core.exceptions.CapacityReservationException;
 import io.github.brayandm.matching.core.exceptions.UnsupportedSolverException;
 import io.github.brayandm.matching.core.functions.DeepCloneFunction;
 import io.github.brayandm.matching.core.interfaces.MatchingAlgorithm;
+import io.github.brayandm.matching.core.interfaces.SolveDeadline;
 import io.github.brayandm.matching.core.options.AssignmentCandidateOptions;
 import io.github.brayandm.matching.core.options.NodeOptions;
 import io.github.brayandm.matching.core.options.PairAssignmentCandidateOptions;
@@ -482,7 +483,9 @@ public final class MatchingSession<LID, A, RID, B, CID> implements AutoCloseable
     var problem = optimizationProblem();
     var objective = options.getObjective();
     var selection = selectAlgorithm(problem, options.getAlgorithm(), objective);
-    var solution = selection.adapter().solve(problem, objective);
+    var deadline =
+        options.getTimeLimit().map(SolveDeadline::start).orElseGet(SolveDeadline::unlimited);
+    var solution = selection.adapter().solve(problem, objective, deadline);
     return switch (solution.status()) {
       case OPTIMAL, FEASIBLE ->
           new MatchingSolveResult<>(

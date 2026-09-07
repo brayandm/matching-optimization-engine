@@ -349,6 +349,22 @@ The SCIP adapter supports atomic groups, whole-use capacities and decimal
 objective coefficients. `solve()` prepares the solver data internally and applies
 the selection using the session's existing reservation and validation rules.
 
+### Limit solver runtime
+
+Set a time limit with `new SolveOptions().setTimeLimit(Duration.ofSeconds(2))`.
+The budget starts when the selected adapter begins, after session planning.
+SCIP shares the budget between coverage and cost. The built-in Java solvers
+check the deadline between optimization steps and preserve completed selections.
+
+If time runs out, `FEASIBLE` carries a selection that satisfies the constraints
+without a proof of optimality. `NOT_SOLVED` means no feasible selection is
+available and leaves the session open for another solve. A zero duration
+requests an immediate stop. The default is unlimited.
+
+The deadline is cooperative. Native solver startup, a step already in progress,
+and collecting or reserving the result can extend the total call beyond the
+configured duration.
+
 ### Preview the execution plan
 
 `session.plan(SolveOptions options)` reports the chosen algorithm, objective,

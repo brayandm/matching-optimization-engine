@@ -1,6 +1,7 @@
 package io.github.brayandm.matching.milp;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.brayandm.matching.core.MatchingEngine;
@@ -15,12 +16,74 @@ import io.github.brayandm.matching.core.options.SolveOptions;
 import io.github.brayandm.matching.core.policies.AlgorithmPolicy;
 import io.github.brayandm.matching.core.policies.ObjectivePolicy;
 import io.github.brayandm.matching.mincostmaxflow.MinCostMaxFlowMatchingAlgorithm;
+import java.time.Duration;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
 class SolverAgreementTest {
   private final MatchingAlgorithm scip = new ScipMatchingAlgorithm();
+
+  @Test
+  void aZeroTimeLimitLeavesTheSessionOpenForAllAdapters() {
+    var engine = new MatchingEngine<Integer, String, Integer, String, String>(v -> v, v -> v);
+    engine.addLeftNode(0, "left", new NodeOptions());
+    engine.addRightNode(0, "right", new NodeOptions());
+    engine.addPairNode("pair", 0, 0);
+    try (var session = engine.createMatchingSession()) {
+      var options = new SolveOptions();
+      assertThrows(
+          IllegalArgumentException.class, () -> options.setTimeLimit(Duration.ofNanos(-1)));
+      for (var algorithm : AlgorithmPolicy.values()) {
+        var interrupted =
+            session.solve(options.setAlgorithm(algorithm).setTimeLimit(Duration.ZERO));
+        assertEquals(Status.NOT_SOLVED, interrupted.status(), algorithm.name());
+        assertTrue(interrupted.result().isEmpty());
+      }
+      var solved = session.solve(options.clearTimeLimit());
+      assertEquals(Status.OPTIMAL, solved.status());
+      try (var selection = solved.result().orElseThrow()) {
+        assertEquals(Map.of("pair", 1), selection.selectedAssignmentCounts());
+      }
+    }
+  }
+
+  @Test
+  void scipKeepsTheCoverageIncumbentWhenTheSharedBudgetExpires() {
+    var node = new Node(1, 0, 0);
+    var problem =
+        new Problem<>(
+            Map.of(0, node),
+            Map.of(0, node),
+            Map.of(
+                0, new AssignmentCandidate<>(Set.of(0), Set.of(0), 1, 3),
+                1, new AssignmentCandidate<>(Set.of(0), Set.of(0), 1, 1)));
+    var objective = ObjectivePolicy.MAXIMIZE_COVERAGE_THEN_MINIMIZE_COST;
+
+    boolean foundIncumbent = false;
+    for (int steps = 0; steps < 20; steps++) {
+      var remaining = new AtomicInteger(steps);
+      var result =
+          scip.solve(
+              problem,
+              objective,
+              () -> remaining.getAndDecrement() > 0 ? Duration.ofSeconds(5).toNanos() : 0);
+      if (result.status() == Status.FEASIBLE) {
+        assertEquals(
+            1, result.selectedCounts().values().stream().mapToInt(Integer::intValue).sum());
+        foundIncumbent = true;
+      } else if (result.status() == Status.OPTIMAL) {
+        assertEquals(Map.of(1, 1), result.selectedCounts());
+        assertTrue(foundIncumbent, "The cost pass must share the remaining coverage budget");
+        return;
+      } else {
+        assertEquals(Status.NOT_SOLVED, result.status());
+        assertTrue(result.selectedCounts().isEmpty());
+      }
+    }
+    throw new AssertionError("SCIP did not complete with both passes enabled");
+  }
 
   @Test
   void flowRejectsCompetingMandatoryNodesWhenTheirCommonNeighborHasOneSlot() {

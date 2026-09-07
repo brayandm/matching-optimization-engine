@@ -4,12 +4,23 @@ import io.github.brayandm.matching.testing.SolverCorpus;
 import io.github.brayandm.matching.testing.SolverCorpus.CorpusCase;
 import java.io.IOException;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
 class MinCostMaxFlowCorpusTest {
   private static final MinCostMaxFlowMatchingAlgorithm SOLVER =
       new MinCostMaxFlowMatchingAlgorithm();
+
+  @Test
+  void returnsAFeasiblePartialMatchingWhenTimeRunsOut() {
+    SolverCorpus.verifyInterruptedSolve(SOLVER, false);
+  }
+
+  @Test
+  void onlyReturnsAPartialMatchingThatSatisfiesTheMandatoryNode() {
+    SolverCorpus.verifyInterruptedSolve(SOLVER, true);
+  }
 
   @ParameterizedTest(name = "case {0}")
   @MethodSource("cases")

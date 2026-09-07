@@ -2,6 +2,7 @@ package io.github.brayandm.matching.hungarian;
 
 import io.github.brayandm.matching.core.exceptions.UnsupportedSolverException;
 import io.github.brayandm.matching.core.interfaces.MatchingAlgorithm;
+import io.github.brayandm.matching.core.interfaces.SolveDeadline;
 import io.github.brayandm.matching.core.policies.AlgorithmPolicy;
 import io.github.brayandm.matching.core.policies.ObjectivePolicy;
 import java.math.BigDecimal;
@@ -35,6 +36,13 @@ public final class HungarianMatchingAlgorithm implements MatchingAlgorithm {
   @Override
   public <LID, RID, CID> Solution<CID> solve(
       Problem<LID, RID, CID> problem, ObjectivePolicy objective) {
+    return solve(problem, objective, SolveDeadline.unlimited());
+  }
+
+  @Override
+  public <LID, RID, CID> Solution<CID> solve(
+      Problem<LID, RID, CID> problem, ObjectivePolicy objective, SolveDeadline deadline) {
+    if (deadline.isExpired()) return new Solution<>(Status.NOT_SOLVED, Map.of());
     var required = problem.requiredCapabilities(objective);
     if (!capabilities().containsAll(required)) {
       throw new UnsupportedSolverException("Hungarian cannot solve " + required);
@@ -44,26 +52,26 @@ public final class HungarianMatchingAlgorithm implements MatchingAlgorithm {
     boolean transpose = left.size() > right.size();
     int rows = Math.min(left.size(), right.size());
     int columns = Math.max(left.size(), right.size());
+    if (deadline.isExpired()) return new Solution<>(Status.NOT_SOLVED, Map.of());
     var matrix = new Matrix<CID>(rows, columns);
-    problem
-        .assignmentCandidates()
-        .forEach(
-            (id, edge) -> {
-              if (problem.availableUses(edge) == 0) return;
-              var leftId = edge.leftIds().iterator().next();
-              var rightId = edge.rightIds().iterator().next();
-              int l = left.get(leftId);
-              int r = right.get(rightId);
-              var cost = BigDecimal.ZERO;
-              if (objective.minimizesCost()) {
-                cost =
-                    BigDecimal.valueOf(edge.cost())
-                        .subtract(BigDecimal.valueOf(problem.left().get(leftId).priority()))
-                        .subtract(BigDecimal.valueOf(problem.right().get(rightId).priority()));
-              }
-              matrix.put(transpose ? r : l, transpose ? l : r, id, cost);
-            });
-    return new Solution<>(Status.OPTIMAL, matrix.solve());
+    for (var entry : problem.assignmentCandidates().entrySet()) {
+      if (deadline.isExpired()) return new Solution<>(Status.NOT_SOLVED, Map.of());
+      var edge = entry.getValue();
+      if (problem.availableUses(edge) == 0) continue;
+      var leftId = edge.leftIds().iterator().next();
+      var rightId = edge.rightIds().iterator().next();
+      int l = left.get(leftId);
+      int r = right.get(rightId);
+      var cost = BigDecimal.ZERO;
+      if (objective.minimizesCost()) {
+        cost =
+            BigDecimal.valueOf(edge.cost())
+                .subtract(BigDecimal.valueOf(problem.left().get(leftId).priority()))
+                .subtract(BigDecimal.valueOf(problem.right().get(rightId).priority()));
+      }
+      matrix.put(transpose ? r : l, transpose ? l : r, entry.getKey(), cost);
+    }
+    return matrix.solve(deadline);
   }
 
   private static <ID> Map<ID, Integer> indices(Map<ID, Node> nodes) {
@@ -97,7 +105,7 @@ public final class HungarianMatchingAlgorithm implements MatchingAlgorithm {
       return (long) row * realColumns + column;
     }
 
-    Map<CID, Integer> solve() {
+    Solution<CID> solve(SolveDeadline deadline) {
       int columns = Math.addExact(realColumns, rows);
       var penalty = largestCost.multiply(BigDecimal.valueOf(2L * rows)).add(BigDecimal.ONE);
       var rowPotential = new BigDecimal[rows + 1];
@@ -108,6 +116,7 @@ public final class HungarianMatchingAlgorithm implements MatchingAlgorithm {
       var predecessor = new int[columns + 1];
 
       for (int row = 1; row <= rows; row++) {
+        if (deadline.isExpired()) return selection(owner, false);
         owner[0] = row;
         int column = 0;
         var distance = new BigDecimal[columns + 1];
@@ -117,6 +126,7 @@ public final class HungarianMatchingAlgorithm implements MatchingAlgorithm {
           int from = owner[column];
           int next = 0;
           for (int to = 1; to <= columns; to++) {
+            if (deadline.isExpired()) return selection(owner, false);
             if (used[to]) continue;
             var cost = to <= realColumns ? costs[from - 1][to - 1] : penalty;
             if (cost != null) {
@@ -132,6 +142,7 @@ public final class HungarianMatchingAlgorithm implements MatchingAlgorithm {
           }
           var delta = distance[next];
           for (int to = 0; to <= columns; to++) {
+            if (deadline.isExpired()) return selection(owner, false);
             if (used[to]) {
               rowPotential[owner[to]] = rowPotential[owner[to]].add(delta);
               columnPotential[to] = columnPotential[to].subtract(delta);
@@ -148,13 +159,19 @@ public final class HungarianMatchingAlgorithm implements MatchingAlgorithm {
         } while (column != 0);
       }
 
+      return selection(owner, true);
+    }
+
+    private Solution<CID> selection(int[] owner, boolean optimal) {
       var counts = new HashMap<CID, Integer>();
       for (int column = 1; column <= realColumns; column++) {
         if (owner[column] != 0) {
           counts.put(candidates.get(key(owner[column] - 1, column - 1)), 1);
         }
       }
-      return counts;
+      var status =
+          optimal ? Status.OPTIMAL : counts.isEmpty() ? Status.NOT_SOLVED : Status.FEASIBLE;
+      return new Solution<>(status, counts);
     }
   }
 }

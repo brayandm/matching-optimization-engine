@@ -2,6 +2,7 @@ package io.github.brayandm.matching.mincostmaxflow;
 
 import io.github.brayandm.matching.core.exceptions.UnsupportedSolverException;
 import io.github.brayandm.matching.core.interfaces.MatchingAlgorithm;
+import io.github.brayandm.matching.core.interfaces.SolveDeadline;
 import io.github.brayandm.matching.core.policies.AlgorithmPolicy;
 import io.github.brayandm.matching.core.policies.ObjectivePolicy;
 import java.math.BigDecimal;
@@ -45,6 +46,13 @@ public final class MinCostMaxFlowMatchingAlgorithm implements MatchingAlgorithm 
   @Override
   public <LID, RID, CID> Solution<CID> solve(
       Problem<LID, RID, CID> problem, ObjectivePolicy objective) {
+    return solve(problem, objective, SolveDeadline.unlimited());
+  }
+
+  @Override
+  public <LID, RID, CID> Solution<CID> solve(
+      Problem<LID, RID, CID> problem, ObjectivePolicy objective, SolveDeadline deadline) {
+    if (deadline.isExpired()) return new Solution<>(Status.NOT_SOLVED, Map.of());
     var required = problem.requiredCapabilities(objective);
     if (!capabilities().containsAll(required)) {
       throw new UnsupportedSolverException("Min-cost max-flow cannot solve " + required);
@@ -53,50 +61,75 @@ public final class MinCostMaxFlowMatchingAlgorithm implements MatchingAlgorithm 
       return new Solution<>(Status.INFEASIBLE, Map.of());
     }
     boolean useCosts = objective.minimizesCost();
-    var coverageReward = useCosts ? coverageReward(problem) : BigDecimal.ONE;
+    var coverageReward = useCosts ? coverageReward(problem, deadline) : BigDecimal.ONE;
+    if (coverageReward == null || deadline.isExpired()) {
+      return new Solution<>(Status.NOT_SOLVED, Map.of());
+    }
     long units = Math.min(totalCapacity(problem.left()), totalCapacity(problem.right()));
 
     var network = new Network(problem.left().size(), problem.right().size(), units);
     var left = new HashMap<LID, Integer>();
     var right = new HashMap<RID, Integer>();
-    problem
-        .left()
-        .forEach(
-            (id, node) -> {
-              int vertex = network.source + 1 + left.size();
-              left.put(id, vertex);
-              network.addNode(network.source, vertex, node, useCosts);
-            });
-    problem
-        .right()
-        .forEach(
-            (id, node) -> {
-              int vertex = network.sink - problem.right().size() + right.size();
-              right.put(id, vertex);
-              network.addNode(vertex, network.sink, node, useCosts);
-            });
+    for (var entry : problem.left().entrySet()) {
+      if (deadline.isExpired()) return new Solution<>(Status.NOT_SOLVED, Map.of());
+      int vertex = network.source + 1 + left.size();
+      left.put(entry.getKey(), vertex);
+      network.addNode(network.source, vertex, entry.getValue(), useCosts);
+    }
+    for (var entry : problem.right().entrySet()) {
+      if (deadline.isExpired()) return new Solution<>(Status.NOT_SOLVED, Map.of());
+      int vertex = network.sink - problem.right().size() + right.size();
+      right.put(entry.getKey(), vertex);
+      network.addNode(vertex, network.sink, entry.getValue(), useCosts);
+    }
 
     var arcs = new HashMap<CID, Arc>();
-    problem
-        .assignmentCandidates()
-        .forEach(
-            (id, candidate) -> {
-              int limit = problem.availableUses(candidate);
-              if (limit == 0) return;
-              int from = left.get(candidate.leftIds().iterator().next());
-              int to = right.get(candidate.rightIds().iterator().next());
-              var cost = useCosts ? BigDecimal.valueOf(candidate.cost()) : BigDecimal.ZERO;
-              cost = cost.subtract(coverageReward);
-              arcs.put(id, network.addArc(from, to, limit, cost));
-            });
-    if (!network.solve()) return new Solution<>(Status.INFEASIBLE, Map.of());
+    for (var entry : problem.assignmentCandidates().entrySet()) {
+      if (deadline.isExpired()) return new Solution<>(Status.NOT_SOLVED, Map.of());
+      var candidate = entry.getValue();
+      int limit = problem.availableUses(candidate);
+      if (limit == 0) continue;
+      int from = left.get(candidate.leftIds().iterator().next());
+      int to = right.get(candidate.rightIds().iterator().next());
+      var cost = useCosts ? BigDecimal.valueOf(candidate.cost()) : BigDecimal.ZERO;
+      arcs.put(entry.getKey(), network.addArc(from, to, limit, cost.subtract(coverageReward)));
+    }
+    var status = network.solve(deadline);
+    if (status == Status.INFEASIBLE) return new Solution<>(status, Map.of());
 
     var selected = new HashMap<CID, Integer>();
     arcs.forEach(
         (id, arc) -> {
           if (arc.reverse.remaining > 0) selected.put(id, Math.toIntExact(arc.reverse.remaining));
         });
-    return new Solution<>(Status.OPTIMAL, selected);
+    if (status == Status.OPTIMAL) return new Solution<>(status, selected);
+    if (selected.isEmpty() || !isFeasible(problem, selected)) {
+      return new Solution<>(Status.NOT_SOLVED, Map.of());
+    }
+    return new Solution<>(Status.FEASIBLE, selected);
+  }
+
+  private static <LID, RID, CID> boolean isFeasible(
+      Problem<LID, RID, CID> problem, Map<CID, Integer> selected) {
+    var leftLoads = new HashMap<LID, Long>();
+    var rightLoads = new HashMap<RID, Long>();
+    selected.forEach(
+        (id, count) -> {
+          var candidate = problem.assignmentCandidates().get(id);
+          leftLoads.merge(candidate.leftIds().iterator().next(), (long) count, Long::sum);
+          rightLoads.merge(candidate.rightIds().iterator().next(), (long) count, Long::sum);
+        });
+    return respectsBounds(problem.left(), leftLoads) && respectsBounds(problem.right(), rightLoads);
+  }
+
+  private static <ID> boolean respectsBounds(Map<ID, Node> nodes, Map<ID, Long> loads) {
+    return nodes.entrySet().stream()
+        .allMatch(
+            entry -> {
+              long load = loads.getOrDefault(entry.getKey(), 0L);
+              return load >= entry.getValue().minParticipations()
+                  && load <= entry.getValue().capacity();
+            });
   }
 
   private static long totalCapacity(Map<?, Node> nodes) {
@@ -107,18 +140,25 @@ public final class MinCostMaxFlowMatchingAlgorithm implements MatchingAlgorithm 
     return nodes.values().stream().anyMatch(node -> node.minParticipations() > node.capacity());
   }
 
-  private static <LID, RID> BigDecimal coverageReward(Problem<LID, RID, ?> problem) {
+  private static <LID, RID> BigDecimal coverageReward(
+      Problem<LID, RID, ?> problem, SolveDeadline deadline) {
     var bound = BigDecimal.ZERO;
     for (var candidate : problem.assignmentCandidates().values()) {
+      if (deadline.isExpired()) return null;
       bound =
           bound.add(
               BigDecimal.valueOf(candidate.cost())
                   .abs()
                   .multiply(BigDecimal.valueOf(problem.availableUses(candidate))));
     }
-    for (var node : problem.left().values()) bound = bound.add(BigDecimal.valueOf(node.priority()));
-    for (var node : problem.right().values())
+    for (var node : problem.left().values()) {
+      if (deadline.isExpired()) return null;
       bound = bound.add(BigDecimal.valueOf(node.priority()));
+    }
+    for (var node : problem.right().values()) {
+      if (deadline.isExpired()) return null;
+      bound = bound.add(BigDecimal.valueOf(node.priority()));
+    }
     // One more unit of coverage always outweighs the entire range of adjusted costs.
     return bound.add(bound).add(BigDecimal.ONE);
   }
@@ -184,9 +224,10 @@ public final class MinCostMaxFlowMatchingAlgorithm implements MatchingAlgorithm 
       return forward;
     }
 
-    boolean solve() {
+    Status solve(SolveDeadline deadline) {
       long demand = 0;
       for (int vertex = source; vertex <= sink; vertex++) {
+        if (deadline.isExpired()) return Status.NOT_SOLVED;
         long units = balance[vertex];
         if (units > 0) {
           addArc(SUPER_SOURCE, vertex, units, BigDecimal.ZERO);
@@ -201,6 +242,7 @@ public final class MinCostMaxFlowMatchingAlgorithm implements MatchingAlgorithm 
       Arrays.fill(potential, BigDecimal.ZERO);
       for (int vertex = 0; vertex < potential.length; vertex++) {
         for (var arc : edges.get(vertex)) {
+          if (deadline.isExpired()) return Status.NOT_SOLVED;
           if (arc.remaining > 0) {
             potential[arc.to] = potential[arc.to].min(potential[vertex].add(arc.cost));
           }
@@ -208,8 +250,9 @@ public final class MinCostMaxFlowMatchingAlgorithm implements MatchingAlgorithm 
       }
 
       while (demand > 0) {
-        var previous = shortestPath();
-        if (previous[superSink] == null) return false;
+        var previous = shortestPath(deadline);
+        if (previous == null) return Status.NOT_SOLVED;
+        if (previous[superSink] == null) return Status.INFEASIBLE;
         long sent = demand;
         for (int to = superSink; to != SUPER_SOURCE; to = previous[to].reverse.to) {
           sent = Math.min(sent, previous[to].remaining);
@@ -221,20 +264,22 @@ public final class MinCostMaxFlowMatchingAlgorithm implements MatchingAlgorithm 
         }
         demand -= sent;
       }
-      return true;
+      return Status.OPTIMAL;
     }
 
-    private Arc[] shortestPath() {
+    private Arc[] shortestPath(SolveDeadline deadline) {
       var previous = new Arc[potential.length];
       var distance = new BigDecimal[potential.length];
       var queue = new PriorityQueue<>(Comparator.comparing(Visit::distance));
       distance[SUPER_SOURCE] = BigDecimal.ZERO;
       queue.add(new Visit(SUPER_SOURCE, BigDecimal.ZERO));
       while (!queue.isEmpty()) {
+        if (deadline.isExpired()) return null;
         var visit = queue.remove();
         int from = visit.vertex();
         if (visit.distance().compareTo(distance[from]) != 0) continue;
         for (var arc : edges.get(from)) {
+          if (deadline.isExpired()) return null;
           if (arc.remaining == 0) continue;
           var next = distance[from].add(arc.cost).add(potential[from]).subtract(potential[arc.to]);
           if (distance[arc.to] == null || next.compareTo(distance[arc.to]) < 0) {

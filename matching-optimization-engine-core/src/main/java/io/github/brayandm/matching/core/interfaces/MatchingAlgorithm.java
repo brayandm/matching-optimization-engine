@@ -1,5 +1,6 @@
 package io.github.brayandm.matching.core.interfaces;
 
+import io.github.brayandm.matching.core.exceptions.UnsupportedSolverException;
 import io.github.brayandm.matching.core.policies.AlgorithmPolicy;
 import io.github.brayandm.matching.core.policies.ObjectivePolicy;
 import java.util.EnumSet;
@@ -58,6 +59,26 @@ public interface MatchingAlgorithm {
    * @return solver status and selected candidate counts
    */
   <LID, RID, CID> Solution<CID> solve(Problem<LID, RID, CID> problem, ObjectivePolicy objective);
+
+  /**
+   * Solves within a time budget and returns a feasible selection if optimization stops early.
+   *
+   * @param <LID> left node ID type
+   * @param <RID> right node ID type
+   * @param <CID> candidate ID type
+   * @param problem the problem to solve
+   * @param objective the requested objective
+   * @param deadline the shared time budget
+   * @return the solver status and any valid selection found
+   * @throws UnsupportedSolverException if this adapter does not support a finite time budget
+   */
+  default <LID, RID, CID> Solution<CID> solve(
+      Problem<LID, RID, CID> problem, ObjectivePolicy objective, SolveDeadline deadline) {
+    if (deadline.remainingNanos() != Long.MAX_VALUE) {
+      throw new UnsupportedSolverException(algorithm() + " does not support a solve time limit");
+    }
+    return solve(problem, objective);
+  }
 
   /**
    * Capacity and coverage settings for a participant.

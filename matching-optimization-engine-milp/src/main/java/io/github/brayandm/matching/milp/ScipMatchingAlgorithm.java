@@ -6,9 +6,12 @@ import com.google.ortools.linearsolver.MPSolver;
 import com.google.ortools.linearsolver.MPVariable;
 import io.github.brayandm.matching.core.exceptions.UnsupportedSolverException;
 import io.github.brayandm.matching.core.interfaces.MatchingAlgorithm;
+import io.github.brayandm.matching.core.interfaces.SolveDeadline;
 import io.github.brayandm.matching.core.policies.AlgorithmPolicy;
 import io.github.brayandm.matching.core.policies.ObjectivePolicy;
+import java.math.BigDecimal;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -42,6 +45,13 @@ public final class ScipMatchingAlgorithm implements MatchingAlgorithm {
   @Override
   public <LID, RID, CID> Solution<CID> solve(
       Problem<LID, RID, CID> problem, ObjectivePolicy objective) {
+    return solve(problem, objective, SolveDeadline.unlimited());
+  }
+
+  @Override
+  public <LID, RID, CID> Solution<CID> solve(
+      Problem<LID, RID, CID> problem, ObjectivePolicy objective, SolveDeadline deadline) {
+    if (deadline.isExpired()) return new Solution<>(Status.NOT_SOLVED, Map.of());
     Objects.requireNonNull(problem);
     Objects.requireNonNull(objective);
     Loader.loadNativeLibraries();
@@ -49,11 +59,14 @@ public final class ScipMatchingAlgorithm implements MatchingAlgorithm {
     if (solver == null)
       throw new UnsupportedSolverException("OR-Tools SCIP backend is unavailable");
     try {
-      var left = addNodes(solver, problem.left());
-      var right = addNodes(solver, problem.right());
+      var left = addNodes(solver, problem.left(), deadline);
+      if (left == null) return new Solution<>(Status.NOT_SOLVED, Map.of());
+      var right = addNodes(solver, problem.right(), deadline);
+      if (right == null) return new Solution<>(Status.NOT_SOLVED, Map.of());
       var uses = new LinkedHashMap<CID, MPVariable>();
       var primary = new LinkedHashMap<MPVariable, Integer>();
       for (var entry : problem.assignmentCandidates().entrySet()) {
+        if (deadline.isExpired()) return new Solution<>(Status.NOT_SOLVED, Map.of());
         var assignmentCandidate = entry.getValue();
         // The same variable is attached to every participant, so a group is atomic.
         var use = solver.makeIntVar(0, assignmentCandidate.maxUses(), "use_" + uses.size());
@@ -69,11 +82,13 @@ public final class ScipMatchingAlgorithm implements MatchingAlgorithm {
       var score = solver.objective();
       primary.forEach(score::setCoefficient);
       score.setMaximization();
-      var first = readSolution(solver.solve(), uses);
+      var first = readSolution(solveWithinDeadline(solver, deadline), uses);
       if (first.status() != Status.OPTIMAL || !objective.minimizesCost()) {
         return first;
       }
 
+      var incumbent = new Solution<>(Status.FEASIBLE, first.selectedCounts());
+      if (deadline.isExpired()) return incumbent;
       long bestCoverage = 0;
       for (var entry : first.selectedCounts().entrySet()) {
         bestCoverage += (long) entry.getValue() * primary.get(uses.get(entry.getKey()));
@@ -93,31 +108,68 @@ public final class ScipMatchingAlgorithm implements MatchingAlgorithm {
           .right()
           .forEach((id, node) -> score.setCoefficient(right.get(id).covered(), -node.priority()));
       score.setMinimization();
-      var refined = readSolution(solver.solve(), uses);
+      var refined = readSolution(solveWithinDeadline(solver, deadline), uses);
       if (refined.status() == Status.INFEASIBLE) {
         throw new IllegalStateException("SCIP rejected its proven coverage optimum");
       }
-      return refined.status() == Status.NOT_SOLVED
-          ? new Solution<>(Status.FEASIBLE, first.selectedCounts())
-          : refined;
+      if (refined.status() == Status.NOT_SOLVED) return incumbent;
+      if (refined.status() == Status.FEASIBLE
+          && adjustedCost(problem, incumbent.selectedCounts())
+                  .compareTo(adjustedCost(problem, refined.selectedCounts()))
+              < 0) {
+        return incumbent;
+      }
+      return refined;
     } finally {
       solver.delete();
     }
   }
 
-  private static <ID> Map<ID, Coverage> addNodes(MPSolver solver, Map<ID, Node> nodes) {
+  private static MPSolver.ResultStatus solveWithinDeadline(
+      MPSolver solver, SolveDeadline deadline) {
+    long nanos = deadline.remainingNanos();
+    if (nanos == 0) return MPSolver.ResultStatus.NOT_SOLVED;
+    if (nanos != Long.MAX_VALUE) {
+      // The native API uses whole milliseconds, and zero would remove the limit.
+      solver.setTimeLimit(1 + (nanos - 1) / 1_000_000);
+    }
+    return solver.solve();
+  }
+
+  private static <LID, RID, CID> BigDecimal adjustedCost(
+      Problem<LID, RID, CID> problem, Map<CID, Integer> selected) {
+    var left = new HashSet<LID>();
+    var right = new HashSet<RID>();
+    var cost = BigDecimal.ZERO;
+    for (var entry : selected.entrySet()) {
+      var candidate = problem.assignmentCandidates().get(entry.getKey());
+      left.addAll(candidate.leftIds());
+      right.addAll(candidate.rightIds());
+      cost =
+          cost.add(
+              BigDecimal.valueOf(candidate.cost()).multiply(BigDecimal.valueOf(entry.getValue())));
+    }
+    for (LID id : left) cost = cost.subtract(BigDecimal.valueOf(problem.left().get(id).priority()));
+    for (RID id : right)
+      cost = cost.subtract(BigDecimal.valueOf(problem.right().get(id).priority()));
+    return cost;
+  }
+
+  private static <ID> Map<ID, Coverage> addNodes(
+      MPSolver solver, Map<ID, Node> nodes, SolveDeadline deadline) {
     var coverage = new HashMap<ID, Coverage>();
-    nodes.forEach(
-        (id, node) -> {
-          int minimum = node.minParticipations();
-          var covered = solver.makeIntVar(minimum > 0 ? 1 : 0, 1, "");
-          // max(1, minimum) * covered <= total uses <= capacity * covered
-          var upper = solver.makeConstraint(Double.NEGATIVE_INFINITY, 0);
-          var lower = solver.makeConstraint(0, Double.POSITIVE_INFINITY);
-          upper.setCoefficient(covered, -node.capacity());
-          lower.setCoefficient(covered, -Math.max(1, minimum));
-          coverage.put(id, new Coverage(covered, upper, lower));
-        });
+    for (var entry : nodes.entrySet()) {
+      if (deadline.isExpired()) return null;
+      var node = entry.getValue();
+      int minimum = node.minParticipations();
+      var covered = solver.makeIntVar(minimum > 0 ? 1 : 0, 1, "");
+      // max(1, minimum) * covered <= total uses <= capacity * covered
+      var upper = solver.makeConstraint(Double.NEGATIVE_INFINITY, 0);
+      var lower = solver.makeConstraint(0, Double.POSITIVE_INFINITY);
+      upper.setCoefficient(covered, -node.capacity());
+      lower.setCoefficient(covered, -Math.max(1, minimum));
+      coverage.put(entry.getKey(), new Coverage(covered, upper, lower));
+    }
     return coverage;
   }
 

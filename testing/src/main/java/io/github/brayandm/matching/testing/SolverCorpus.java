@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.gson.Gson;
 import io.github.brayandm.matching.core.interfaces.MatchingAlgorithm;
+import io.github.brayandm.matching.core.interfaces.MatchingAlgorithm.AssignmentCandidate;
 import io.github.brayandm.matching.core.interfaces.MatchingAlgorithm.Node;
 import io.github.brayandm.matching.core.interfaces.MatchingAlgorithm.Problem;
 import io.github.brayandm.matching.core.interfaces.MatchingAlgorithm.Status;
@@ -17,6 +18,8 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 
 public final class SolverCorpus {
@@ -63,6 +66,39 @@ public final class SolverCorpus {
         reference.score(),
         evaluate(problem, objective, actual.selectedCounts()),
         "Adapter optimum");
+  }
+
+  public static void verifyInterruptedSolve(MatchingAlgorithm solver, boolean mandatoryNode) {
+    var unit = new Node(1, 0, 0);
+    var problem =
+        new Problem<>(
+            Map.of(0, unit, 1, unit, 2, new Node(1, 0, mandatoryNode ? 1 : 0)),
+            Map.of(0, unit, 1, unit, 2, unit),
+            Map.of(
+                0, new AssignmentCandidate<>(Set.of(0), Set.of(0), 1, 0),
+                1, new AssignmentCandidate<>(Set.of(1), Set.of(1), 1, 0),
+                2, new AssignmentCandidate<>(Set.of(2), Set.of(2), 1, 0)));
+    var objective = ObjectivePolicy.MAXIMIZE_COVERAGE;
+    boolean foundPartial = false;
+    for (int steps = 0; steps < 1_000; steps++) {
+      var remaining = new AtomicInteger(steps);
+      var result = solver.solve(problem, objective, () -> remaining.getAndDecrement() > 0 ? 1 : 0);
+      switch (result.status()) {
+        case NOT_SOLVED -> assertTrue(result.selectedCounts().isEmpty());
+        case FEASIBLE -> {
+          long coverage = evaluate(problem, objective, result.selectedCounts()).coverage();
+          assertTrue(coverage > 0 && coverage <= 3);
+          foundPartial |= coverage < 3;
+        }
+        case OPTIMAL -> {
+          assertEquals(3, evaluate(problem, objective, result.selectedCounts()).coverage());
+          assertTrue(foundPartial, "Exhausting the budget must preserve a partial matching");
+          return;
+        }
+        case INFEASIBLE -> throw new AssertionError("This problem is feasible");
+      }
+    }
+    throw new AssertionError("The deadline was never long enough for optimization to finish");
   }
 
   private static boolean isLarge(CorpusCase fixture) {

@@ -14,6 +14,9 @@ import java.util.Map;
 
 /** Maximizes cardinality on a bipartite graph through shortest augmenting paths. */
 public final class HopcroftKarpMatchingAlgorithm implements MatchingAlgorithm {
+  // See benchmark/README.md for the calibration method and measurements.
+  private static final double COMPLEXITY_MULTIPLIER = 34.0;
+
   /** Creates a stateless adapter. */
   public HopcroftKarpMatchingAlgorithm() {}
 
@@ -23,7 +26,12 @@ public final class HopcroftKarpMatchingAlgorithm implements MatchingAlgorithm {
   }
 
   @Override
-  public double estimateComplexity(Problem<?, ?, ?> problem, ObjectivePolicy objective) {
+  public double complexityMultiplier() {
+    return COMPLEXITY_MULTIPLIER;
+  }
+
+  @Override
+  public double estimateOperations(Problem<?, ?, ?> problem, ObjectivePolicy objective) {
     double vertices = (double) problem.left().size() + problem.right().size();
     int smallerSide = Math.min(problem.left().size(), problem.right().size());
     return (vertices + problem.assignmentCandidates().size()) * Math.sqrt(Math.max(1, smallerSide));

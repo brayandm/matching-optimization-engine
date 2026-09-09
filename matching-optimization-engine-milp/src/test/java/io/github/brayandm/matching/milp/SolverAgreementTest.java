@@ -5,6 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.brayandm.matching.core.MatchingEngine;
+import io.github.brayandm.matching.core.MatchingPlan;
+import io.github.brayandm.matching.core.MatchingSession;
+import io.github.brayandm.matching.core.exceptions.UnsupportedSolverException;
 import io.github.brayandm.matching.core.interfaces.MatchingAlgorithm;
 import io.github.brayandm.matching.core.interfaces.MatchingAlgorithm.AssignmentCandidate;
 import io.github.brayandm.matching.core.interfaces.MatchingAlgorithm.Capability;
@@ -20,6 +23,7 @@ import java.time.Duration;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 class SolverAgreementTest {
@@ -156,30 +160,65 @@ class SolverAgreementTest {
     }
 
     try (var session = engine.createMatchingSession()) {
-      assertEquals(AlgorithmPolicy.HOPCROFT_KARP, session.plan(new SolveOptions()).algorithm());
-      var cost =
-          new SolveOptions().setObjective(ObjectivePolicy.MAXIMIZE_COVERAGE_THEN_MINIMIZE_COST);
-      var sparse = session.plan(cost);
-      var forcedHungarian =
-          session.plan(
-              new SolveOptions()
-                  .setObjective(cost.getObjective())
-                  .setAlgorithm(AlgorithmPolicy.HUNGARIAN));
-      assertEquals(AlgorithmPolicy.MIN_COST_MAX_FLOW, sparse.algorithm());
-      assertEquals(Set.of(Capability.ASSIGNMENT_CANDIDATE_COSTS), sparse.requiredCapabilities());
-      assertTrue(sparse.estimatedComplexity() < forcedHungarian.estimatedComplexity());
+      assertChoosesLowestEstimate(
+          session,
+          ObjectivePolicy.MAXIMIZE_COVERAGE,
+          AlgorithmPolicy.HOPCROFT_KARP,
+          AlgorithmPolicy.HUNGARIAN,
+          AlgorithmPolicy.MIN_COST_MAX_FLOW,
+          AlgorithmPolicy.MIP);
+      var costObjective = ObjectivePolicy.MAXIMIZE_COVERAGE_THEN_MINIMIZE_COST;
+      var cost = new SolveOptions().setObjective(costObjective);
+      assertEquals(
+          Set.of(Capability.ASSIGNMENT_CANDIDATE_COSTS), session.plan(cost).requiredCapabilities());
+      assertThrows(
+          UnsupportedSolverException.class,
+          () ->
+              session.plan(
+                  new SolveOptions()
+                      .setObjective(costObjective)
+                      .setAlgorithm(AlgorithmPolicy.HOPCROFT_KARP)));
+      assertChoosesLowestEstimate(
+          session,
+          costObjective,
+          AlgorithmPolicy.HUNGARIAN,
+          AlgorithmPolicy.MIN_COST_MAX_FLOW,
+          AlgorithmPolicy.MIP);
 
       for (int l = 0; l < 32; l++) {
         for (int r = 0; r < 32; r++) {
           if (l != r) session.addPairNode(l + ":" + r, l, r, l * r);
         }
       }
-      assertEquals(AlgorithmPolicy.HUNGARIAN, session.plan(cost).algorithm());
+      assertChoosesLowestEstimate(
+          session,
+          costObjective,
+          AlgorithmPolicy.HUNGARIAN,
+          AlgorithmPolicy.MIN_COST_MAX_FLOW,
+          AlgorithmPolicy.MIP);
 
       session.addAssignmentCandidate(
           new io.github.brayandm.matching.core.AssignmentCandidate<>(
               "group", Set.of(0, 1), Set.of(0), 0));
       assertEquals(AlgorithmPolicy.MIP, session.plan(cost).algorithm());
     }
+  }
+
+  private static void assertChoosesLowestEstimate(
+      MatchingSession<?, ?, ?, ?, ?> session,
+      ObjectivePolicy objective,
+      AlgorithmPolicy... eligible) {
+    var automatic = session.plan(new SolveOptions().setObjective(objective));
+    double lowest =
+        Stream.of(eligible)
+            .map(
+                algorithm ->
+                    session.plan(
+                        new SolveOptions().setObjective(objective).setAlgorithm(algorithm)))
+            .mapToDouble(MatchingPlan::estimatedComplexity)
+            .min()
+            .orElseThrow();
+    assertEquals(lowest, automatic.estimatedComplexity());
+    assertTrue(Stream.of(eligible).anyMatch(algorithm -> algorithm == automatic.algorithm()));
   }
 }

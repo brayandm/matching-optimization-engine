@@ -17,6 +17,9 @@ import java.util.Set;
 
 /** Solves capacitated pair assignments as a minimum-cost flow with lower bounds. */
 public final class MinCostMaxFlowMatchingAlgorithm implements MatchingAlgorithm {
+  // See benchmark/README.md for the calibration method and measurements.
+  private static final double COMPLEXITY_MULTIPLIER = 7.69;
+
   /** Creates a stateless adapter. */
   public MinCostMaxFlowMatchingAlgorithm() {}
 
@@ -36,7 +39,12 @@ public final class MinCostMaxFlowMatchingAlgorithm implements MatchingAlgorithm 
   }
 
   @Override
-  public double estimateComplexity(Problem<?, ?, ?> problem, ObjectivePolicy objective) {
+  public double complexityMultiplier() {
+    return COMPLEXITY_MULTIPLIER;
+  }
+
+  @Override
+  public double estimateOperations(Problem<?, ?, ?> problem, ObjectivePolicy objective) {
     double nodes = (double) problem.left().size() + problem.right().size();
     double edges = problem.assignmentCandidates().size() + 3 * nodes + 1;
     double units = Math.min(totalCapacity(problem.left()), totalCapacity(problem.right()));

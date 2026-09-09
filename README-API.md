@@ -378,8 +378,11 @@ requirements from the captured problem. Coverage-only objectives ignore
 costs and priorities. Each adapter declares its supported features through
 `capabilities()` and returns a nonnegative, finite work estimate through
 `estimateComplexity(problem, objective)`. `AUTO` selects the lowest estimate
-among installed adapters that support every required feature. Estimates use
-problem dimensions and describe relative work rather than measured run times.
+among installed adapters that support every required feature. Built-in
+adapters multiply their operation estimate by a measured calibration constant.
+Divide `plan.estimatedComplexity()` by `1_000_000_000` to get an approximate
+solve duration in seconds. The estimate is a planning heuristic. See the
+[benchmark report](benchmark/README.md) for the workloads and measurements.
 
 ```text
 var options = new SolveOptions()

@@ -13,6 +13,9 @@ import java.util.Set;
 
 /** Solves rectangular unit-capacity assignment with optional unmatched rows. */
 public final class HungarianMatchingAlgorithm implements MatchingAlgorithm {
+  // See benchmark/README.md for the calibration method and measurements.
+  private static final double COMPLEXITY_MULTIPLIER = 3.96;
+
   /** Creates a stateless adapter. */
   public HungarianMatchingAlgorithm() {}
 
@@ -27,7 +30,12 @@ public final class HungarianMatchingAlgorithm implements MatchingAlgorithm {
   }
 
   @Override
-  public double estimateComplexity(Problem<?, ?, ?> problem, ObjectivePolicy objective) {
+  public double complexityMultiplier() {
+    return COMPLEXITY_MULTIPLIER;
+  }
+
+  @Override
+  public double estimateOperations(Problem<?, ?, ?> problem, ObjectivePolicy objective) {
     double rows = Math.min(problem.left().size(), problem.right().size());
     double columns = (double) problem.left().size() + problem.right().size();
     return rows * columns * Math.max(1, rows) + problem.assignmentCandidates().size();

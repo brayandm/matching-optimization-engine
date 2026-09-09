@@ -19,6 +19,9 @@ import java.util.Set;
 
 /** OR-Tools adapter for solving matching as a mixed-integer program with SCIP. */
 public final class ScipMatchingAlgorithm implements MatchingAlgorithm {
+  // See benchmark/README.md for the calibration method and measurements.
+  private static final double COMPLEXITY_MULTIPLIER = 0.000599;
+
   /** Creates a stateless adapter. */
   public ScipMatchingAlgorithm() {}
 
@@ -33,7 +36,12 @@ public final class ScipMatchingAlgorithm implements MatchingAlgorithm {
   }
 
   @Override
-  public double estimateComplexity(Problem<?, ?, ?> problem, ObjectivePolicy objective) {
+  public double complexityMultiplier() {
+    return COMPLEXITY_MULTIPLIER;
+  }
+
+  @Override
+  public double estimateOperations(Problem<?, ?, ?> problem, ObjectivePolicy objective) {
     double variables =
         (double) problem.left().size()
             + problem.right().size()

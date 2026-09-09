@@ -37,15 +37,31 @@ public interface MatchingAlgorithm {
     return Set.of();
   }
 
+  /** {@return the number of reference operations assigned to one estimated operation} */
+  default double complexityMultiplier() {
+    return 1.0;
+  }
+
   /**
-   * Estimates work on the common planner scale, where smaller values are preferred.
+   * Estimates operations before applying the adapter's calibration multiplier.
    *
    * @param problem the input to solve
    * @param objective the objective to optimize
-   * @return a nonnegative finite estimate
+   * @return a nonnegative heuristic work estimate
+   */
+  default double estimateOperations(Problem<?, ?, ?> problem, ObjectivePolicy objective) {
+    return Double.MAX_VALUE;
+  }
+
+  /**
+   * Estimates calibrated work on a scale of one billion reference operations per second.
+   *
+   * @param problem the input to solve
+   * @param objective the objective to optimize
+   * @return a nonnegative finite estimate, where smaller values are preferred
    */
   default double estimateComplexity(Problem<?, ?, ?> problem, ObjectivePolicy objective) {
-    return Double.MAX_VALUE;
+    return estimateOperations(problem, objective) * complexityMultiplier();
   }
 
   /**

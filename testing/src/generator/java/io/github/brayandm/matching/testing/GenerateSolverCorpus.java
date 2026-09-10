@@ -113,7 +113,7 @@ public final class GenerateSolverCorpus {
     var right = nodes(random, rightSize, capacitated, weighted, small);
     var candidates = new LinkedHashMap<Integer, AssignmentCandidate<Integer, Integer>>();
     if (small && index % 25 == 2) {
-      return new Input(new Problem<>(left, right, candidates), objective);
+      return new Input(new Problem<>(left, right, Map.of()), objective);
     }
     if (leftSize > 0 && rightSize > 0) {
       var l = left.get(0);
@@ -143,16 +143,16 @@ public final class GenerateSolverCorpus {
     if (!small) {
       int edgeCount = index >= 240 ? random.nextInt(180, 321) : random.nextInt(100, 201);
       addLargeCaseEdges(random, left, right, candidates, edgeCount, variedCosts, commonCost);
-      return new Input(new Problem<>(left, right, candidates), objective);
-    }
-    for (int l = 0; l < leftSize; l++) {
-      for (int r = 0; r < rightSize; r++) {
-        if (random.nextDouble() >= density) continue;
-        int alternatives = index % 4 == 0 ? random.nextInt(1, 4) : 1;
-        for (int variant = 0; variant < alternatives; variant++) {
-          int uses = random.nextInt(0, 6);
-          double cost = variedCosts ? random.nextInt(-40, 41) / 4.0 : commonCost;
-          addCandidate(candidates, l, r, uses, cost);
+    } else {
+      for (int l = 0; l < leftSize; l++) {
+        for (int r = 0; r < rightSize; r++) {
+          if (random.nextDouble() >= density) continue;
+          int alternatives = index % 4 == 0 ? random.nextInt(1, 4) : 1;
+          for (int variant = 0; variant < alternatives; variant++) {
+            int uses = random.nextInt(0, 6);
+            double cost = variedCosts ? random.nextInt(-40, 41) / 4.0 : commonCost;
+            addCandidate(candidates, l, r, uses, cost);
+          }
         }
       }
     }

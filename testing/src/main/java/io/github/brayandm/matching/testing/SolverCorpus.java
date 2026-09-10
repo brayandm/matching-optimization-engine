@@ -21,6 +21,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.Named;
 
 public final class SolverCorpus {
   static final int CASES_PER_ADAPTER = 300;
@@ -29,7 +30,8 @@ public final class SolverCorpus {
 
   private SolverCorpus() {}
 
-  public static Stream<CorpusCase> load(Class<?> testClass, String fileName) throws IOException {
+  public static Stream<Named<CorpusCase>> load(Class<?> testClass, String fileName)
+      throws IOException {
     var resource = "/solver-corpus/" + fileName;
     try (var reader =
         new InputStreamReader(
@@ -44,7 +46,8 @@ public final class SolverCorpus {
       for (int index = 0; index < fixtures.length; index++) {
         assertEquals(index, fixtures[index].id(), resource);
       }
-      return Arrays.stream(fixtures);
+      return Arrays.stream(fixtures)
+          .map(fixture -> Named.of(Integer.toString(fixture.id()), fixture));
     }
   }
 
@@ -162,12 +165,7 @@ public final class SolverCorpus {
       int id,
       ObjectivePolicy objective,
       Problem<Integer, Integer, Integer> problem,
-      Reference reference) {
-    @Override
-    public String toString() {
-      return Integer.toString(id);
-    }
-  }
+      Reference reference) {}
 
   public record Reference(Status status, Score score, Map<Integer, Integer> selectedCounts) {}
 

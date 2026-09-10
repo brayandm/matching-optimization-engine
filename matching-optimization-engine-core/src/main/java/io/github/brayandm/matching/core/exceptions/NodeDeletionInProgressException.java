@@ -30,6 +30,7 @@ public final class NodeDeletionInProgressException extends ConcurrentMatchingMod
   }
 
   /** {@return the affected node ID} */
+  @SuppressWarnings("unused") // Exposes the node ID to library consumers.
   public Object nodeId() {
     return nodeId;
   }

@@ -422,6 +422,7 @@ class MatchingResultTest {
     var insufficient =
         assertThrows(
             InsufficientNodeCapacityException.class, () -> engine.subtractLeftNodeCapacity(1, 4));
+    assertEquals(1, insufficient.nodeId());
     assertEquals(3, insufficient.remainingCapacity());
     assertEquals(4, insufficient.requestedAmount());
     assertThrows(IllegalArgumentException.class, () -> engine.subtractRightNodeCapacity(1, 3));

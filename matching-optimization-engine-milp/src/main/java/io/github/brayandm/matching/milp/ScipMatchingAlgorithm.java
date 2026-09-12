@@ -15,6 +15,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 /** OR-Tools adapter for solving matching as a mixed-integer program with SCIP. */
@@ -32,7 +33,12 @@ public final class ScipMatchingAlgorithm implements MatchingAlgorithm {
 
   @Override
   public Set<Capability> capabilities() {
-    return Set.of(Capability.values());
+    return algorithm().bundledCapabilities();
+  }
+
+  @Override
+  public Optional<String> calibrationCpu() {
+    return Optional.of(BUILT_IN_CALIBRATION_CPU);
   }
 
   @Override

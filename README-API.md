@@ -368,7 +368,8 @@ configured duration.
 ### Preview the execution plan
 
 `session.plan(SolveOptions options)` reports the chosen algorithm, objective,
-required capabilities, and estimated work. It uses the same selection rules as
+required capabilities, estimated work, estimated runtime in seconds, and the
+calibration CPU when known. It uses the same selection rules as
 `solve()` and leaves the session and its reservations untouched. Both methods
 analyze the current session, so filtering nodes or adding candidates can change
 the plan.
@@ -380,17 +381,33 @@ costs and priorities. Each adapter declares its supported features through
 `estimateComplexity(problem, objective)`. `AUTO` selects the lowest estimate
 among installed adapters that support every required feature. Built-in
 adapters multiply their operation estimate by a measured calibration constant.
-Divide `plan.estimatedComplexity()` by `1_000_000_000` to get an approximate
-solve duration in seconds. The estimate is a planning heuristic. See the
+`plan.estimatedSeconds()` converts the calibrated estimate into an approximate
+solve duration in seconds. Use `plan.formattedEstimatedTime()` to display compact
+estimates such as `240 µs`, `3.2 s`, or `12 min`. Months and years use an
+average 365.25-day year. `plan.calibrationCpu()` reports the hardware used for
+calibration. The bundled adapters were measured on an Intel Core Ultra 7 258V.
+Estimates describe the reference CPU and can vary on other hardware. See the
 [benchmark report](benchmark/README.md) for the workloads and measurements.
+
+With automatic selection, `plan.alternatives()` lists the other algorithms.
+Installed and compatible adapters appear first, ordered by estimated runtime.
+They report a longer estimate or an equal estimate resolved by the planner's
+tie-break. Algorithms without an adapter on the runtime classpath are marked
+`NOT_INSTALLED` and have no runtime estimate. Their missing capabilities, if
+any, come from the bundled adapter's feature set. All options missing required
+capabilities appear last. An explicit algorithm request limits planning to
+that algorithm's installed adapters.
 
 ```text
 var options = new SolveOptions()
     .setObjective(ObjectivePolicy.MAXIMIZE_COVERAGE_THEN_MINIMIZE_COST);
 var plan = session.plan(options);
-System.out.println(plan.algorithm());
-System.out.println(plan.requiredCapabilities());
-System.out.println(plan.estimatedComplexity());
+System.out.println(plan); // Short units, such as 1 s.
+System.out.println(plan.toString(MatchingPlan.TimeFormat.LONG)); // 1 second.
+System.out.println(plan.estimatedSeconds());
+for (var alternative : plan.alternatives()) {
+  System.out.println(alternative.algorithm() + " " + alternative.reason().description());
+}
 ```
 
 ## Exceptions applications can handle

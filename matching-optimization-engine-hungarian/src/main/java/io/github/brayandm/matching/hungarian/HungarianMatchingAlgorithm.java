@@ -9,6 +9,7 @@ import java.math.BigDecimal;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 /** Solves rectangular unit-capacity assignment with optional unmatched rows. */
@@ -26,7 +27,12 @@ public final class HungarianMatchingAlgorithm implements MatchingAlgorithm {
 
   @Override
   public Set<Capability> capabilities() {
-    return Set.of(Capability.ASSIGNMENT_CANDIDATE_COSTS, Capability.NODE_PRIORITIES);
+    return algorithm().bundledCapabilities();
+  }
+
+  @Override
+  public Optional<String> calibrationCpu() {
+    return Optional.of(BUILT_IN_CALIBRATION_CPU);
   }
 
   @Override

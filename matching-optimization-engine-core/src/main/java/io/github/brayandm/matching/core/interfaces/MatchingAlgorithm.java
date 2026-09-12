@@ -6,11 +6,20 @@ import io.github.brayandm.matching.core.policies.ObjectivePolicy;
 import java.util.EnumSet;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
 
 /** Solves matching problems independently of the engine's reservation lifecycle. */
 public interface MatchingAlgorithm {
+  /** CPU used for the current calibration of the bundled solver adapters. */
+  String BUILT_IN_CALIBRATION_CPU = "Intel Core Ultra 7 258V";
+
+  /** {@return the CPU used to calibrate this adapter, when known} */
+  default Optional<String> calibrationCpu() {
+    return Optional.empty();
+  }
+
   /** {@return the algorithm implemented by this adapter} */
   AlgorithmPolicy algorithm();
 

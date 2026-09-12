@@ -12,6 +12,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.PriorityQueue;
 import java.util.Set;
 
@@ -30,12 +31,12 @@ public final class MinCostMaxFlowMatchingAlgorithm implements MatchingAlgorithm 
 
   @Override
   public Set<Capability> capabilities() {
-    return Set.of(
-        Capability.ASSIGNMENT_CANDIDATE_MULTIPLE_USES,
-        Capability.NODE_CAPACITY,
-        Capability.NODE_MIN_PARTICIPATIONS,
-        Capability.ASSIGNMENT_CANDIDATE_COSTS,
-        Capability.NODE_PRIORITIES);
+    return algorithm().bundledCapabilities();
+  }
+
+  @Override
+  public Optional<String> calibrationCpu() {
+    return Optional.of(BUILT_IN_CALIBRATION_CPU);
   }
 
   @Override

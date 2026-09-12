@@ -11,6 +11,8 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 
 /** Maximizes cardinality on a bipartite graph through shortest augmenting paths. */
 public final class HopcroftKarpMatchingAlgorithm implements MatchingAlgorithm {
@@ -23,6 +25,16 @@ public final class HopcroftKarpMatchingAlgorithm implements MatchingAlgorithm {
   @Override
   public AlgorithmPolicy algorithm() {
     return AlgorithmPolicy.HOPCROFT_KARP;
+  }
+
+  @Override
+  public Set<Capability> capabilities() {
+    return algorithm().bundledCapabilities();
+  }
+
+  @Override
+  public Optional<String> calibrationCpu() {
+    return Optional.of(BUILT_IN_CALIBRATION_CPU);
   }
 
   @Override

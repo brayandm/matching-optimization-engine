@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.brayandm.matching.core.MatchingEngine;
 import io.github.brayandm.matching.core.MatchingPlan;
+import io.github.brayandm.matching.core.MatchingPlan.Alternative;
+import io.github.brayandm.matching.core.MatchingPlan.RejectionReason;
 import io.github.brayandm.matching.core.MatchingSession;
 import io.github.brayandm.matching.core.exceptions.UnsupportedSolverException;
 import io.github.brayandm.matching.core.interfaces.MatchingAlgorithm;
@@ -20,6 +22,7 @@ import io.github.brayandm.matching.core.policies.AlgorithmPolicy;
 import io.github.brayandm.matching.core.policies.ObjectivePolicy;
 import io.github.brayandm.matching.mincostmaxflow.MinCostMaxFlowMatchingAlgorithm;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -184,6 +187,11 @@ class SolverAgreementTest {
           AlgorithmPolicy.HUNGARIAN,
           AlgorithmPolicy.MIN_COST_MAX_FLOW,
           AlgorithmPolicy.MIP);
+      var rejected = session.plan(cost).alternatives().getLast();
+      assertEquals(AlgorithmPolicy.HOPCROFT_KARP, rejected.algorithm());
+      assertEquals(RejectionReason.MISSING_CAPABILITIES, rejected.reason());
+      assertEquals(Set.of(Capability.ASSIGNMENT_CANDIDATE_COSTS), rejected.missingCapabilities());
+      assertTrue(rejected.estimatedComplexity().isEmpty());
 
       for (int l = 0; l < 32; l++) {
         for (int r = 0; r < 32; r++) {
@@ -200,7 +208,34 @@ class SolverAgreementTest {
       session.addAssignmentCandidate(
           new io.github.brayandm.matching.core.AssignmentCandidate<>(
               "group", Set.of(0, 1), Set.of(0), 0));
-      assertEquals(AlgorithmPolicy.MIP, session.plan(cost).algorithm());
+      var groupPlan = session.plan(cost);
+      assertEquals(AlgorithmPolicy.MIP, groupPlan.algorithm());
+      assertEquals(3, groupPlan.alternatives().size());
+      assertTrue(
+          groupPlan.alternatives().stream()
+              .allMatch(
+                  alternative ->
+                      alternative
+                          .missingCapabilities()
+                          .contains(Capability.ASSIGNMENT_CANDIDATE_NODE_GROUPS)));
+      assertTrue(
+          session
+              .plan(new SolveOptions().setAlgorithm(AlgorithmPolicy.MIP))
+              .alternatives()
+              .isEmpty());
+    }
+  }
+
+  @Test
+  void explainsTiesInTheEstimatedRuntime() {
+    var engine = new MatchingEngine<Integer, String, Integer, String, String>(v -> v, v -> v);
+    try (var session = engine.createMatchingSession()) {
+      var plan = session.plan(new SolveOptions());
+      assertEquals(AlgorithmPolicy.HOPCROFT_KARP, plan.algorithm());
+      var tied = plan.alternatives().getFirst();
+      assertEquals(AlgorithmPolicy.HUNGARIAN, tied.algorithm());
+      assertEquals(RejectionReason.TIE_BREAK, tied.reason());
+      assertEquals(plan.estimatedSeconds(), tied.estimatedSeconds().orElseThrow());
     }
   }
 
@@ -219,6 +254,20 @@ class SolverAgreementTest {
             .min()
             .orElseThrow();
     assertEquals(lowest, automatic.estimatedComplexity());
+    assertEquals(lowest / 1_000_000_000.0, automatic.estimatedSeconds());
+    assertEquals("Intel Core Ultra 7 258V", automatic.calibrationCpu().orElseThrow());
     assertTrue(Stream.of(eligible).anyMatch(algorithm -> algorithm == automatic.algorithm()));
+    var compatible = automatic.alternatives().stream().filter(Alternative::compatible).toList();
+    assertEquals(eligible.length - 1, compatible.size());
+    var estimates =
+        compatible.stream().mapToDouble(a -> a.estimatedSeconds().orElseThrow()).boxed().toList();
+    assertEquals(estimates.stream().sorted().toList(), estimates);
+    assertEquals(compatible, automatic.alternatives().subList(0, compatible.size()));
+    assertTrue(
+        compatible.stream()
+            .allMatch(
+                alternative ->
+                    List.of(RejectionReason.SLOWER_ESTIMATE, RejectionReason.TIE_BREAK)
+                        .contains(alternative.reason())));
   }
 }

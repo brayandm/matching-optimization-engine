@@ -1,7 +1,5 @@
 package io.github.brayandm.matching.core;
 
-import io.github.brayandm.matching.core.MatchingPlan.Alternative;
-import io.github.brayandm.matching.core.MatchingPlan.RejectionReason;
 import io.github.brayandm.matching.core.MatchingResult.Capacity;
 import io.github.brayandm.matching.core.MatchingResult.CapacityChange;
 import io.github.brayandm.matching.core.exceptions.CapacityReservationException;
@@ -13,23 +11,14 @@ import io.github.brayandm.matching.core.options.AssignmentCandidateOptions;
 import io.github.brayandm.matching.core.options.NodeOptions;
 import io.github.brayandm.matching.core.options.PairAssignmentCandidateOptions;
 import io.github.brayandm.matching.core.options.SolveOptions;
-import io.github.brayandm.matching.core.policies.AlgorithmPolicy;
 import io.github.brayandm.matching.core.policies.NodeConsumptionPolicy;
-import io.github.brayandm.matching.core.policies.ObjectivePolicy;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.Comparator;
-import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.OptionalDouble;
-import java.util.ServiceLoader;
-import java.util.Set;
 import java.util.function.BiPredicate;
 import java.util.function.Predicate;
 
@@ -50,6 +39,7 @@ public final class MatchingSession<LID, A, RID, B, CID> implements AutoCloseable
   private final DeepCloneFunction<A> leftCopy;
   private final DeepCloneFunction<B> rightCopy;
   private final NodeConsumptionPolicy consumptionPolicy;
+  private final SolverPlanner solverPlanner;
   private final BiPredicate<Capacity<LID, RID, CID>, CapacityChange> changeCapacity;
   private final Capacity<LID, RID, CID> reservation;
   private MatchingResult<LID, RID, CID> result;
@@ -60,12 +50,14 @@ public final class MatchingSession<LID, A, RID, B, CID> implements AutoCloseable
       DeepCloneFunction<A> leftCopy,
       DeepCloneFunction<B> rightCopy,
       NodeConsumptionPolicy consumptionPolicy,
+      SolverPlanner solverPlanner,
       BiPredicate<Capacity<LID, RID, CID>, CapacityChange> changeCapacity) {
     this.snapshot = snapshot;
     this.sharedSnapshot = snapshot;
     this.leftCopy = leftCopy;
     this.rightCopy = rightCopy;
     this.consumptionPolicy = consumptionPolicy;
+    this.solverPlanner = solverPlanner;
     this.changeCapacity =
         (capacity, change) -> changeCapacity.test(capacity.sharedWithin(sharedSnapshot), change);
     if (consumptionPolicy == NodeConsumptionPolicy.MANUAL_CONSUME) {
@@ -107,6 +99,11 @@ public final class MatchingSession<LID, A, RID, B, CID> implements AutoCloseable
    * @throws CapacityReservationException if shared assignment uses could not be reserved
    */
   public synchronized MatchingResult<LID, RID, CID> createResult(Map<CID, Integer> selectedCounts) {
+    return createResult(selectedCounts, false);
+  }
+
+  private MatchingResult<LID, RID, CID> createResult(
+      Map<CID, Integer> selectedCounts, boolean verifyMinimums) {
     ensureOpen();
     var selected = new LinkedHashMap<AssignmentCandidate<LID, RID, CID>, Integer>();
     selectedCounts.forEach(
@@ -128,6 +125,10 @@ public final class MatchingSession<LID, A, RID, B, CID> implements AutoCloseable
         new Capacity<LID, RID, CID>(
             capturedCapacity(snapshot.left()), capturedCapacity(snapshot.right()), Map.of());
     captured.minus(used); // Validate both shared and local node capacity.
+    if (verifyMinimums) {
+      verifyMinimums(snapshot.left(), used.left());
+      verifyMinimums(snapshot.right(), used.right());
+    }
     boolean reserved = consumptionPolicy != NodeConsumptionPolicy.MANUAL_CONSUME;
     var result = new MatchingResult<>(selected, changeCapacity, reserved);
     if (reserved) {
@@ -488,15 +489,14 @@ public final class MatchingSession<LID, A, RID, B, CID> implements AutoCloseable
     ensureOpen();
     var problem = optimizationProblem();
     var objective = options.getObjective();
-    var selection = selectAlgorithm(problem, options.getAlgorithm(), objective);
+    var selection = solverPlanner.select(problem, options);
     var deadline =
         options.getTimeLimit().map(SolveDeadline::start).orElseGet(SolveDeadline::unlimited);
-    var solution =
-        selection.rankedAdapters().getFirst().adapter().solve(problem, objective, deadline);
+    var solution = selection.adapter().solve(problem, objective, deadline);
     return switch (solution.status()) {
       case OPTIMAL, FEASIBLE ->
           new MatchingSolveResult<>(
-              solution.status(), Optional.of(createResult(solution.selectedCounts())));
+              solution.status(), Optional.of(createResult(solution.selectedCounts(), true)));
       case INFEASIBLE, NOT_SOLVED -> new MatchingSolveResult<>(solution.status(), Optional.empty());
     };
   }
@@ -512,128 +512,18 @@ public final class MatchingSession<LID, A, RID, B, CID> implements AutoCloseable
    */
   public synchronized MatchingPlan plan(SolveOptions options) {
     ensureOpen();
-    var objective = options.getObjective();
-    return selectAlgorithm(optimizationProblem(), options.getAlgorithm(), objective)
-        .plan(objective);
+    return solverPlanner.select(optimizationProblem(), options).plan();
   }
 
-  private static SolverSelection selectAlgorithm(
-      MatchingAlgorithm.Problem<?, ?, ?> problem,
-      AlgorithmPolicy requested,
-      ObjectivePolicy objective) {
-    var required = problem.requiredCapabilities(objective);
-    var candidates =
-        ServiceLoader.load(MatchingAlgorithm.class).stream()
-            .map(ServiceLoader.Provider::get)
-            .filter(
-                adapter -> requested == AlgorithmPolicy.AUTO || adapter.algorithm() == requested)
-            .map(adapter -> assessAdapter(adapter, problem, required, objective))
-            .sorted(
-                Comparator.comparingDouble(SolverCandidate::estimate)
-                    .thenComparing(candidate -> candidate.adapter().algorithm()))
-            .toList();
-    if (candidates.isEmpty()) {
-      throw new UnsupportedSolverException("No solver installed for " + requested);
-    }
-    var winner = candidates.getFirst();
-    if (!winner.missing().isEmpty()) {
-      if (requested != AlgorithmPolicy.AUTO) {
-        throw new UnsupportedSolverException(requested + " does not support " + winner.missing());
-      }
-      throw new UnsupportedSolverException("No installed solver supports " + required);
-    }
-    return new SolverSelection(required, candidates, requested == AlgorithmPolicy.AUTO);
-  }
-
-  private static SolverCandidate assessAdapter(
-      MatchingAlgorithm adapter,
-      MatchingAlgorithm.Problem<?, ?, ?> problem,
-      Set<MatchingAlgorithm.Capability> required,
-      ObjectivePolicy objective) {
-    var missing = missingCapabilities(required, adapter.capabilities());
-    if (!missing.isEmpty()) {
-      return new SolverCandidate(adapter, missing, Double.POSITIVE_INFINITY);
-    }
-    double estimate = adapter.estimateComplexity(problem, objective);
-    if (!Double.isFinite(estimate) || estimate < 0) {
-      throw new IllegalStateException("Invalid complexity estimate from " + adapter.algorithm());
-    }
-    return new SolverCandidate(adapter, missing, estimate);
-  }
-
-  private static Set<MatchingAlgorithm.Capability> missingCapabilities(
-      Set<MatchingAlgorithm.Capability> required, Set<MatchingAlgorithm.Capability> supported) {
-    var missing = EnumSet.noneOf(MatchingAlgorithm.Capability.class);
-    missing.addAll(required);
-    missing.removeAll(supported);
-    return missing;
-  }
-
-  private record SolverCandidate(
-      MatchingAlgorithm adapter, Set<MatchingAlgorithm.Capability> missing, double estimate) {
-    Alternative rejectedAgainst(double winnerEstimate) {
-      if (!missing.isEmpty()) {
-        return new Alternative(
-            adapter.algorithm(),
-            RejectionReason.MISSING_CAPABILITIES,
-            missing,
-            OptionalDouble.empty(),
-            Optional.empty());
-      }
-      var reason =
-          Double.compare(estimate, winnerEstimate) == 0
-              ? RejectionReason.TIE_BREAK
-              : RejectionReason.SLOWER_ESTIMATE;
-      return new Alternative(
-          adapter.algorithm(),
-          reason,
-          Set.of(),
-          OptionalDouble.of(estimate),
-          adapter.calibrationCpu());
-    }
-  }
-
-  private record SolverSelection(
-      Set<MatchingAlgorithm.Capability> required,
-      List<SolverCandidate> rankedAdapters,
-      boolean automatic) {
-    MatchingPlan plan(ObjectivePolicy objective) {
-      var winner = rankedAdapters.getFirst();
-      var alternatives = new ArrayList<Alternative>();
-      rankedAdapters.stream()
-          .skip(1)
-          .map(candidate -> candidate.rejectedAgainst(winner.estimate()))
-          .forEach(alternatives::add);
-      if (automatic) {
-        var installed = EnumSet.noneOf(AlgorithmPolicy.class);
-        rankedAdapters.forEach(candidate -> installed.add(candidate.adapter().algorithm()));
-        for (var policy : AlgorithmPolicy.values()) {
-          if (policy == AlgorithmPolicy.AUTO || installed.contains(policy)) continue;
-          alternatives.add(
-              new Alternative(
-                  policy,
-                  RejectionReason.NOT_INSTALLED,
-                  missingCapabilities(required, policy.bundledCapabilities()),
-                  OptionalDouble.empty(),
-                  Optional.empty()));
-        }
-        // Keep the runtime ordering of runnable adapters and put missing capabilities last.
-        alternatives.sort(Comparator.comparingInt(SolverSelection::availabilityOrder));
-      }
-      var adapter = winner.adapter();
-      return new MatchingPlan(
-          adapter.algorithm(),
-          objective,
-          required,
-          winner.estimate(),
-          adapter.calibrationCpu(),
-          alternatives);
-    }
-
-    private static int availabilityOrder(Alternative alternative) {
-      if (!alternative.compatible()) return 2;
-      return alternative.installed() ? 0 : 1;
-    }
+  private static <ID> void verifyMinimums(
+      Map<ID, ? extends MatchSnapshot.NodeValue<?>> nodes, Map<ID, Integer> counts) {
+    nodes.forEach(
+        (id, node) -> {
+          if (counts.getOrDefault(id, 0) < node.minParticipations()) {
+            throw new IllegalStateException(
+                "Solver selection falls below minimum participations for node: " + id);
+          }
+        });
   }
 
   private MatchingAlgorithm.Problem<LID, RID, CID> optimizationProblem() {

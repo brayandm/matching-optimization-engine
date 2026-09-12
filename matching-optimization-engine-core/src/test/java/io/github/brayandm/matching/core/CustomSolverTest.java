@@ -1,0 +1,125 @@
+package io.github.brayandm.matching.core;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import io.github.brayandm.matching.core.exceptions.UnsupportedSolverException;
+import io.github.brayandm.matching.core.interfaces.MatchingAlgorithm;
+import io.github.brayandm.matching.core.options.NodeOptions;
+import io.github.brayandm.matching.core.options.SolveOptions;
+import io.github.brayandm.matching.core.policies.AlgorithmPolicy;
+import io.github.brayandm.matching.core.policies.ObjectivePolicy;
+import java.time.Duration;
+import java.util.Map;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+
+class CustomSolverTest {
+  @Test
+  void plansAndRunsTheSuppliedInstanceWithoutInstallingAnAdapter() {
+    var engine = engine();
+    var solver = new SinglePairSolver("example.direct", 10, false);
+    var options = new SolveOptions().setSolver(solver);
+    try (var session = engine.createMatchingSession()) {
+      var plan = session.plan(options);
+      assertEquals(AlgorithmPolicy.CUSTOM, plan.algorithm());
+      assertEquals(solver.solverId(), plan.solverId());
+      assertTrue(plan.alternatives().isEmpty());
+      assertEquals(0, solver.invocations);
+
+      var solved = session.solve(options);
+      try (var result = solved.result().orElseThrow()) {
+        assertEquals(Map.of("pair", 1), result.selectedAssignmentCounts());
+      }
+      assertEquals(1, solver.invocations);
+    }
+  }
+
+  @Test
+  void registersCustomSolversForAutomaticSelectionOrSelectionById() {
+    var engine = engine();
+    engine.registerSolver(new SinglePairSolver("example.first", 10, false));
+    engine.registerSolver(new SinglePairSolver("example.second", 20, false));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> engine.registerSolver(new SinglePairSolver("example.first", 5, false)));
+
+    try (var session = engine.createMatchingSession()) {
+      var automatic = session.plan(new SolveOptions());
+      assertEquals("example.first", automatic.solverId());
+      assertEquals("example.second", automatic.alternatives().getFirst().solverId());
+
+      var options = new SolveOptions().setSolverId("example.second");
+      assertEquals("example.second", session.plan(options).solverId());
+      assertTrue(session.plan(options).alternatives().isEmpty());
+      assertThrows(
+          UnsupportedSolverException.class,
+          () -> session.plan(options.setTimeLimit(Duration.ofSeconds(1))));
+    }
+  }
+
+  @Test
+  void rejectsAnInvalidSolverSelectionWithoutFinishingTheSession() {
+    var engine = engine();
+    engine.addLeftNode(2, "must match", new NodeOptions().setMinParticipations(1));
+    engine.addRightNode(2, "second right", new NodeOptions());
+    engine.addPairNode("mandatory", 2, 2);
+    try (var session = engine.createMatchingSession()) {
+      var invalid = new SinglePairSolver("example.invalid", 10, true);
+      var options = new SolveOptions().setSolver(invalid);
+      assertThrows(IllegalStateException.class, () -> session.solve(options));
+      // Manual result creation retains its existing contract after a failed solver invocation.
+      try (var result = session.createResult(Map.of("pair", 1, "mandatory", 1))) {
+        assertEquals(Map.of("pair", 1, "mandatory", 1), result.selectedAssignmentCounts());
+      }
+    }
+  }
+
+  private static MatchingEngine<Integer, String, Integer, String, String> engine() {
+    var engine = new MatchingEngine<Integer, String, Integer, String, String>(v -> v, v -> v);
+    engine.addLeftNode(1, "left", new NodeOptions());
+    engine.addRightNode(1, "right", new NodeOptions());
+    engine.addPairNode("pair", 1, 1);
+    return engine;
+  }
+
+  private static final class SinglePairSolver implements MatchingAlgorithm {
+    private final String id;
+    private final double estimate;
+    private final boolean returnEmpty;
+    private int invocations;
+
+    SinglePairSolver(String id, double estimate, boolean returnEmpty) {
+      this.id = id;
+      this.estimate = estimate;
+      this.returnEmpty = returnEmpty;
+    }
+
+    @Override
+    public String solverId() {
+      return id;
+    }
+
+    @Override
+    public Set<Capability> capabilities() {
+      return Set.of(Capability.NODE_MIN_PARTICIPATIONS);
+    }
+
+    @Override
+    public double estimateOperations(Problem<?, ?, ?> problem, ObjectivePolicy objective) {
+      return estimate;
+    }
+
+    @Override
+    public <LID, RID, CID> Solution<CID> solve(
+        Problem<LID, RID, CID> problem, ObjectivePolicy objective) {
+      invocations++;
+      return new Solution<>(
+          Status.OPTIMAL,
+          returnEmpty
+              ? Map.of()
+              : Map.of(problem.assignmentCandidates().keySet().iterator().next(), 1));
+    }
+  }
+}

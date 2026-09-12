@@ -20,6 +20,7 @@ import java.util.Set;
  * @param calibrationCpu the CPU used to calibrate the estimate, when supplied by the adapter
  * @param alternatives the other adapters considered, with runnable ones ordered by estimated time
  *     before unavailable or incompatible ones
+ * @param solverId the selected adapter's stable identifier
  */
 public record MatchingPlan(
     AlgorithmPolicy algorithm,
@@ -27,12 +28,14 @@ public record MatchingPlan(
     Set<Capability> requiredCapabilities,
     double estimatedComplexity,
     Optional<String> calibrationCpu,
-    List<Alternative> alternatives) {
+    List<Alternative> alternatives,
+    String solverId) {
   /** Copies the required capabilities and alternatives. */
   public MatchingPlan {
     requiredCapabilities = Set.copyOf(requiredCapabilities);
     Objects.requireNonNull(calibrationCpu);
     alternatives = List.copyOf(alternatives);
+    Objects.requireNonNull(solverId);
   }
 
   /**
@@ -69,6 +72,34 @@ public record MatchingPlan(
       Optional<String> calibrationCpu) {
     this(
         algorithm, objective, requiredCapabilities, estimatedComplexity, calibrationCpu, List.of());
+  }
+
+  /**
+   * Creates a plan using the policy's ID.
+   *
+   * @param algorithm the selected algorithm
+   * @param objective the objective being planned
+   * @param requiredCapabilities the features the algorithm must support
+   * @param estimatedComplexity the selected adapter's work estimate
+   * @param calibrationCpu the CPU used to calibrate the estimate, when known
+   * @param alternatives the other adapters considered
+   */
+  @SuppressWarnings("OptionalUsedAsFieldOrParameterType") // Matches the record component type.
+  public MatchingPlan(
+      AlgorithmPolicy algorithm,
+      ObjectivePolicy objective,
+      Set<Capability> requiredCapabilities,
+      double estimatedComplexity,
+      Optional<String> calibrationCpu,
+      List<Alternative> alternatives) {
+    this(
+        algorithm,
+        objective,
+        requiredCapabilities,
+        estimatedComplexity,
+        calibrationCpu,
+        alternatives,
+        algorithm.id());
   }
 
   /** {@return the estimated solver runtime in seconds} */
@@ -132,7 +163,7 @@ public record MatchingPlan(
             Locale.ROOT,
             "MatchingPlan[algorithm=%s, objective=%s, requiredCapabilities=%s, "
                 + "estimatedTime=%s, estimatedSeconds=%.4g, estimatedComplexity=%.4g, calibrationCpu=%s]",
-            algorithm,
+            displayAlgorithm(algorithm, solverId),
             objective,
             requiredCapabilities.stream().sorted().toList(),
             formattedEstimatedTime(format),
@@ -163,7 +194,9 @@ public record MatchingPlan(
     /** The problem requires features the adapter does not support. */
     MISSING_CAPABILITIES("missing required capabilities"),
     /** No adapter for this policy was found in the runtime classpath. */
-    NOT_INSTALLED("adapter is not installed");
+    NOT_INSTALLED("adapter is not installed"),
+    /** The adapter cannot honor the requested time limit. */
+    TIME_LIMIT_UNSUPPORTED("adapter does not support a solve time limit");
 
     private final String description;
 
@@ -187,22 +220,53 @@ public record MatchingPlan(
    * @param estimatedComplexity the calibrated work estimate, present for installed, compatible
    *     adapters
    * @param calibrationCpu the CPU used to calibrate the estimate, when known
+   * @param solverId the alternative adapter's stable identifier
    */
   public record Alternative(
       AlgorithmPolicy algorithm,
       RejectionReason reason,
       Set<Capability> missingCapabilities,
       OptionalDouble estimatedComplexity,
-      Optional<String> calibrationCpu) {
+      Optional<String> calibrationCpu,
+      String solverId) {
     /** Copies the missing capabilities and validates the optional values. */
     public Alternative {
       missingCapabilities = Set.copyOf(missingCapabilities);
       Objects.requireNonNull(estimatedComplexity);
       Objects.requireNonNull(calibrationCpu);
-      boolean canRun = reason != RejectionReason.NOT_INSTALLED && missingCapabilities.isEmpty();
+      Objects.requireNonNull(solverId);
+      boolean canRun =
+          reason != RejectionReason.NOT_INSTALLED
+              && reason != RejectionReason.TIME_LIMIT_UNSUPPORTED
+              && missingCapabilities.isEmpty();
       if (canRun != estimatedComplexity.isPresent()) {
         throw new IllegalArgumentException("Only installed, compatible adapters have an estimate");
       }
+    }
+
+    /**
+     * Creates an alternative using the policy's ID.
+     *
+     * @param algorithm the rejected algorithm
+     * @param reason the reason it was rejected
+     * @param missingCapabilities the required features unavailable in the adapter
+     * @param estimatedComplexity the calibrated estimate when the adapter can run
+     * @param calibrationCpu the CPU used for calibration, when known
+     */
+    @SuppressWarnings("OptionalUsedAsFieldOrParameterType") // Matches the record component types.
+    public Alternative(
+        AlgorithmPolicy algorithm,
+        RejectionReason reason,
+        Set<Capability> missingCapabilities,
+        OptionalDouble estimatedComplexity,
+        Optional<String> calibrationCpu) {
+      this(
+          algorithm,
+          reason,
+          missingCapabilities,
+          estimatedComplexity,
+          calibrationCpu,
+          algorithm.id());
     }
 
     /** {@return whether an adapter for this algorithm was found in the runtime classpath} */
@@ -241,7 +305,7 @@ public record MatchingPlan(
     }
 
     private String describe(TimeFormat format) {
-      var summary = algorithm + " — " + reason.description();
+      var summary = displayAlgorithm(algorithm, solverId) + " — " + reason.description();
       if (estimatedComplexity.isEmpty()) {
         return compatible()
             ? summary
@@ -256,6 +320,10 @@ public record MatchingPlan(
           estimatedComplexity.orElseThrow(),
           calibrationCpu.orElse("unknown"));
     }
+  }
+
+  private static String displayAlgorithm(AlgorithmPolicy algorithm, String solverId) {
+    return algorithm.id().equals(solverId) ? algorithm.name() : solverId;
   }
 
   private enum EstimateUnit {

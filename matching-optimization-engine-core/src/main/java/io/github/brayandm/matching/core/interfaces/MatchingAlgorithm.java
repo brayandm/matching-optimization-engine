@@ -21,7 +21,25 @@ public interface MatchingAlgorithm {
   }
 
   /** {@return the algorithm implemented by this adapter} */
-  AlgorithmPolicy algorithm();
+  default AlgorithmPolicy algorithm() {
+    return AlgorithmPolicy.CUSTOM;
+  }
+
+  /**
+   * Identifies this adapter for registration and for reporting the execution plan. An
+   * implementation may override its class name with a stable ID.
+   *
+   * @return the nonblank adapter ID
+   */
+  default String solverId() {
+    var policy = algorithm();
+    return policy == AlgorithmPolicy.CUSTOM ? getClass().getName() : policy.id();
+  }
+
+  /** {@return whether the adapter supports finite solve deadlines} */
+  default boolean supportsTimeLimit() {
+    return false;
+  }
 
   /** Features a solver may need to preserve to solve a matching problem. */
   enum Capability {

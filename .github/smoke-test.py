@@ -7,6 +7,36 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 GROUP = "io.github.brayandm"
+BUNDLE = "matching-optimization-engine-solver"
+ADAPTERS = (
+    "matching-optimization-engine-hopcroft-karp",
+    "matching-optimization-engine-hungarian",
+    "matching-optimization-engine-mincost-maxflow",
+    "matching-optimization-engine-milp",
+)
+BUNDLE_CONSUMER = """
+import io.github.brayandm.matching.core.interfaces.MatchingAlgorithm;
+import java.util.ServiceLoader;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+class Smoke {
+    public static void main(String[] args) {
+        var installed = ServiceLoader.load(MatchingAlgorithm.class).stream()
+            .map(ServiceLoader.Provider::get).map(MatchingAlgorithm::solverId)
+            .collect(Collectors.toSet());
+        if (!installed.equals(Set.of("hopcroft-karp", "hungarian", "min-cost-max-flow", "mip"))) {
+            throw new AssertionError("Unexpected installed solvers: " + installed);
+        }
+    }
+}
+"""
+
+
+def verify_bundle_provider(app, classpath):
+    source = app / "Smoke.java"
+    source.write_text(BUNDLE_CONSUMER, encoding="utf-8")
+    subprocess.run(["java", "-cp", classpath, str(source)], cwd=app, check=True)
 
 
 def verify_library(artifact):
@@ -18,19 +48,27 @@ def verify_library(artifact):
     )
     local_repository = os.environ.get("MAVEN_LOCAL_REPO")
     repository_args = [f"-Dmaven.repo.local={local_repository}"] if local_repository else []
-    jar_name = f"{artifact}-{version}.jar"
+    artifacts = (artifact, *ADAPTERS) if artifact == BUNDLE else (artifact,)
+    jars = [f"{name}-{version}.jar" for name in artifacts]
+    required_jars = ", ".join(f'"{name}"' for name in jars)
 
     with tempfile.TemporaryDirectory(prefix=f"{artifact}-smoke-") as directory:
         app = Path(directory)
         (app / "settings.gradle.kts").write_text('rootProject.name = "consumer"\n')
         (app / "build.gradle.kts").write_text(f"""
+import java.io.File
+
 plugins {{ java }}
 repositories {{ mavenLocal(); mavenCentral() }}
 dependencies {{ implementation("{GROUP}:{artifact}:{version}") }}
 tasks.register("verifyLibrary") {{
     val runtimeClasspath = configurations.runtimeClasspath
     doLast {{
-        check(runtimeClasspath.get().files.any {{ it.name == "{jar_name}" }})
+        val files = runtimeClasspath.get().files
+        check(files.map {{ it.name }}.containsAll(listOf({required_jars})))
+        layout.projectDirectory.file("verified-classpath.txt").asFile.writeText(
+            files.joinToString(File.pathSeparator) {{ it.absolutePath }}
+        )
     }}
 }}
 """)
@@ -39,6 +77,9 @@ tasks.register("verifyLibrary") {{
             cwd=app,
             check=True,
         )
+
+        if artifact == BUNDLE:
+            verify_bundle_provider(app, (app / "verified-classpath.txt").read_text())
 
         (app / "pom.xml").write_text(f"""
 <project>
@@ -55,16 +96,17 @@ tasks.register("verifyLibrary") {{
             cwd=app,
             check=True,
         )
-        if not (app / "target/dependency" / jar_name).is_file():
-            raise FileNotFoundError(f"Maven did not resolve {jar_name}")
+        for jar in jars:
+            if not (app / "target/dependency" / jar).is_file():
+                raise FileNotFoundError(f"Maven did not resolve {jar}")
+        if artifact == BUNDLE:
+            verify_bundle_provider(app, str(app / "target/dependency" / "*"))
 
 
 if __name__ == "__main__":
     for artifact in (
         "matching-optimization-engine-core",
-        "matching-optimization-engine-hopcroft-karp",
-        "matching-optimization-engine-hungarian",
-        "matching-optimization-engine-mincost-maxflow",
-        "matching-optimization-engine-milp",
+        *ADAPTERS,
+        BUNDLE,
     ):
         verify_library(artifact)

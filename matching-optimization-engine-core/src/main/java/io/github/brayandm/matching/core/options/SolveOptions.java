@@ -1,5 +1,6 @@
 package io.github.brayandm.matching.core.options;
 
+import io.github.brayandm.matching.core.interfaces.MatchingAlgorithm;
 import io.github.brayandm.matching.core.policies.AlgorithmPolicy;
 import io.github.brayandm.matching.core.policies.ObjectivePolicy;
 import java.time.Duration;
@@ -12,6 +13,8 @@ public final class SolveOptions {
   private ObjectivePolicy objective = ObjectivePolicy.MAXIMIZE_COVERAGE;
 
   private Duration timeLimit;
+  private MatchingAlgorithm solver;
+  private String solverId;
 
   /** Creates options for maximizing coverage with automatic algorithm selection. */
   public SolveOptions() {}
@@ -24,11 +27,58 @@ public final class SolveOptions {
   /**
    * Selects the algorithm to run.
    *
-   * @param algorithm the requested algorithm
+   * @param algorithm the requested bundled algorithm or automatic selection
    * @return these options
+   * @throws IllegalArgumentException if the policy is {@link AlgorithmPolicy#CUSTOM}
    */
   public SolveOptions setAlgorithm(AlgorithmPolicy algorithm) {
-    this.algorithm = Objects.requireNonNull(algorithm);
+    Objects.requireNonNull(algorithm);
+    if (algorithm == AlgorithmPolicy.CUSTOM) {
+      throw new IllegalArgumentException("Select a custom solver with setSolver or setSolverId");
+    }
+    this.algorithm = algorithm;
+    solver = null;
+    solverId = null;
+    return this;
+  }
+
+  /** {@return the explicitly selected solver instance, when set} */
+  public Optional<MatchingAlgorithm> getSolver() {
+    return Optional.ofNullable(solver);
+  }
+
+  /**
+   * Uses a solver instance directly, without registration or discovery. Replaces any previous
+   * algorithm selection.
+   *
+   * @param solver the instance to execute
+   * @return these options
+   */
+  public SolveOptions setSolver(MatchingAlgorithm solver) {
+    this.solver = Objects.requireNonNull(solver);
+    algorithm = AlgorithmPolicy.AUTO;
+    solverId = null;
+    return this;
+  }
+
+  /** {@return the explicitly requested registered or discovered solver ID, when set} */
+  public Optional<String> getSolverId() {
+    return Optional.ofNullable(solverId);
+  }
+
+  /**
+   * Selects one registered or discovered solver by ID. Replaces any previous algorithm selection.
+   *
+   * @param solverId the nonblank solver ID
+   * @return these options
+   * @throws IllegalArgumentException if the ID is blank
+   */
+  public SolveOptions setSolverId(String solverId) {
+    Objects.requireNonNull(solverId);
+    if (solverId.isBlank()) throw new IllegalArgumentException("Solver ID must not be blank");
+    this.solverId = solverId;
+    algorithm = AlgorithmPolicy.AUTO;
+    solver = null;
     return this;
   }
 

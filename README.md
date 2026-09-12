@@ -5,10 +5,28 @@ optimization. The modules are set up for development.
 
 **Dependency version:** `0.1.0-SNAPSHOT`
 
+## Recommended dependency
+
+Install the solver bundle to make Hopcroft–Karp, Hungarian, min-cost max-flow,
+and SCIP available to automatic selection.
+
+```kotlin
+implementation("io.github.brayandm:matching-optimization-engine-solver:0.1.0-SNAPSHOT")
+```
+
+```xml
+<dependency>
+    <groupId>io.github.brayandm</groupId>
+    <artifactId>matching-optimization-engine-solver</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+</dependency>
+```
+
 ## Modules
 
-| Module                                         | Java package                                 |
+| Module                                         | Java package or purpose                      |
 | ---------------------------------------------- | -------------------------------------------- |
+| `matching-optimization-engine-solver`          | Bundle that installs all four adapters       |
 | `matching-optimization-engine-core`            | `io.github.brayandm.matching.core`           |
 | `matching-optimization-engine-hopcroft-karp`   | `io.github.brayandm.matching.hopcroftkarp`   |
 | `matching-optimization-engine-hungarian`       | `io.github.brayandm.matching.hungarian`      |
@@ -18,7 +36,7 @@ optimization. The modules are set up for development.
 Each solver module registers an adapter for automatic selection. The optional
 MILP module loads the native SCIP solver when called.
 
-## Use with Gradle
+## Select individual modules with Gradle
 
 Add the modules you need to your application's `build.gradle.kts`.
 
@@ -36,7 +54,7 @@ dependencies {
 }
 ```
 
-## Use with Maven
+## Select individual modules with Maven
 
 Add the modules you need to your application's `pom.xml`.
 

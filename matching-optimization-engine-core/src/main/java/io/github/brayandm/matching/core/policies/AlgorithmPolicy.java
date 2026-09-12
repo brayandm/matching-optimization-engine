@@ -1,6 +1,7 @@
 package io.github.brayandm.matching.core.policies;
 
 import io.github.brayandm.matching.core.interfaces.MatchingAlgorithm.Capability;
+import java.util.Locale;
 import java.util.Set;
 
 /** Algorithms for the matching solver API. */
@@ -14,7 +15,14 @@ public enum AlgorithmPolicy {
   /** Solves compatible unit-capacity pair assignments using the Hungarian algorithm. */
   HUNGARIAN,
   /** Solves matching as an integer program, including atomic group assignments. */
-  MIP;
+  MIP,
+  /** Identifies an adapter outside the bundled policies in an execution plan. */
+  CUSTOM;
+
+  /** {@return the lowercase, hyphenated ID corresponding to this policy} */
+  public String id() {
+    return name().toLowerCase(Locale.ROOT).replace('_', '-');
+  }
 
   /**
    * Reports the feature set of this policy's bundled adapter.
@@ -23,7 +31,7 @@ public enum AlgorithmPolicy {
    */
   public Set<Capability> bundledCapabilities() {
     return switch (this) {
-      case AUTO, HOPCROFT_KARP -> Set.of();
+      case AUTO, CUSTOM, HOPCROFT_KARP -> Set.of();
       case HUNGARIAN -> Set.of(Capability.ASSIGNMENT_CANDIDATE_COSTS, Capability.NODE_PRIORITIES);
       case MIN_COST_MAX_FLOW ->
           Set.of(

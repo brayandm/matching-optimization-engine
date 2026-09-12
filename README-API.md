@@ -349,6 +349,29 @@ The SCIP adapter supports atomic groups, whole-use capacities and decimal
 objective coefficients. `solve()` prepares the solver data internally and applies
 the selection using the session's existing reservation and validation rules.
 
+### Use a custom solver
+
+Implement `MatchingAlgorithm` from the core module. Its default solver ID is
+the fully qualified implementation class name. Override `solverId()` for a
+stable configuration identifier and declare the supported capabilities.
+To use an instance directly, pass it to both planning and solving through
+the same options.
+
+```text
+var options = new SolveOptions().setSolver(new FastMatchingSolver());
+var plan = session.plan(options);
+var result = session.solve(options);
+```
+
+To include the solver in `AUTO`, call
+`engine.registerSolver(new FastMatchingSolver())` or distribute it as a
+`ServiceLoader` provider for `MatchingAlgorithm`. Use `setSolverId(id)` to
+choose a registered or discovered solver from configuration. Solver IDs must
+be unique. When an adapter supports finite deadlines, it must override
+`supportsTimeLimit()` and implement the deadline-aware `solve` overload.
+The session checks solver selections against the captured candidate and node
+limits before reserving or consuming capacity.
+
 ### Limit solver runtime
 
 Set a time limit with `new SolveOptions().setTimeLimit(Duration.ofSeconds(2))`.
@@ -395,8 +418,8 @@ They report a longer estimate or an equal estimate resolved by the planner's
 tie-break. Algorithms without an adapter on the runtime classpath are marked
 `NOT_INSTALLED` and have no runtime estimate. Their missing capabilities, if
 any, come from the bundled adapter's feature set. All options missing required
-capabilities appear last. An explicit algorithm request limits planning to
-that algorithm's installed adapters.
+capabilities appear last. An explicit selection limits planning to the requested algorithm, solver ID, or
+solver instance.
 
 ```text
 var options = new SolveOptions()

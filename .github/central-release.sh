@@ -11,7 +11,7 @@ request=(curl --fail --silent --show-error --connect-timeout 15 --max-time 90
 artifacts_available() {
   local version=$1 artifact extension
   local repository=https://repo.maven.apache.org/maven2/io/github/brayandm
-  for artifact in matching-optimization-engine-core matching-optimization-engine-hopcroft-karp matching-optimization-engine-hungarian matching-optimization-engine-mincost-maxflow matching-optimization-engine-milp; do
+  for artifact in matching-optimization-engine-core matching-optimization-engine-hopcroft-karp matching-optimization-engine-hungarian matching-optimization-engine-mincost-maxflow matching-optimization-engine-milp matching-optimization-engine-solver; do
     for extension in pom jar; do
       if ! curl --fail --silent --head --connect-timeout 5 --max-time 15 --output /dev/null \
         "$repository/$artifact/$version/$artifact-$version.$extension"; then

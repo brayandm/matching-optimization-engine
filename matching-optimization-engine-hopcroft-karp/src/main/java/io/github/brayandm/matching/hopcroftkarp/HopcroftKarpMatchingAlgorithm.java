@@ -28,6 +28,11 @@ public final class HopcroftKarpMatchingAlgorithm implements MatchingAlgorithm {
   }
 
   @Override
+  public boolean supportsTimeLimit() {
+    return true;
+  }
+
+  @Override
   public Set<Capability> capabilities() {
     return algorithm().bundledCapabilities();
   }

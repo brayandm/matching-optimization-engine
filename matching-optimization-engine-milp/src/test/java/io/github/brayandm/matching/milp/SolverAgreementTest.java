@@ -43,6 +43,7 @@ class SolverAgreementTest {
       assertThrows(
           IllegalArgumentException.class, () -> options.setTimeLimit(Duration.ofNanos(-1)));
       for (var algorithm : AlgorithmPolicy.values()) {
+        if (algorithm == AlgorithmPolicy.CUSTOM) continue;
         var interrupted =
             session.solve(options.setAlgorithm(algorithm).setTimeLimit(Duration.ZERO));
         assertEquals(Status.NOT_SOLVED, interrupted.status(), algorithm.name());

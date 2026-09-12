@@ -12,6 +12,7 @@ import io.github.brayandm.matching.core.exceptions.NodeNotFoundException;
 import io.github.brayandm.matching.core.exceptions.NodeReferencedException;
 import io.github.brayandm.matching.core.exceptions.ReservationConflictException;
 import io.github.brayandm.matching.core.functions.DeepCloneFunction;
+import io.github.brayandm.matching.core.interfaces.MatchingAlgorithm;
 import io.github.brayandm.matching.core.options.AssignmentCandidateOptions;
 import io.github.brayandm.matching.core.options.MatchPreparationOptions;
 import io.github.brayandm.matching.core.options.MatchPreparationOptions.NodeSelection;
@@ -53,6 +54,7 @@ public final class MatchingEngine<
     LID extends Comparable<? super LID>, A, RID extends Comparable<? super RID>, B, CID> {
   private final ReentrantReadWriteLock lock = new ReentrantReadWriteLock(true);
   private final ExhaustedNodePolicy exhaustedNodePolicy;
+  private final SolverPlanner solverPlanner = new SolverPlanner();
   private final NodeRegistry<LID, A> leftNodes;
   private final NodeRegistry<RID, B> rightNodes;
   private final ConcurrentHashMap<CID, AssignmentCandidate<LID, RID, CID>> assignmentCandidates =
@@ -83,6 +85,17 @@ public final class MatchingEngine<
     exhaustedNodePolicy = Objects.requireNonNull(options, "options").getExhaustedNodePolicy();
     leftNodes = new NodeRegistry<>("left", leftNodeDeepClone);
     rightNodes = new NodeRegistry<>("right", rightNodeDeepClone);
+  }
+
+  /**
+   * Registers a solver with this engine. Automatic selection includes it alongside adapters from
+   * the runtime classpath. Registered instances may be used concurrently across sessions.
+   *
+   * @param solver the solver to register
+   * @throws IllegalArgumentException if the solver ID is invalid or already in use
+   */
+  public void registerSolver(MatchingAlgorithm solver) {
+    solverPlanner.register(solver);
   }
 
   /**
@@ -483,6 +496,7 @@ public final class MatchingEngine<
         leftNodes.copy,
         rightNodes.copy,
         consumptionPolicy,
+        solverPlanner,
         (capacity, change) ->
             changeCapacity(snapshot, originalAssignmentCandidates, capacity, change));
   }

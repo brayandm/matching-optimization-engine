@@ -16,7 +16,7 @@
             <option value="$PROJECT_DIR$/matching-optimization-engine-milp" />
             <option value="$PROJECT_DIR$/matching-optimization-engine-mincost-maxflow" />
             <option value="$PROJECT_DIR$/matching-optimization-engine-solver" />
-            <option value="$PROJECT_DIR$/testing" />
+            <option value="$PROJECT_DIR$/matching-optimization-engine-testing" />
           </set>
         </option>
       </GradleProjectSettings>

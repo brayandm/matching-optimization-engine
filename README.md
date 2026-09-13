@@ -1010,7 +1010,7 @@ least 25 nodes on each side and 100 usable candidates.
 To run only Hungarian, use
 `./gradlew :matching-optimization-engine-hungarian:test`.
 To regenerate all references with SCIP, use
-`./gradlew :testing:generateSolverCorpus`.
+`./gradlew :matching-optimization-engine-testing:generateSolverCorpus`.
 
 ### Build the documentation site
 

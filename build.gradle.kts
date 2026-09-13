@@ -10,6 +10,33 @@ val signingKey = providers.environmentVariable("MATCHING_OPTIMIZATION_ENGINE_SIG
 val signingPassword = providers.environmentVariable("MATCHING_OPTIMIZATION_ENGINE_SIGNING_PASSWORD")
 val releaseRepository = layout.buildDirectory.dir("release-repository")
 
+
+val apiDocumentation = tasks.register<Javadoc>("apiDocumentation") {
+    group = "documentation"
+    description = "Generates a single reference for the public API and solver adapters."
+    destinationDir = layout.buildDirectory.dir("docs/public-api").get().asFile
+    title = "Matching Optimization Engine API"
+    (options as StandardJavadocDocletOptions).addBooleanOption("Werror", true)
+}
+
+tasks.register<Sync>("documentationSite") {
+    group = "documentation"
+    description = "Builds the GitHub Pages site with the generated API reference."
+    from(layout.projectDirectory.dir("docs/site"))
+    from(apiDocumentation) {
+        into("api")
+        filesMatching("stylesheet.css") {
+            // Some JDK distributions omit the optional DejaVu font assets.
+            if (!file.resolveSibling("resources/fonts/dejavu.css").isFile) {
+                filter { line: String ->
+                    if (line.contains("resources/fonts/dejavu.css")) "" else line
+                }
+            }
+        }
+    }
+    into(layout.buildDirectory.dir("site"))
+}
+
 subprojects {
     group = "io.github.brayandm"
     version = publicationVersion.get()
@@ -23,6 +50,17 @@ subprojects {
 
         tasks.named<Javadoc>("javadoc") {
             (options as StandardJavadocDocletOptions).addBooleanOption("Werror", true)
+        }
+
+        val mainSources = extensions.getByType<SourceSetContainer>().named("main")
+        val moduleJavadoc = tasks.named<Javadoc>("javadoc")
+        val coreModule = name == "matching-optimization-engine-core"
+        apiDocumentation.configure {
+            source(mainSources.map { it.allJava })
+            classpath += files(mainSources.map { it.compileClasspath })
+            if (coreModule) {
+                javadocTool.set(moduleJavadoc.flatMap { it.javadocTool })
+            }
         }
 
         tasks.named("check") {

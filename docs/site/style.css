@@ -1,0 +1,45 @@
+:root {
+  color-scheme: light;
+  font-family: system-ui, -apple-system, sans-serif;
+  background: #f5f7fb;
+  color: #162439;
+  --muted: #43546b;
+  --accent: #1a438b;
+  --border: #d8e0ec;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+a { color: var(--accent); }
+a:focus-visible { outline: 3px solid #3370cf; outline-offset: 5px; }
+.container { width: min(100% - 3rem, 72rem); margin-inline: auto; }
+.top { border-bottom: 1px solid var(--border); background: white; }
+.site-header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; min-height: 4.25rem; }
+.site-header a { text-decoration: none; }
+.site-header a:hover { text-decoration: underline; }
+.wordmark { color: #162439; font-weight: 700; }
+nav, .actions { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; }
+.intro { display: grid; grid-template-columns: 1fr minmax(0, 1fr); gap: 3rem; align-items: center; padding-block: clamp(3rem, 8vw, 7rem); }
+h1 { font-size: clamp(2.75rem, 6vw, 4.5rem); letter-spacing: -.065em; line-height: 1.02; margin: 0; }
+.intro p { color: var(--muted); line-height: 1.65; max-width: 34rem; }
+.actions { margin-top: 1.75rem; }
+.actions .primary { display: inline-block; padding: .75rem 1rem; border-radius: .4rem; background: var(--accent); color: white; text-decoration: none; font-weight: 650; }
+.actions .primary:hover { background: #12346f; }
+.sample { min-width: 0; border-radius: .75rem; overflow: hidden; background: #17263e; color: #f1f5fd; }
+.sample p { margin: 0; padding: .75rem 1.25rem; border-bottom: 1px solid #3b4a61; color: #dce7f7; font-weight: 650; }
+pre { overflow-x: auto; margin: 0; padding: 1.25rem; line-height: 1.65; }
+code { font: .84rem ui-monospace, SFMono-Regular, Consolas, monospace; }
+code span { color: #9bcaff; }
+.guides { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; padding-bottom: 4rem; }
+.guides a { display: block; padding: 1.35rem; border: 1px solid var(--border); border-radius: .6rem; background: white; text-decoration: none; }
+.guides a:hover { border-color: var(--accent); }
+.guides h2 { margin: 0; font-size: 1.15rem; }
+.guides p { margin: .55rem 0 0; color: var(--muted); line-height: 1.5; }
+@media (max-width: 760px) {
+  .intro { grid-template-columns: 1fr; gap: 2rem; }
+  .guides { grid-template-columns: 1fr; }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+}
+@media (max-width: 420px) {
+  .container { width: calc(100% - 2rem); }
+  .site-header { flex-wrap: wrap; padding-block: .7rem; }
+}

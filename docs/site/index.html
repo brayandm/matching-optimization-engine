@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Documentation for Matching Optimization Engine, a Java library for matching with capacities, costs, and atomic group assignments.">
+  <title>Matching Optimization Engine · Documentation</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="container site-header">
+      <a class="wordmark" href="./">Matching Optimization Engine</a>
+      <nav aria-label="Documentation">
+        <a href="api/">Java API</a>
+        <a href="https://github.com/brayandm/matching-optimization-engine">GitHub</a>
+      </nav>
+    </div>
+  </header>
+  <main class="container">
+    <section class="intro">
+      <div>
+        <h1>Matching Optimization Engine</h1>
+        <p>Optimize pair and group assignments in Java. Set capacities, participation minimums, and costs, then let the engine select a compatible solver.</p>
+        <div class="actions">
+          <a class="primary" href="api/">Browse the Java API</a>
+          <a href="https://github.com/brayandm/matching-optimization-engine#write-your-first-match">Run the first example</a>
+        </div>
+      </div>
+      <div class="sample">
+        <p>Plan and solve a session</p>
+        <pre><code><span>var</span> options = <span>new</span> SolveOptions()
+    .setObjective(ObjectivePolicy.MAXIMIZE_COVERAGE);
+
+<span>try</span> (<span>var</span> session = engine.createMatchingSession()) {
+    System.out.println(session.plan(options));
+    <span>var</span> solved = session.solve(options);
+}</code></pre>
+      </div>
+    </section>
+    <section class="guides" aria-label="Documentation links">
+      <a href="https://github.com/brayandm/matching-optimization-engine#install-with-gradle">
+        <h2>Installation</h2>
+        <p>Set up the solver bundle or choose individual adapters with Gradle or Maven.</p>
+      </a>
+      <a href="api/io/github/brayandm/matching/core/MatchingEngine.html">
+        <h2>Java reference</h2>
+        <p>Find engine methods, session options, result types, and exceptions.</p>
+      </a>
+      <a href="https://github.com/brayandm/matching-optimization-engine#write-your-own-solver">
+        <h2>Write a solver</h2>
+        <p>Implement an adapter and use it directly or register it for automatic selection.</p>
+      </a>
+    </section>
+  </main>
+</body>
+</html>

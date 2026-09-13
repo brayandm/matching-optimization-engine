@@ -9,6 +9,7 @@ capacity reserved by its result.
 - [First match](#write-your-first-match)
 - [Installation](#install-with-gradle)
 - [Public API](#public-api-reference)
+- [Online Java reference](https://brayandm.github.io/matching-optimization-engine/api/)
 - [Custom solvers](#write-your-own-solver)
 - [Domain examples](#work-with-domain-objects)
 - [Advanced example](#advanced-example)
@@ -1010,3 +1011,11 @@ To run only Hungarian, use
 `./gradlew :matching-optimization-engine-hungarian:test`.
 To regenerate all references with SCIP, use
 `./gradlew :testing:generateSolverCorpus`.
+
+### Build the documentation site
+
+Run `./gradlew documentationSite` to build the homepage and the combined
+Javadoc reference. Open `build/site/index.html` for a local preview.
+The [Documentation workflow](.github/workflows/docs.yml) publishes that output
+to GitHub Pages from `main` once the repository's Pages source is set to
+`GitHub Actions`.

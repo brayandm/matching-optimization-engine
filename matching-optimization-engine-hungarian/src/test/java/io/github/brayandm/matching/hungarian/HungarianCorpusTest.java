@@ -14,6 +14,7 @@ import io.github.brayandm.matching.core.policies.ObjectivePolicy;
 import io.github.brayandm.matching.testing.SolverCorpus;
 import io.github.brayandm.matching.testing.SolverCorpus.CorpusCase;
 import java.io.IOException;
+import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Named;
@@ -41,12 +42,11 @@ class HungarianCorpusTest {
     engine.addPairNode("expensive", 1, 2, 2);
 
     try (var session = engine.createMatchingSession()) {
-      var plan =
-          session.plan(
-              new SolveOptions()
-                  .setObjective(ObjectivePolicy.MAXIMIZE_COVERAGE_THEN_MINIMIZE_COST));
+      var options =
+          new SolveOptions().setObjective(ObjectivePolicy.MAXIMIZE_COVERAGE_THEN_MINIMIZE_COST);
+      var plan = session.plan(options);
       assertEquals(AlgorithmPolicy.HUNGARIAN, plan.algorithm());
-      assertEquals(3, plan.alternatives().size());
+      assertEquals(5, plan.alternatives().size());
       var absentFlow = plan.alternatives().getFirst();
       assertEquals(AlgorithmPolicy.MIN_COST_MAX_FLOW, absentFlow.algorithm());
       assertEquals(RejectionReason.NOT_INSTALLED, absentFlow.reason());
@@ -65,6 +65,13 @@ class HungarianCorpusTest {
               .contains(
                   "HOPCROFT_KARP — adapter is not installed, "
                       + "missingCapabilities=[ASSIGNMENT_CANDIDATE_COSTS]"));
+
+      var restricted =
+          session.plan(
+              options.setAllowedAlgorithms(
+                  Set.of(AlgorithmPolicy.HUNGARIAN, AlgorithmPolicy.MIN_COST_MAX_FLOW)));
+      assertEquals(AlgorithmPolicy.HUNGARIAN, restricted.algorithm());
+      assertEquals(List.of(absentFlow), restricted.alternatives());
     }
   }
 

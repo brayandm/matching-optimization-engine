@@ -13,7 +13,9 @@
             <option value="$PROJECT_DIR$/matching-optimization-engine-core" />
             <option value="$PROJECT_DIR$/matching-optimization-engine-hopcroft-karp" />
             <option value="$PROJECT_DIR$/matching-optimization-engine-hungarian" />
-            <option value="$PROJECT_DIR$/matching-optimization-engine-milp" />
+            <option value="$PROJECT_DIR$/matching-optimization-engine-scip" />
+            <option value="$PROJECT_DIR$/matching-optimization-engine-cp-sat" />
+            <option value="$PROJECT_DIR$/matching-optimization-engine-highs" />
             <option value="$PROJECT_DIR$/matching-optimization-engine-mincost-maxflow" />
             <option value="$PROJECT_DIR$/matching-optimization-engine-solver" />
             <option value="$PROJECT_DIR$/matching-optimization-engine-testing" />

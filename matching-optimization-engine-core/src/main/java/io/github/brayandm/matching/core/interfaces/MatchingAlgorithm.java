@@ -64,6 +64,18 @@ public interface MatchingAlgorithm {
     return Set.of();
   }
 
+  /**
+   * Checks whether the requested objective can be represented for this input. The planner checks
+   * capabilities and time limits separately.
+   *
+   * @param problem the input to solve
+   * @param objective the requested objective
+   * @return whether the adapter can represent this objective
+   */
+  default boolean supportsObjective(Problem<?, ?, ?> problem, ObjectivePolicy objective) {
+    return true;
+  }
+
   /** {@return the number of reference operations assigned to one estimated operation} */
   default double complexityMultiplier() {
     return 1.0;

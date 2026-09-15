@@ -13,7 +13,9 @@ dependencies {
     runtimeOnly(project(":matching-optimization-engine-hopcroft-karp"))
     runtimeOnly(project(":matching-optimization-engine-hungarian"))
     runtimeOnly(project(":matching-optimization-engine-mincost-maxflow"))
-    runtimeOnly(project(":matching-optimization-engine-milp"))
+    runtimeOnly(project(":matching-optimization-engine-scip"))
+    runtimeOnly(project(":matching-optimization-engine-cp-sat"))
+    runtimeOnly(project(":matching-optimization-engine-highs"))
 
     testImplementation(platform("org.junit:junit-bom:6.0.0"))
     testImplementation("org.junit.jupiter:junit-jupiter")

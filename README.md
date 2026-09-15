@@ -81,21 +81,26 @@ Add the bundle to the dependencies in your application's `pom.xml`.
 </dependency>
 ```
 
-The bundle installs `core` and all four adapters for `AUTO`.
+The bundle installs `core` and all six adapters for `AUTO`.
 
 ## Modules
 
 | Module                                         | Java package or purpose                      |
 | ---------------------------------------------- | -------------------------------------------- |
-| `matching-optimization-engine-solver`          | Bundle that installs all four adapters       |
+| `matching-optimization-engine-solver`          | Bundle that installs all six adapters       |
 | `matching-optimization-engine-core`            | `io.github.brayandm.matching.core`           |
 | `matching-optimization-engine-hopcroft-karp`   | `io.github.brayandm.matching.hopcroftkarp`   |
 | `matching-optimization-engine-hungarian`       | `io.github.brayandm.matching.hungarian`      |
 | `matching-optimization-engine-mincost-maxflow` | `io.github.brayandm.matching.mincostmaxflow` |
-| `matching-optimization-engine-milp`            | `io.github.brayandm.matching.milp`           |
+| `matching-optimization-engine-scip`            | `io.github.brayandm.matching.milp`           |
+| `matching-optimization-engine-cp-sat`          | `io.github.brayandm.matching.cpsat`          |
+| `matching-optimization-engine-highs`           | `io.github.brayandm.matching.highs`          |
 
-Each solver module registers an adapter for automatic selection. The optional
-MILP module loads the native SCIP solver when called.
+Each solver module registers its own adapter for automatic selection. SCIP,
+CP-SAT, and HiGHS load their native backend through OR-Tools when called.
+SCIP users migrating from the former MILP artifact should change their
+dependency to `matching-optimization-engine-scip` and select it with
+`AlgorithmPolicy.SCIP` or the solver ID `scip`.
 
 ## Select individual modules with Gradle
 
@@ -111,7 +116,9 @@ dependencies {
     implementation("io.github.brayandm:matching-optimization-engine-hopcroft-karp:0.1.0-SNAPSHOT")
     implementation("io.github.brayandm:matching-optimization-engine-hungarian:0.1.0-SNAPSHOT")
     implementation("io.github.brayandm:matching-optimization-engine-mincost-maxflow:0.1.0-SNAPSHOT")
-    implementation("io.github.brayandm:matching-optimization-engine-milp:0.1.0-SNAPSHOT")
+    implementation("io.github.brayandm:matching-optimization-engine-scip:0.1.0-SNAPSHOT")
+    implementation("io.github.brayandm:matching-optimization-engine-cp-sat:0.1.0-SNAPSHOT")
+    implementation("io.github.brayandm:matching-optimization-engine-highs:0.1.0-SNAPSHOT")
 }
 ```
 
@@ -143,7 +150,17 @@ Add the modules you need to your application's `pom.xml`.
     </dependency>
     <dependency>
         <groupId>io.github.brayandm</groupId>
-        <artifactId>matching-optimization-engine-milp</artifactId>
+        <artifactId>matching-optimization-engine-scip</artifactId>
+        <version>0.1.0-SNAPSHOT</version>
+    </dependency>
+    <dependency>
+        <groupId>io.github.brayandm</groupId>
+        <artifactId>matching-optimization-engine-cp-sat</artifactId>
+        <version>0.1.0-SNAPSHOT</version>
+    </dependency>
+    <dependency>
+        <groupId>io.github.brayandm</groupId>
+        <artifactId>matching-optimization-engine-highs</artifactId>
         <version>0.1.0-SNAPSHOT</version>
     </dependency>
 </dependencies>
@@ -469,24 +486,39 @@ classpath. Install the modules for the algorithms your application needs.
 | Solve option                                                     | Behavior                                                                                      |
 | ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
 | `setAlgorithm(policy)` / `getAlgorithm()`                        | Selects `AUTO` or a bundled policy.                                                           |
+| `setAllowedAlgorithms(algorithms)` / `getAllowedAlgorithms()`    | Restricts automatic selection to a set of bundled algorithms.                                |
 | `setSolver(instance)` / `getSolver()`                            | Uses an adapter instance directly. The getter returns an `Optional`.                          |
 | `setSolverId(id)` / `getSolverId()`                              | Selects a registered or discovered solver by its stable ID. The getter returns an `Optional`. |
 | `setObjective(objective)` / `getObjective()`                     | Sets or reads the objective. Defaults to `MAXIMIZE_COVERAGE`.                                 |
 | `setTimeLimit(duration)` / `getTimeLimit()` / `clearTimeLimit()` | Configures, reads, or removes the optional solve budget.                                      |
 
-The last call to `setAlgorithm`, `setSolver`, or `setSolverId` determines how
-the solver is selected.
+The last call to `setAlgorithm`, `setAllowedAlgorithms`, `setSolver`, or
+`setSolverId` determines how the solver is selected.
+
+```java
+var options = new SolveOptions().setAllowedAlgorithms(Set.of(
+    AlgorithmPolicy.HOPCROFT_KARP,
+    AlgorithmPolicy.MIN_COST_MAX_FLOW,
+    AlgorithmPolicy.HUNGARIAN));
+```
+
+The planner selects the compatible installed adapter with the lowest estimate
+within that set. It throws `UnsupportedSolverException` when the set contains
+no compatible installed adapter. Call `setAlgorithm(AlgorithmPolicy.AUTO)` to
+restore unrestricted automatic selection.
 
 | Algorithm           | Supported problems                                                                                      |
 | ------------------- | ------------------------------------------------------------------------------------------------------- |
 | `HOPCROFT_KARP`     | Unit-capacity pairs when cardinality determines the objective and nodes have no participation minimums. |
 | `HUNGARIAN`         | Unit-capacity pairs with optional costs and node priorities, without participation minimums.            |
 | `MIN_COST_MAX_FLOW` | Pairs with capacities, repeated uses, participation minimums, costs, and node priorities.               |
-| `MIP`               | All supported problem features, including atomic groups, through SCIP.                                  |
+| `SCIP`              | All supported problem features, including atomic groups, through SCIP.                                  |
+| `CP_SAT`            | All matching features, with adjusted costs represented as scaled integers.                             |
+| `HIGHS`             | All supported problem features, including atomic groups, through HiGHS.                                 |
 
 An explicit algorithm request throws `UnsupportedSolverException` when its
-adapter is unavailable or lacks a required capability. `AUTO` throws that
-exception when the classpath has no compatible adapter.
+adapter is unavailable or cannot solve the requested problem and objective.
+`AUTO` throws that exception when the classpath has no compatible adapter.
 
 | Objective                                    | Behavior                                                                 |
 | -------------------------------------------- | ------------------------------------------------------------------------ |
@@ -537,7 +569,7 @@ class SolveExample {
     var preparation = new MatchPreparationOptions<Integer, Long>();
     preparation.setNodeConsumptionPolicy(NodeConsumptionPolicy.AUTO_RESERVE_MANUAL_CONSUME_AND_RELEASE);
     var solveOptions = new SolveOptions();
-    solveOptions.setAlgorithm(AlgorithmPolicy.MIP);
+    solveOptions.setAlgorithm(AlgorithmPolicy.SCIP);
     solveOptions.setObjective(ObjectivePolicy.MAXIMIZE_COVERAGE_THEN_MINIMIZE_COST);
     try (var session = engine.createMatchingSession(preparation)) {
       var solved = session.solve(solveOptions);
@@ -555,8 +587,8 @@ the selection using the session's existing reservation and validation rules.
 
 Set a time limit with `new SolveOptions().setTimeLimit(Duration.ofSeconds(2))`.
 The budget starts when the selected adapter begins, after session planning.
-SCIP shares the budget between coverage and cost. The built-in Java solvers
-check the deadline between optimization steps and preserve completed selections.
+SCIP, CP-SAT, and HiGHS share the budget between coverage and cost. The built-in
+Java solvers check the deadline between optimization steps and preserve completed selections.
 
 If time runs out, `FEASIBLE` carries a selection that satisfies the constraints
 without a proof of optimality. `NOT_SOLVED` means no feasible selection is
@@ -565,7 +597,9 @@ requests an immediate stop. The default is unlimited.
 
 The deadline is cooperative. Native solver startup, a step already in progress,
 and collecting or reserving the result can extend the total call beyond the
-configured duration.
+configured duration. OR-Tools 9.15 exposes only optimal HiGHS solutions through
+its Java bridge. On interruption, the adapter can return its completed coverage
+solution or an empty feasible selection when all node minimums are zero.
 
 #### Preview the execution plan
 
@@ -581,15 +615,17 @@ requirements from the captured problem. Coverage-only objectives ignore
 costs and priorities. Each adapter declares its supported features through
 `capabilities()` and returns a nonnegative, finite work estimate through
 `estimateComplexity(problem, objective)`. `AUTO` selects the lowest estimate
-among installed adapters that support every required feature. Built-in
-adapters multiply their operation estimate by a measured calibration constant.
+among installed adapters that support every required feature, the objective,
+and any time limit. CP-SAT requires exact integer scaling of decimal costs
+and priorities within its supported range. When this range is exceeded,
+the planner reports `OBJECTIVE_UNSUPPORTED` for CP-SAT.
 `plan.estimatedSeconds()` converts the calibrated estimate into an approximate
 solve duration in seconds. Use `plan.formattedEstimatedTime()` to display compact
 estimates such as `240 µs`, `3.2 s`, or `12 min`. Months and years use an
 average 365.25-day year. `plan.calibrationCpu()` reports the hardware used for
-calibration. The bundled adapters were measured on an Intel Core Ultra 7 258V.
-Estimates describe the reference CPU and can vary on other hardware. See the
-[benchmark report](benchmark/README.md) for the workloads and measurements.
+calibration. Hopcroft–Karp, Hungarian, min-cost max-flow, and SCIP were measured
+on an Intel Core Ultra 7 258V. CP-SAT and HiGHS currently use uncalibrated
+heuristics. See the [benchmark report](benchmark/README.md) for the workloads and measurements.
 
 Use `algorithm()`, `solverId()`, `objective()`, `requiredCapabilities()`,
 `estimatedComplexity()`, `estimatedSeconds()`, `formattedEstimatedTime()`,
@@ -598,7 +634,8 @@ For each alternative, `reason()`, `missingCapabilities()`, `installed()`,
 and `compatible()` explain its eligibility. Its estimate and calibration
 accessors return optional values.
 
-With automatic selection, `plan.alternatives()` lists the other algorithms.
+With automatic selection, `plan.alternatives()` lists the other algorithms
+in scope. If you set an explicit list, the plan reports only those algorithms.
 Installed and compatible adapters appear first, ordered by estimated runtime.
 They report a longer estimate or an equal estimate resolved by the planner's
 tie-break. Algorithms without an adapter on the runtime classpath are marked
@@ -784,6 +821,7 @@ in this table has a default implementation.
 | `algorithm()`                                                       | Identifies the algorithm family. Defaults to `CUSTOM`.                                                                          |
 | `solverId()`                                                        | Supplies the unique ID used by registration, planning and explicit selection.                                                   |
 | `capabilities()`                                                    | Declares the additional problem features the solver supports.                                                                   |
+| `supportsObjective(problem, objective)`                           | Checks whether the requested objective can be represented for this problem.                                                   |
 | `estimateOperations(problem, objective)`                            | Estimates uncalibrated work. Override this to participate meaningfully in automatic ranking.                                    |
 | `complexityMultiplier()` / `estimateComplexity(problem, objective)` | Calibrates work to the planner's common scale. The estimate must be finite and nonnegative.                                     |
 | `calibrationCpu()`                                                  | Supplies optional hardware metadata for the printed plan.                                                                       |

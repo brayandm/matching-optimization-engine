@@ -19,7 +19,7 @@ dependencies {
     implementation("com.google.code.gson:gson:2.13.2")
     implementation(platform("org.junit:junit-bom:6.0.0"))
     implementation("org.junit.jupiter:junit-jupiter-api")
-    add(generator.implementationConfigurationName, project(":matching-optimization-engine-milp"))
+    add(generator.implementationConfigurationName, project(":matching-optimization-engine-scip"))
 }
 
 java {

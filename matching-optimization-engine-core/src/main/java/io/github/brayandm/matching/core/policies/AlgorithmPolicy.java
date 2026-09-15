@@ -14,8 +14,12 @@ public enum AlgorithmPolicy {
   MIN_COST_MAX_FLOW,
   /** Solves compatible unit-capacity pair assignments using the Hungarian algorithm. */
   HUNGARIAN,
-  /** Solves matching as an integer program, including atomic group assignments. */
-  MIP,
+  /** Solves matching as a mixed-integer program with SCIP. */
+  SCIP,
+  /** Solves matching as an integer program with OR-Tools CP-SAT. */
+  CP_SAT,
+  /** Solves matching as a mixed-integer program with HiGHS. */
+  HIGHS,
   /** Identifies an adapter outside the bundled policies in an execution plan. */
   CUSTOM;
 
@@ -40,7 +44,7 @@ public enum AlgorithmPolicy {
               Capability.NODE_PRIORITIES,
               Capability.ASSIGNMENT_CANDIDATE_COSTS,
               Capability.ASSIGNMENT_CANDIDATE_MULTIPLE_USES);
-      case MIP -> Set.of(Capability.values());
+      case SCIP, CP_SAT, HIGHS -> Set.of(Capability.values());
     };
   }
 }

@@ -13,7 +13,7 @@ dependencies {
     implementation(project(":matching-optimization-engine-hopcroft-karp"))
     implementation(project(":matching-optimization-engine-hungarian"))
     implementation(project(":matching-optimization-engine-mincost-maxflow"))
-    implementation(project(":matching-optimization-engine-milp"))
+    implementation(project(":matching-optimization-engine-scip"))
 }
 
 java {

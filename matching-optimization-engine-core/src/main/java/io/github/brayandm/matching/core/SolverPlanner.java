@@ -10,6 +10,7 @@ import io.github.brayandm.matching.core.options.SolveOptions;
 import io.github.brayandm.matching.core.policies.AlgorithmPolicy;
 import io.github.brayandm.matching.core.policies.ObjectivePolicy;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
@@ -23,6 +24,10 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 final class SolverPlanner {
+  private static final Set<AlgorithmPolicy> BUNDLED_POLICIES =
+      Collections.unmodifiableSet(
+          EnumSet.complementOf(EnumSet.of(AlgorithmPolicy.AUTO, AlgorithmPolicy.CUSTOM)));
+
   private final Map<String, MatchingAlgorithm> registered = new ConcurrentHashMap<>();
 
   void register(MatchingAlgorithm solver) {
@@ -36,12 +41,14 @@ final class SolverPlanner {
     if (options.getSolver().isPresent()) {
       var solver = options.getSolver().orElseThrow();
       var candidate = assess(solverId(solver), solver, problem, required, objective, timed);
-      return select(required, objective, List.of(candidate), false, candidate.id());
+      return select(required, objective, List.of(candidate), Set.of(), candidate.id());
     }
 
     var requested = options.getAlgorithm();
     var requestedId = options.getSolverId();
     boolean automatic = requested == AlgorithmPolicy.AUTO && requestedId.isEmpty();
+    var allowed = options.getAllowedAlgorithms();
+    var selectedPolicies = automatic ? allowed : Set.of(requested);
     var installed = new LinkedHashMap<>(registered);
     for (var solver : ServiceLoader.load(MatchingAlgorithm.class)) {
       add(installed, solverId(solver), solver);
@@ -52,7 +59,8 @@ final class SolverPlanner {
                 entry ->
                     requestedId.isPresent()
                         ? requestedId.orElseThrow().equals(entry.getKey())
-                        : automatic || entry.getValue().algorithm() == requested)
+                        : selectedPolicies.isEmpty()
+                            || selectedPolicies.contains(entry.getValue().algorithm()))
             .map(
                 entry ->
                     assess(entry.getKey(), entry.getValue(), problem, required, objective, timed))
@@ -61,35 +69,40 @@ final class SolverPlanner {
                     .thenComparing(candidate -> candidate.solver().algorithm())
                     .thenComparing(Candidate::id))
             .toList();
-    return select(required, objective, candidates, automatic, requestedId.orElse(requested.name()));
+    var policiesInScope = allowed.isEmpty() ? BUNDLED_POLICIES : allowed;
+    var reportedPolicies = automatic ? policiesInScope : Set.<AlgorithmPolicy>of();
+    var description = allowed.isEmpty() ? requestedId.orElse(requested.name()) : allowed.toString();
+    return select(required, objective, candidates, reportedPolicies, description);
   }
 
   private static Selection select(
       Set<Capability> required,
       ObjectivePolicy objective,
       List<Candidate> candidates,
-      boolean automatic,
+      Set<AlgorithmPolicy> reportedPolicies,
       String requested) {
     if (candidates.isEmpty()) {
       throw new UnsupportedSolverException("No solver installed for " + requested);
     }
     var winner = candidates.getFirst();
     if (winner.rejection() != null) {
-      if (!automatic) {
+      if (reportedPolicies.isEmpty()) {
         String reason =
             winner.missing().isEmpty()
-                ? winner.rejection().description()
+                ? "was rejected because the " + winner.rejection().description()
                 : "does not support " + winner.missing();
         throw new UnsupportedSolverException(requested + " " + reason);
       }
       throw new UnsupportedSolverException(
           "No installed solver can run for "
               + required
+              + " among "
+              + requested
               + " ("
               + winner.rejection().description()
               + ")");
     }
-    return new Selection(required, objective, candidates, automatic);
+    return new Selection(required, objective, candidates, reportedPolicies);
   }
 
   private static Candidate assess(
@@ -107,6 +120,10 @@ final class SolverPlanner {
     if (timed && !solver.supportsTimeLimit()) {
       return new Candidate(
           id, solver, missing, RejectionReason.TIME_LIMIT_UNSUPPORTED, Double.POSITIVE_INFINITY);
+    }
+    if (!solver.supportsObjective(problem, objective)) {
+      return new Candidate(
+          id, solver, missing, RejectionReason.OBJECTIVE_UNSUPPORTED, Double.POSITIVE_INFINITY);
     }
     double estimate = solver.estimateComplexity(problem, objective);
     if (!Double.isFinite(estimate) || estimate < 0) {
@@ -170,7 +187,7 @@ final class SolverPlanner {
       Set<Capability> required,
       ObjectivePolicy objective,
       List<Candidate> candidates,
-      boolean automatic) {
+      Set<AlgorithmPolicy> reportedPolicies) {
     MatchingAlgorithm adapter() {
       return candidates.getFirst().solver();
     }
@@ -182,13 +199,11 @@ final class SolverPlanner {
           .skip(1)
           .map(candidate -> candidate.rejectedAgainst(winner.estimate()))
           .forEach(alternatives::add);
-      if (automatic) {
+      if (!reportedPolicies.isEmpty()) {
         var installed = EnumSet.noneOf(AlgorithmPolicy.class);
         candidates.forEach(candidate -> installed.add(candidate.solver().algorithm()));
-        for (var policy : AlgorithmPolicy.values()) {
-          if (policy == AlgorithmPolicy.AUTO
-              || policy == AlgorithmPolicy.CUSTOM
-              || installed.contains(policy)) continue;
+        for (var policy : reportedPolicies) {
+          if (installed.contains(policy)) continue;
           alternatives.add(
               new Alternative(
                   policy,

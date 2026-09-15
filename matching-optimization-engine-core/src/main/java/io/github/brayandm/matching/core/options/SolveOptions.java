@@ -4,12 +4,16 @@ import io.github.brayandm.matching.core.interfaces.MatchingAlgorithm;
 import io.github.brayandm.matching.core.policies.AlgorithmPolicy;
 import io.github.brayandm.matching.core.policies.ObjectivePolicy;
 import java.time.Duration;
+import java.util.Collections;
+import java.util.EnumSet;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 /** Selects the algorithm and objective for a matching solve. */
 public final class SolveOptions {
   private AlgorithmPolicy algorithm = AlgorithmPolicy.AUTO;
+  private Set<AlgorithmPolicy> allowedAlgorithms = Set.of();
   private ObjectivePolicy objective = ObjectivePolicy.MAXIMIZE_COVERAGE;
 
   private Duration timeLimit;
@@ -37,8 +41,34 @@ public final class SolveOptions {
       throw new IllegalArgumentException("Select a custom solver with setSolver or setSolverId");
     }
     this.algorithm = algorithm;
+    allowedAlgorithms = Set.of();
     solver = null;
     solverId = null;
+    return this;
+  }
+
+  /** {@return the immutable set of allowed algorithms, or an empty set when no list is set} */
+  public Set<AlgorithmPolicy> getAllowedAlgorithms() {
+    return allowedAlgorithms;
+  }
+
+  /**
+   * Enables automatic selection from the given bundled algorithms. Replaces any previous solver
+   * selection. Pass {@link AlgorithmPolicy#AUTO} to {@link #setAlgorithm} to remove the
+   * restriction.
+   *
+   * @param algorithms the nonempty set of concrete bundled algorithms to consider
+   * @return these options
+   * @throws IllegalArgumentException if the set is empty or contains {@code AUTO} or {@code CUSTOM}
+   */
+  public SolveOptions setAllowedAlgorithms(Set<AlgorithmPolicy> algorithms) {
+    if (algorithms.isEmpty()) throw new IllegalArgumentException("Select at least one algorithm");
+    var allowed = EnumSet.copyOf(algorithms);
+    if (allowed.contains(AlgorithmPolicy.AUTO) || allowed.contains(AlgorithmPolicy.CUSTOM)) {
+      throw new IllegalArgumentException("Allowed algorithms must be concrete bundled algorithms");
+    }
+    setAlgorithm(AlgorithmPolicy.AUTO);
+    allowedAlgorithms = Collections.unmodifiableSet(allowed);
     return this;
   }
 
@@ -55,9 +85,9 @@ public final class SolveOptions {
    * @return these options
    */
   public SolveOptions setSolver(MatchingAlgorithm solver) {
-    this.solver = Objects.requireNonNull(solver);
-    algorithm = AlgorithmPolicy.AUTO;
-    solverId = null;
+    Objects.requireNonNull(solver);
+    setAlgorithm(AlgorithmPolicy.AUTO);
+    this.solver = solver;
     return this;
   }
 
@@ -76,9 +106,8 @@ public final class SolveOptions {
   public SolveOptions setSolverId(String solverId) {
     Objects.requireNonNull(solverId);
     if (solverId.isBlank()) throw new IllegalArgumentException("Solver ID must not be blank");
+    setAlgorithm(AlgorithmPolicy.AUTO);
     this.solverId = solverId;
-    algorithm = AlgorithmPolicy.AUTO;
-    solver = null;
     return this;
   }
 

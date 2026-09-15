@@ -12,7 +12,9 @@ ADAPTERS = (
     "matching-optimization-engine-hopcroft-karp",
     "matching-optimization-engine-hungarian",
     "matching-optimization-engine-mincost-maxflow",
-    "matching-optimization-engine-milp",
+    "matching-optimization-engine-scip",
+    "matching-optimization-engine-cp-sat",
+    "matching-optimization-engine-highs",
 )
 BUNDLE_CONSUMER = """
 import io.github.brayandm.matching.core.interfaces.MatchingAlgorithm;
@@ -25,7 +27,7 @@ class Smoke {
         var installed = ServiceLoader.load(MatchingAlgorithm.class).stream()
             .map(ServiceLoader.Provider::get).map(MatchingAlgorithm::solverId)
             .collect(Collectors.toSet());
-        if (!installed.equals(Set.of("hopcroft-karp", "hungarian", "min-cost-max-flow", "mip"))) {
+        if (!installed.equals(Set.of("hopcroft-karp", "hungarian", "min-cost-max-flow", "scip", "cp-sat", "highs"))) {
             throw new AssertionError("Unexpected installed solvers: " + installed);
         }
     }

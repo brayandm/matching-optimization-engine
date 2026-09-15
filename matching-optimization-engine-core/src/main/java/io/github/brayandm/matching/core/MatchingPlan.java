@@ -196,7 +196,9 @@ public record MatchingPlan(
     /** No adapter for this policy was found in the runtime classpath. */
     NOT_INSTALLED("adapter is not installed"),
     /** The adapter cannot honor the requested time limit. */
-    TIME_LIMIT_UNSUPPORTED("adapter does not support a solve time limit");
+    TIME_LIMIT_UNSUPPORTED("adapter does not support a solve time limit"),
+    /** The problem's objective is outside the adapter's representable range. */
+    OBJECTIVE_UNSUPPORTED("adapter cannot represent this objective");
 
     private final String description;
 
@@ -238,6 +240,7 @@ public record MatchingPlan(
       boolean canRun =
           reason != RejectionReason.NOT_INSTALLED
               && reason != RejectionReason.TIME_LIMIT_UNSUPPORTED
+              && reason != RejectionReason.OBJECTIVE_UNSUPPORTED
               && missingCapabilities.isEmpty();
       if (canRun != estimatedComplexity.isPresent()) {
         throw new IllegalArgumentException("Only installed, compatible adapters have an estimate");
@@ -274,9 +277,11 @@ public record MatchingPlan(
       return reason != RejectionReason.NOT_INSTALLED;
     }
 
-    /** {@return whether the installed or bundled adapter satisfies the required capabilities} */
+    /** {@return whether the adapter supports the problem and its requested time limit} */
     public boolean compatible() {
-      return missingCapabilities.isEmpty();
+      return missingCapabilities.isEmpty()
+          && reason != RejectionReason.TIME_LIMIT_UNSUPPORTED
+          && reason != RejectionReason.OBJECTIVE_UNSUPPORTED;
     }
 
     /** {@return the estimated runtime in seconds, when the adapter was installed and compatible} */
@@ -307,7 +312,7 @@ public record MatchingPlan(
     private String describe(TimeFormat format) {
       var summary = displayAlgorithm(algorithm, solverId) + " — " + reason.description();
       if (estimatedComplexity.isEmpty()) {
-        return compatible()
+        return missingCapabilities.isEmpty()
             ? summary
             : summary + ", missingCapabilities=" + missingCapabilities.stream().sorted().toList();
       }

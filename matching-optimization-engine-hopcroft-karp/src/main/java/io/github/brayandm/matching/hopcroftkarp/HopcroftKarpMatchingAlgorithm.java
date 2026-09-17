@@ -23,8 +23,8 @@ public final class HopcroftKarpMatchingAlgorithm implements MatchingAlgorithm {
   public HopcroftKarpMatchingAlgorithm() {}
 
   @Override
-  public AlgorithmPolicy algorithm() {
-    return AlgorithmPolicy.HOPCROFT_KARP;
+  public Optional<AlgorithmPolicy> algorithm() {
+    return Optional.of(AlgorithmPolicy.HOPCROFT_KARP);
   }
 
   @Override
@@ -34,7 +34,7 @@ public final class HopcroftKarpMatchingAlgorithm implements MatchingAlgorithm {
 
   @Override
   public Set<Capability> capabilities() {
-    return algorithm().bundledCapabilities();
+    return AlgorithmPolicy.HOPCROFT_KARP.bundledCapabilities();
   }
 
   @Override

@@ -8,7 +8,6 @@ import io.github.brayandm.matching.core.exceptions.UnsupportedSolverException;
 import io.github.brayandm.matching.core.interfaces.MatchingAlgorithm;
 import io.github.brayandm.matching.core.options.NodeOptions;
 import io.github.brayandm.matching.core.options.SolveOptions;
-import io.github.brayandm.matching.core.policies.AlgorithmPolicy;
 import io.github.brayandm.matching.core.policies.ObjectivePolicy;
 import java.time.Duration;
 import java.util.Map;
@@ -23,8 +22,9 @@ class CustomSolverTest {
     var options = new SolveOptions().setSolver(solver);
     try (var session = engine.createMatchingSession()) {
       var plan = session.plan(options);
-      assertEquals(AlgorithmPolicy.CUSTOM, plan.algorithm());
+      assertTrue(plan.algorithm().isEmpty());
       assertEquals(solver.solverId(), plan.solverId());
+      assertTrue(plan.toString().startsWith("MatchingPlan[solverId=example.direct,"));
       assertTrue(plan.alternatives().isEmpty());
       assertEquals(0, solver.invocations);
 
@@ -49,6 +49,7 @@ class CustomSolverTest {
       var automatic = session.plan(new SolveOptions());
       assertEquals("example.first", automatic.solverId());
       assertEquals("example.second", automatic.alternatives().getFirst().solverId());
+      assertTrue(automatic.alternatives().getFirst().algorithm().isEmpty());
 
       var options = new SolveOptions().setSolverId("example.second");
       assertEquals("example.second", session.plan(options).solverId());

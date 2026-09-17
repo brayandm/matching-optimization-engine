@@ -27,8 +27,8 @@ public final class ScipMatchingAlgorithm implements MatchingAlgorithm {
   public ScipMatchingAlgorithm() {}
 
   @Override
-  public AlgorithmPolicy algorithm() {
-    return AlgorithmPolicy.SCIP;
+  public Optional<AlgorithmPolicy> algorithm() {
+    return Optional.of(AlgorithmPolicy.SCIP);
   }
 
   @Override
@@ -38,7 +38,7 @@ public final class ScipMatchingAlgorithm implements MatchingAlgorithm {
 
   @Override
   public Set<Capability> capabilities() {
-    return algorithm().bundledCapabilities();
+    return AlgorithmPolicy.SCIP.bundledCapabilities();
   }
 
   @Override

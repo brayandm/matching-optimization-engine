@@ -485,27 +485,36 @@ classpath. Install the modules for the algorithms your application needs.
 
 | Solve option                                                     | Behavior                                                                                      |
 | ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `setAlgorithm(policy)` / `getAlgorithm()`                        | Selects `AUTO` or a bundled policy.                                                           |
-| `setAllowedAlgorithms(algorithms)` / `getAllowedAlgorithms()`    | Restricts automatic selection to a set of bundled algorithms.                                |
+| `setAlgorithm(policy)` / `getAlgorithm()`                        | Selects a single bundled algorithm. The getter returns an `Optional`.                          |
+| `useAutomaticSolvers()` / `isAutomaticSolverSelection()`        | Restores automatic selection or checks whether it is active.                                 |
+| `onlySolvers(solvers...)`                                       | Restricts selection to the given built-in policies, solver instances, or solver classes.       |
+| `extendSolvers(solvers...)`                                     | Selects `AUTO` and adds solver instances or classes for these options.                         |
 | `setSolver(instance)` / `getSolver()`                            | Uses an adapter instance directly. The getter returns an `Optional`.                          |
 | `setSolverId(id)` / `getSolverId()`                              | Selects a registered or discovered solver by its stable ID. The getter returns an `Optional`. |
 | `setObjective(objective)` / `getObjective()`                     | Sets or reads the objective. Defaults to `MAXIMIZE_COVERAGE`.                                 |
 | `setTimeLimit(duration)` / `getTimeLimit()` / `clearTimeLimit()` | Configures, reads, or removes the optional solve budget.                                      |
 
-The last call to `setAlgorithm`, `setAllowedAlgorithms`, `setSolver`, or
-`setSolverId` determines how the solver is selected.
+Use `onlySolvers(...)` to select one solver or compare a specific list.
+Use `extendSolvers(...)` to compare the installed and registered solvers
+alongside additional adapters for these options.
 
 ```java
-var options = new SolveOptions().setAllowedAlgorithms(Set.of(
-    AlgorithmPolicy.HOPCROFT_KARP,
+var explicit = new SolveOptions().onlySolvers(
+    AlgorithmPolicy.HUNGARIAN,
     AlgorithmPolicy.MIN_COST_MAX_FLOW,
-    AlgorithmPolicy.HUNGARIAN));
+    new FastMatchingSolver());
+
+var automatic = new SolveOptions()
+    .extendSolvers(new FastMatchingSolver())
+    .extendSolvers(OtherMatchingSolver.class);
 ```
 
-The planner selects the compatible installed adapter with the lowest estimate
-within that set. It throws `UnsupportedSolverException` when the set contains
-no compatible installed adapter. Call `setAlgorithm(AlgorithmPolicy.AUTO)` to
-restore unrestricted automatic selection.
+Pass a configured instance or a public class with a public no-argument
+constructor. The options instantiate classes when you configure them.
+Successive calls to `extendSolvers(...)` accumulate additions. Calling
+`onlySolvers(...)`, `setAlgorithm(...)`, `setSolver(...)`, or
+`setSolverId(...)` replaces the current selection and clears the additions.
+Call `useAutomaticSolvers()` to restore ordinary automatic selection and clear the additions.
 
 | Algorithm           | Supported problems                                                                                      |
 | ------------------- | ------------------------------------------------------------------------------------------------------- |
@@ -630,12 +639,15 @@ heuristics. See the [benchmark report](benchmark/README.md) for the workloads an
 Use `algorithm()`, `solverId()`, `objective()`, `requiredCapabilities()`,
 `estimatedComplexity()`, `estimatedSeconds()`, `formattedEstimatedTime()`,
 `calibrationCpu()`, and `alternatives()` to read the plan directly.
+`algorithm()` returns an `Optional<AlgorithmPolicy>` for the winner and each
+alternative. Use `solverId()` to identify any adapter, including custom solvers.
 For each alternative, `reason()`, `missingCapabilities()`, `installed()`,
 and `compatible()` explain its eligibility. Its estimate and calibration
 accessors return optional values.
 
 With automatic selection, `plan.alternatives()` lists the other algorithms
-in scope. If you set an explicit list, the plan reports only those algorithms.
+in scope, including any local additions. If you set an explicit list, the plan
+reports only the solvers in that list.
 Installed and compatible adapters appear first, ordered by estimated runtime.
 They report a longer estimate or an equal estimate resolved by the planner's
 tie-break. Algorithms without an adapter on the runtime classpath are marked
@@ -652,7 +664,7 @@ System.out.println(plan); // Short units, such as 1 s.
 System.out.println(plan.toString(MatchingPlan.TimeFormat.LONG)); // 1 second.
 System.out.println(plan.estimatedSeconds());
 for (var alternative : plan.alternatives()) {
-  System.out.println(alternative.algorithm() + " " + alternative.reason().description());
+  System.out.println(alternative.solverId() + " " + alternative.reason().description());
 }
 ```
 
@@ -818,7 +830,7 @@ in this table has a default implementation.
 
 | API                                                                 | Responsibility                                                                                                                  |
 | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `algorithm()`                                                       | Identifies the algorithm family. Defaults to `CUSTOM`.                                                                          |
+| `algorithm()`                                                       | Returns the bundled algorithm as an `Optional`. Custom solvers default to an empty value.                                                                          |
 | `solverId()`                                                        | Supplies the unique ID used by registration, planning and explicit selection.                                                   |
 | `capabilities()`                                                    | Declares the additional problem features the solver supports.                                                                   |
 | `supportsObjective(problem, objective)`                           | Checks whether the requested objective can be represented for this problem.                                                   |

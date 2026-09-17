@@ -14,6 +14,7 @@ import io.github.brayandm.matching.core.policies.AlgorithmPolicy;
 import io.github.brayandm.matching.core.policies.ObjectivePolicy;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 /** Solves integer matching problems with OR-Tools CP-SAT. */
@@ -22,8 +23,8 @@ public final class CpSatMatchingAlgorithm implements MatchingAlgorithm {
   public CpSatMatchingAlgorithm() {}
 
   @Override
-  public AlgorithmPolicy algorithm() {
-    return AlgorithmPolicy.CP_SAT;
+  public Optional<AlgorithmPolicy> algorithm() {
+    return Optional.of(AlgorithmPolicy.CP_SAT);
   }
 
   @Override
@@ -33,7 +34,7 @@ public final class CpSatMatchingAlgorithm implements MatchingAlgorithm {
 
   @Override
   public Set<Capability> capabilities() {
-    return algorithm().bundledCapabilities();
+    return AlgorithmPolicy.CP_SAT.bundledCapabilities();
   }
 
   @Override

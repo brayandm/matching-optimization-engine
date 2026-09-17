@@ -21,8 +21,8 @@ public final class HungarianMatchingAlgorithm implements MatchingAlgorithm {
   public HungarianMatchingAlgorithm() {}
 
   @Override
-  public AlgorithmPolicy algorithm() {
-    return AlgorithmPolicy.HUNGARIAN;
+  public Optional<AlgorithmPolicy> algorithm() {
+    return Optional.of(AlgorithmPolicy.HUNGARIAN);
   }
 
   @Override
@@ -32,7 +32,7 @@ public final class HungarianMatchingAlgorithm implements MatchingAlgorithm {
 
   @Override
   public Set<Capability> capabilities() {
-    return algorithm().bundledCapabilities();
+    return AlgorithmPolicy.HUNGARIAN.bundledCapabilities();
   }
 
   @Override

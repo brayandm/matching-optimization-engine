@@ -17,6 +17,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 /** OR-Tools adapter for solving matching as a mixed-integer program with HiGHS. */
@@ -25,8 +26,8 @@ public final class HighsMatchingAlgorithm implements MatchingAlgorithm {
   public HighsMatchingAlgorithm() {}
 
   @Override
-  public AlgorithmPolicy algorithm() {
-    return AlgorithmPolicy.HIGHS;
+  public Optional<AlgorithmPolicy> algorithm() {
+    return Optional.of(AlgorithmPolicy.HIGHS);
   }
 
   @Override
@@ -36,7 +37,7 @@ public final class HighsMatchingAlgorithm implements MatchingAlgorithm {
 
   @Override
   public Set<Capability> capabilities() {
-    return algorithm().bundledCapabilities();
+    return AlgorithmPolicy.HIGHS.bundledCapabilities();
   }
 
   @Override

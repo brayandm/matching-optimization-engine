@@ -45,7 +45,7 @@ class ScipMatchingAlgorithmTest {
               new SolveOptions()
                   .setAlgorithm(AlgorithmPolicy.SCIP)
                   .setObjective(MAXIMIZE_COVERAGE));
-      assertEquals(AlgorithmPolicy.SCIP, algorithm.algorithm());
+      assertEquals(AlgorithmPolicy.SCIP, algorithm.algorithm().orElseThrow());
       assertEquals(Status.OPTIMAL, solution.status());
       try (var result = solution.result().orElseThrow()) {
         assertEquals(Map.of("repeat", 2), result.selectedAssignmentCounts());

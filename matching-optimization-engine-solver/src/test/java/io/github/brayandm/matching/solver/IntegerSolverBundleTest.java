@@ -89,7 +89,7 @@ class IntegerSolverBundleTest {
 
     try (var session = engine.createMatchingSession()) {
       var options = new SolveOptions().setAlgorithm(policy).setTimeLimit(Duration.ZERO);
-      assertEquals(policy, session.plan(options).algorithm());
+      assertEquals(policy, session.plan(options).algorithm().orElseThrow());
       var interrupted = session.solve(options);
       assertEquals(Status.NOT_SOLVED, interrupted.status());
       assertTrue(interrupted.result().isEmpty());
@@ -143,7 +143,7 @@ class IntegerSolverBundleTest {
       var options = new SolveOptions().setObjective(COST);
       var cpSat =
           session.plan(options).alternatives().stream()
-              .filter(alternative -> alternative.algorithm() == AlgorithmPolicy.CP_SAT)
+              .filter(alternative -> alternative.algorithm().orElse(null) == AlgorithmPolicy.CP_SAT)
               .findFirst()
               .orElseThrow();
       assertEquals(RejectionReason.OBJECTIVE_UNSUPPORTED, cpSat.reason());
@@ -154,14 +154,17 @@ class IntegerSolverBundleTest {
           () -> session.plan(options.setAlgorithm(AlgorithmPolicy.CP_SAT)));
       assertEquals(
           AlgorithmPolicy.CP_SAT,
-          session.plan(options.setObjective(ObjectivePolicy.MAXIMIZE_COVERAGE)).algorithm());
+          session
+              .plan(options.setObjective(ObjectivePolicy.MAXIMIZE_COVERAGE))
+              .algorithm()
+              .orElseThrow());
     }
   }
 
   private static MatchingAlgorithm adapter(AlgorithmPolicy policy) {
     return ServiceLoader.load(MatchingAlgorithm.class).stream()
         .map(ServiceLoader.Provider::get)
-        .filter(solver -> solver.algorithm() == policy)
+        .filter(solver -> solver.algorithm().orElse(null) == policy)
         .findFirst()
         .orElseThrow();
   }

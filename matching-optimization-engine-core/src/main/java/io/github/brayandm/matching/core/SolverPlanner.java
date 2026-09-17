@@ -25,8 +25,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 final class SolverPlanner {
   private static final Set<AlgorithmPolicy> BUNDLED_POLICIES =
-      Collections.unmodifiableSet(
-          EnumSet.complementOf(EnumSet.of(AlgorithmPolicy.AUTO, AlgorithmPolicy.CUSTOM)));
+      Collections.unmodifiableSet(EnumSet.allOf(AlgorithmPolicy.class));
 
   private final Map<String, MatchingAlgorithm> registered = new ConcurrentHashMap<>();
 
@@ -38,40 +37,52 @@ final class SolverPlanner {
     var objective = options.getObjective();
     var required = problem.requiredCapabilities(objective);
     boolean timed = options.getTimeLimit().isPresent();
-    if (options.getSolver().isPresent()) {
-      var solver = options.getSolver().orElseThrow();
-      var candidate = assess(solverId(solver), solver, problem, required, objective, timed);
-      return select(required, objective, List.of(candidate), Set.of(), candidate.id());
-    }
-
-    var requested = options.getAlgorithm();
     var requestedId = options.getSolverId();
-    boolean automatic = requested == AlgorithmPolicy.AUTO && requestedId.isEmpty();
+    boolean automatic = options.isAutomaticSolverSelection();
     var allowed = options.getAllowedAlgorithms();
-    var selectedPolicies = automatic ? allowed : Set.of(requested);
-    var installed = new LinkedHashMap<>(registered);
-    for (var solver : ServiceLoader.load(MatchingAlgorithm.class)) {
-      add(installed, solverId(solver), solver);
+    var explicit = options.getExplicitSolvers();
+    var installed = new LinkedHashMap<String, MatchingAlgorithm>();
+    if (automatic || !allowed.isEmpty() || requestedId.isPresent()) {
+      installed.putAll(registered);
+      for (var solver : ServiceLoader.load(MatchingAlgorithm.class)) {
+        add(installed, solverId(solver), solver);
+      }
+      installed
+          .entrySet()
+          .removeIf(
+              entry ->
+                  requestedId.isPresent()
+                      ? !requestedId.orElseThrow().equals(entry.getKey())
+                      : !automatic
+                          && !entry.getValue().algorithm().map(allowed::contains).orElse(false));
+    }
+    for (var solver : automatic ? options.getAdditionalSolvers() : explicit) {
+      var id = solverId(solver);
+      if (installed.get(id) != solver) add(installed, id, solver);
     }
     var candidates =
         installed.entrySet().stream()
-            .filter(
-                entry ->
-                    requestedId.isPresent()
-                        ? requestedId.orElseThrow().equals(entry.getKey())
-                        : selectedPolicies.isEmpty()
-                            || selectedPolicies.contains(entry.getValue().algorithm()))
             .map(
                 entry ->
                     assess(entry.getKey(), entry.getValue(), problem, required, objective, timed))
             .sorted(
                 Comparator.comparingDouble(Candidate::estimate)
-                    .thenComparing(candidate -> candidate.solver().algorithm())
+                    .thenComparingInt(
+                        candidate ->
+                            candidate
+                                .solver()
+                                .algorithm()
+                                .map(AlgorithmPolicy::ordinal)
+                                .orElse(Integer.MAX_VALUE))
                     .thenComparing(Candidate::id))
             .toList();
-    var policiesInScope = allowed.isEmpty() ? BUNDLED_POLICIES : allowed;
-    var reportedPolicies = automatic ? policiesInScope : Set.<AlgorithmPolicy>of();
-    var description = allowed.isEmpty() ? requestedId.orElse(requested.name()) : allowed.toString();
+    var reportedPolicies = automatic ? BUNDLED_POLICIES : allowed;
+    var description = requestedId.orElse("automatic selection");
+    if (!automatic && requestedId.isEmpty()) {
+      var names = new ArrayList<>(allowed.stream().map(AlgorithmPolicy::name).toList());
+      explicit.forEach(solver -> names.add(solver.solverId()));
+      description = names.size() == 1 ? names.getFirst() : names.toString();
+    }
     return select(required, objective, candidates, reportedPolicies, description);
   }
 
@@ -86,7 +97,7 @@ final class SolverPlanner {
     }
     var winner = candidates.getFirst();
     if (winner.rejection() != null) {
-      if (reportedPolicies.isEmpty()) {
+      if (candidates.size() == 1 && reportedPolicies.size() <= 1) {
         String reason =
             winner.missing().isEmpty()
                 ? "was rejected because the " + winner.rejection().description()
@@ -135,10 +146,9 @@ final class SolverPlanner {
   private static String solverId(MatchingAlgorithm solver) {
     Objects.requireNonNull(solver, "solver");
     var id = Objects.requireNonNull(solver.solverId(), "solverId");
-    var algorithm = Objects.requireNonNull(solver.algorithm(), "algorithm");
-    if (id.isBlank() || algorithm == AlgorithmPolicy.AUTO) {
-      throw new IllegalArgumentException(
-          "A solver must have a nonblank ID and a concrete algorithm");
+    Objects.requireNonNull(solver.algorithm(), "algorithm");
+    if (id.isBlank()) {
+      throw new IllegalArgumentException("A solver must have a nonblank ID");
     }
     return id;
   }
@@ -201,7 +211,7 @@ final class SolverPlanner {
           .forEach(alternatives::add);
       if (!reportedPolicies.isEmpty()) {
         var installed = EnumSet.noneOf(AlgorithmPolicy.class);
-        candidates.forEach(candidate -> installed.add(candidate.solver().algorithm()));
+        candidates.forEach(candidate -> candidate.solver().algorithm().ifPresent(installed::add));
         for (var policy : reportedPolicies) {
           if (installed.contains(policy)) continue;
           alternatives.add(

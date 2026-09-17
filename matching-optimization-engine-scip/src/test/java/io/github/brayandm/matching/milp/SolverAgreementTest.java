@@ -42,9 +42,11 @@ class SolverAgreementTest {
       var options = new SolveOptions();
       assertThrows(
           IllegalArgumentException.class, () -> options.setTimeLimit(Duration.ofNanos(-1)));
+      var automatic = session.solve(options.setTimeLimit(Duration.ZERO));
+      assertEquals(Status.NOT_SOLVED, automatic.status());
+      assertTrue(automatic.result().isEmpty());
       for (var algorithm :
           List.of(
-              AlgorithmPolicy.AUTO,
               AlgorithmPolicy.HOPCROFT_KARP,
               AlgorithmPolicy.HUNGARIAN,
               AlgorithmPolicy.MIN_COST_MAX_FLOW,
@@ -194,7 +196,7 @@ class SolverAgreementTest {
           AlgorithmPolicy.MIN_COST_MAX_FLOW,
           AlgorithmPolicy.SCIP);
       var rejected = session.plan(cost).alternatives().getLast();
-      assertEquals(AlgorithmPolicy.HOPCROFT_KARP, rejected.algorithm());
+      assertEquals(AlgorithmPolicy.HOPCROFT_KARP, rejected.algorithm().orElseThrow());
       assertEquals(RejectionReason.MISSING_CAPABILITIES, rejected.reason());
       assertEquals(Set.of(Capability.ASSIGNMENT_CANDIDATE_COSTS), rejected.missingCapabilities());
       assertTrue(rejected.estimatedComplexity().isEmpty());
@@ -215,7 +217,7 @@ class SolverAgreementTest {
           new io.github.brayandm.matching.core.AssignmentCandidate<>(
               "group", Set.of(0, 1), Set.of(0), 0));
       var groupPlan = session.plan(cost);
-      assertEquals(AlgorithmPolicy.SCIP, groupPlan.algorithm());
+      assertEquals(AlgorithmPolicy.SCIP, groupPlan.algorithm().orElseThrow());
       assertEquals(5, groupPlan.alternatives().size());
       assertTrue(
           groupPlan.alternatives().stream()
@@ -238,9 +240,9 @@ class SolverAgreementTest {
     var engine = new MatchingEngine<Integer, String, Integer, String, String>(v -> v, v -> v);
     try (var session = engine.createMatchingSession()) {
       var plan = session.plan(new SolveOptions());
-      assertEquals(AlgorithmPolicy.HOPCROFT_KARP, plan.algorithm());
+      assertEquals(AlgorithmPolicy.HOPCROFT_KARP, plan.algorithm().orElseThrow());
       var tied = plan.alternatives().getFirst();
-      assertEquals(AlgorithmPolicy.HUNGARIAN, tied.algorithm());
+      assertEquals(AlgorithmPolicy.HUNGARIAN, tied.algorithm().orElseThrow());
       assertEquals(RejectionReason.TIE_BREAK, tied.reason());
       assertEquals(plan.estimatedSeconds(), tied.estimatedSeconds().orElseThrow());
     }
@@ -263,7 +265,9 @@ class SolverAgreementTest {
     assertEquals(lowest, automatic.estimatedComplexity());
     assertEquals(lowest / 1_000_000_000.0, automatic.estimatedSeconds());
     assertEquals("Intel Core Ultra 7 258V", automatic.calibrationCpu().orElseThrow());
-    assertTrue(Stream.of(eligible).anyMatch(algorithm -> algorithm == automatic.algorithm()));
+    assertTrue(
+        Stream.of(eligible)
+            .anyMatch(algorithm -> algorithm == automatic.algorithm().orElseThrow()));
     var compatible =
         automatic.alternatives().stream()
             .filter(Alternative::installed)

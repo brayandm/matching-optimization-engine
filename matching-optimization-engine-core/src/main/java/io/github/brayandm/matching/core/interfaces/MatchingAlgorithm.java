@@ -20,9 +20,9 @@ public interface MatchingAlgorithm {
     return Optional.empty();
   }
 
-  /** {@return the algorithm implemented by this adapter} */
-  default AlgorithmPolicy algorithm() {
-    return AlgorithmPolicy.CUSTOM;
+  /** {@return the bundled algorithm implemented by this adapter, when applicable} */
+  default Optional<AlgorithmPolicy> algorithm() {
+    return Optional.empty();
   }
 
   /**
@@ -32,8 +32,7 @@ public interface MatchingAlgorithm {
    * @return the nonblank adapter ID
    */
   default String solverId() {
-    var policy = algorithm();
-    return policy == AlgorithmPolicy.CUSTOM ? getClass().getName() : policy.id();
+    return algorithm().map(AlgorithmPolicy::id).orElseGet(() -> getClass().getName());
   }
 
   /** {@return whether the adapter supports finite solve deadlines} */
@@ -130,7 +129,7 @@ public interface MatchingAlgorithm {
   default <LID, RID, CID> Solution<CID> solve(
       Problem<LID, RID, CID> problem, ObjectivePolicy objective, SolveDeadline deadline) {
     if (deadline.remainingNanos() != Long.MAX_VALUE) {
-      throw new UnsupportedSolverException(algorithm() + " does not support a solve time limit");
+      throw new UnsupportedSolverException(solverId() + " does not support a solve time limit");
     }
     return solve(problem, objective);
   }

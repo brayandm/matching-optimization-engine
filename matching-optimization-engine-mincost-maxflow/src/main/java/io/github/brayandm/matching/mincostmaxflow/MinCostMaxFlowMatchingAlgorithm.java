@@ -25,8 +25,8 @@ public final class MinCostMaxFlowMatchingAlgorithm implements MatchingAlgorithm 
   public MinCostMaxFlowMatchingAlgorithm() {}
 
   @Override
-  public AlgorithmPolicy algorithm() {
-    return AlgorithmPolicy.MIN_COST_MAX_FLOW;
+  public Optional<AlgorithmPolicy> algorithm() {
+    return Optional.of(AlgorithmPolicy.MIN_COST_MAX_FLOW);
   }
 
   @Override
@@ -36,7 +36,7 @@ public final class MinCostMaxFlowMatchingAlgorithm implements MatchingAlgorithm 
 
   @Override
   public Set<Capability> capabilities() {
-    return algorithm().bundledCapabilities();
+    return AlgorithmPolicy.MIN_COST_MAX_FLOW.bundledCapabilities();
   }
 
   @Override

@@ -4,10 +4,8 @@ import io.github.brayandm.matching.core.interfaces.MatchingAlgorithm.Capability;
 import java.util.Locale;
 import java.util.Set;
 
-/** Algorithms for the matching solver API. */
+/** Algorithms implemented by bundled solver adapters. */
 public enum AlgorithmPolicy {
-  /** Chooses the compatible installed algorithm with the lowest estimated work. */
-  AUTO,
   /** Solves unit-capacity pair assignments by maximizing cardinality. */
   HOPCROFT_KARP,
   /** Solves pair assignments using min-cost max-flow. */
@@ -19,9 +17,7 @@ public enum AlgorithmPolicy {
   /** Solves matching as an integer program with OR-Tools CP-SAT. */
   CP_SAT,
   /** Solves matching as a mixed-integer program with HiGHS. */
-  HIGHS,
-  /** Identifies an adapter outside the bundled policies in an execution plan. */
-  CUSTOM;
+  HIGHS;
 
   /** {@return the lowercase, hyphenated ID corresponding to this policy} */
   public String id() {
@@ -31,11 +27,11 @@ public enum AlgorithmPolicy {
   /**
    * Reports the feature set of this policy's bundled adapter.
    *
-   * @return the bundled adapter's capabilities, or an empty set for automatic selection
+   * @return the bundled adapter's capabilities
    */
   public Set<Capability> bundledCapabilities() {
     return switch (this) {
-      case AUTO, CUSTOM, HOPCROFT_KARP -> Set.of();
+      case HOPCROFT_KARP -> Set.of();
       case HUNGARIAN -> Set.of(Capability.ASSIGNMENT_CANDIDATE_COSTS, Capability.NODE_PRIORITIES);
       case MIN_COST_MAX_FLOW ->
           Set.of(

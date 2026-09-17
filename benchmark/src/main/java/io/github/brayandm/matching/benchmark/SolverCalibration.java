@@ -54,6 +54,7 @@ public final class SolverCalibration {
     System.out.println(
         "algorithm\tworkload\tcandidates\titerations\testimatedOperations\tmedianNanos\tratio");
     for (var solver : solvers) {
+      var algorithm = solver.algorithm().orElseThrow();
       var ratios = new ArrayList<Double>();
       for (var workload : workloads) {
         var required = workload.problem().requiredCapabilities(workload.objective());
@@ -72,7 +73,7 @@ public final class SolverCalibration {
         System.out.printf(
             Locale.ROOT,
             "%s\t%s\t%d\t%d\t%.6g\t%.6g\t%.6g%n",
-            solver.algorithm(),
+            algorithm,
             workload.name(),
             workload.problem().assignmentCandidates().size(),
             iterations,
@@ -81,7 +82,7 @@ public final class SolverCalibration {
             ratio);
       }
       double multiplier = median(ratios.stream().mapToDouble(Double::doubleValue).toArray());
-      System.out.printf(Locale.ROOT, "MULTIPLIER\t%s\t%.8g%n", solver.algorithm(), multiplier);
+      System.out.printf(Locale.ROOT, "MULTIPLIER\t%s\t%.8g%n", algorithm, multiplier);
     }
     System.out.printf(Locale.ROOT, "CHECKSUM\t%d%n", consumed);
   }

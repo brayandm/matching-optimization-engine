@@ -13,7 +13,7 @@ import java.util.Set;
 /**
  * The solver selected for a session and the inputs to that decision.
  *
- * @param algorithm the selected algorithm
+ * @param algorithm the selected bundled algorithm, when applicable
  * @param objective the objective being planned
  * @param requiredCapabilities the features the algorithm must support
  * @param estimatedComplexity the selected adapter's calibrated work estimate
@@ -23,7 +23,7 @@ import java.util.Set;
  * @param solverId the selected adapter's stable identifier
  */
 public record MatchingPlan(
-    AlgorithmPolicy algorithm,
+    Optional<AlgorithmPolicy> algorithm,
     ObjectivePolicy objective,
     Set<Capability> requiredCapabilities,
     double estimatedComplexity,
@@ -32,6 +32,7 @@ public record MatchingPlan(
     String solverId) {
   /** Copies the required capabilities and alternatives. */
   public MatchingPlan {
+    Objects.requireNonNull(algorithm);
     requiredCapabilities = Set.copyOf(requiredCapabilities);
     Objects.requireNonNull(calibrationCpu);
     alternatives = List.copyOf(alternatives);
@@ -93,7 +94,7 @@ public record MatchingPlan(
       Optional<String> calibrationCpu,
       List<Alternative> alternatives) {
     this(
-        algorithm,
+        Optional.of(algorithm),
         objective,
         requiredCapabilities,
         estimatedComplexity,
@@ -158,11 +159,16 @@ public record MatchingPlan(
    * @return the formatted plan
    */
   public String toString(TimeFormat format) {
+    var solverLabel =
+        algorithm.filter(policy -> policy.id().equals(solverId)).isPresent()
+            ? "algorithm"
+            : "solverId";
     var summary =
         String.format(
             Locale.ROOT,
-            "MatchingPlan[algorithm=%s, objective=%s, requiredCapabilities=%s, "
+            "MatchingPlan[%s=%s, objective=%s, requiredCapabilities=%s, "
                 + "estimatedTime=%s, estimatedSeconds=%.4g, estimatedComplexity=%.4g, calibrationCpu=%s]",
+            solverLabel,
             displayAlgorithm(algorithm, solverId),
             objective,
             requiredCapabilities.stream().sorted().toList(),
@@ -215,7 +221,7 @@ public record MatchingPlan(
   /**
    * An algorithm considered by the planner and the reason it was rejected.
    *
-   * @param algorithm the rejected algorithm
+   * @param algorithm the rejected bundled algorithm, when applicable
    * @param reason the reason it was rejected
    * @param missingCapabilities the required capabilities absent from the installed adapter, or from
    *     the bundled adapter when it is not installed
@@ -225,7 +231,7 @@ public record MatchingPlan(
    * @param solverId the alternative adapter's stable identifier
    */
   public record Alternative(
-      AlgorithmPolicy algorithm,
+      Optional<AlgorithmPolicy> algorithm,
       RejectionReason reason,
       Set<Capability> missingCapabilities,
       OptionalDouble estimatedComplexity,
@@ -233,6 +239,7 @@ public record MatchingPlan(
       String solverId) {
     /** Copies the missing capabilities and validates the optional values. */
     public Alternative {
+      Objects.requireNonNull(algorithm);
       missingCapabilities = Set.copyOf(missingCapabilities);
       Objects.requireNonNull(estimatedComplexity);
       Objects.requireNonNull(calibrationCpu);
@@ -264,7 +271,7 @@ public record MatchingPlan(
         OptionalDouble estimatedComplexity,
         Optional<String> calibrationCpu) {
       this(
-          algorithm,
+          Optional.of(algorithm),
           reason,
           missingCapabilities,
           estimatedComplexity,
@@ -327,8 +334,12 @@ public record MatchingPlan(
     }
   }
 
-  private static String displayAlgorithm(AlgorithmPolicy algorithm, String solverId) {
-    return algorithm.id().equals(solverId) ? algorithm.name() : solverId;
+  @SuppressWarnings("OptionalUsedAsFieldOrParameterType") // Matches the record component type.
+  private static String displayAlgorithm(Optional<AlgorithmPolicy> algorithm, String solverId) {
+    return algorithm
+        .filter(policy -> policy.id().equals(solverId))
+        .map(AlgorithmPolicy::name)
+        .orElse(solverId);
   }
 
   private enum EstimateUnit {

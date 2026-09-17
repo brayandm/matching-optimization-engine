@@ -45,16 +45,16 @@ class HungarianCorpusTest {
       var options =
           new SolveOptions().setObjective(ObjectivePolicy.MAXIMIZE_COVERAGE_THEN_MINIMIZE_COST);
       var plan = session.plan(options);
-      assertEquals(AlgorithmPolicy.HUNGARIAN, plan.algorithm());
+      assertEquals(AlgorithmPolicy.HUNGARIAN, plan.algorithm().orElseThrow());
       assertEquals(5, plan.alternatives().size());
       var absentFlow = plan.alternatives().getFirst();
-      assertEquals(AlgorithmPolicy.MIN_COST_MAX_FLOW, absentFlow.algorithm());
+      assertEquals(AlgorithmPolicy.MIN_COST_MAX_FLOW, absentFlow.algorithm().orElseThrow());
       assertEquals(RejectionReason.NOT_INSTALLED, absentFlow.reason());
       assertTrue(absentFlow.compatible());
       assertTrue(absentFlow.estimatedSeconds().isEmpty());
 
       var absentHopcroftKarp = plan.alternatives().getLast();
-      assertEquals(AlgorithmPolicy.HOPCROFT_KARP, absentHopcroftKarp.algorithm());
+      assertEquals(AlgorithmPolicy.HOPCROFT_KARP, absentHopcroftKarp.algorithm().orElseThrow());
       assertEquals(RejectionReason.NOT_INSTALLED, absentHopcroftKarp.reason());
       assertFalse(absentHopcroftKarp.installed());
       assertFalse(absentHopcroftKarp.compatible());
@@ -70,7 +70,7 @@ class HungarianCorpusTest {
           session.plan(
               options.setAllowedAlgorithms(
                   Set.of(AlgorithmPolicy.HUNGARIAN, AlgorithmPolicy.MIN_COST_MAX_FLOW)));
-      assertEquals(AlgorithmPolicy.HUNGARIAN, restricted.algorithm());
+      assertEquals(AlgorithmPolicy.HUNGARIAN, restricted.algorithm().orElseThrow());
       assertEquals(List.of(absentFlow), restricted.alternatives());
     }
   }

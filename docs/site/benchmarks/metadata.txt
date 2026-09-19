@@ -1,0 +1,12 @@
+date=2026-11-30T19:04:22.224946727Z
+cpu=Intel(R) Core(TM) Ultra 7 258V
+processors=8
+os=Linux amd64
+java=21.0.13.1+2-LTS
+heap_mib=3072
+seed=4271
+h3_resolution=9
+city_cells={MADRID=2611, BARCELONA=1211, VALENCIA=1120, SEVILLA=1027, ZARAGOZA=817, BILBAO=721}
+warmup=12
+hotspot_percent=25
+time_limit_ms=750

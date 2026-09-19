@@ -13,6 +13,7 @@ capacity reserved by its result.
 - [Custom solvers](#write-your-own-solver)
 - [Domain examples](#work-with-domain-objects)
 - [Advanced example](#advanced-example)
+- [Delivery dispatch benchmark](#delivery-dispatch-benchmark)
 - [Local development](#try-a-local-development-build)
 
 ## Write your first match
@@ -751,7 +752,7 @@ estimates such as `240 µs`, `3.2 s`, or `12 min`. Months and years use an
 average 365.25-day year. `plan.calibrationCpu()` reports the hardware used for
 calibration. Hopcroft–Karp, Hungarian, min-cost max-flow, and SCIP were measured
 on an Intel Core Ultra 7 258V. CP-SAT and HiGHS currently use uncalibrated
-heuristics. See the [benchmark report](benchmark/README.md) for the workloads and measurements.
+heuristics. See the [benchmark report](matching-optimization-engine-benchmark/README.md) for the workloads and measurements.
 
 Use `algorithm()`, `solverId()`, `objective()`, `requiredCapabilities()`,
 `estimatedComplexity()`, `estimatedSeconds()`, `formattedEstimatedTime()`,
@@ -1161,6 +1162,29 @@ class DispatchExample {
   }
 }
 ```
+
+## Delivery dispatch benchmark
+
+The synthetic delivery platform covers Madrid, Barcelona, Valencia, Sevilla,
+Zaragoza, and Bilbao at a single H3 resolution. Couriers and orders use
+seeded positions, with merchant pickups and customer drop-offs. Each worker
+maximizes deliveries and minimizes estimated time to drop-off, then claims
+assignments one by one.
+
+This run measured 54 trials of 64 requests on an Intel Core Ultra 7 258V,
+with 1, 4, or 8 workers.
+
+| Scenario at largest tested worker count | Most accepted claims/s | Claims/s | p95 request (ms) |
+| --- | --- | ---: | ---: |
+| 30,000/side · capacity 1 · 8 workers | Hungarian | 11,609 | 15.85 |
+| 30,000/side · capacity 3 · 8 workers | Min-cost max-flow | 13,458 | 9.80 |
+| 100,000/side · capacity 1 · 8 workers | Hungarian | 10,659 | 38.89 |
+| 100,000/side · capacity 3 · 8 workers | Min-cost max-flow | 4,731 | 139.00 |
+
+The [full report](https://brayandm.github.io/matching-optimization-engine/benchmarks/)
+includes all worker counts, solver statuses, latency charts, and the synthetic
+CSV samples. The [benchmark module](matching-optimization-engine-benchmark/README.md#delivery-dispatch)
+documents the ETA formula and how to reproduce the measurements.
 
 ## Try a local development build
 

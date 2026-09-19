@@ -18,7 +18,7 @@ import java.util.Set;
 
 /** Solves capacitated pair assignments as a minimum-cost flow with lower bounds. */
 public final class MinCostMaxFlowMatchingAlgorithm implements MatchingAlgorithm {
-  // See benchmark/README.md for the calibration method and measurements.
+  // See the benchmark module README for the calibration method and measurements.
   private static final double COMPLEXITY_MULTIPLIER = 7.69;
 
   /** Creates a stateless adapter. */

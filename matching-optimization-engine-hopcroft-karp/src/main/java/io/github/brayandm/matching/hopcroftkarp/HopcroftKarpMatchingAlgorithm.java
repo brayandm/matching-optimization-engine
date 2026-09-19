@@ -16,7 +16,7 @@ import java.util.Set;
 
 /** Maximizes cardinality on a bipartite graph through shortest augmenting paths. */
 public final class HopcroftKarpMatchingAlgorithm implements MatchingAlgorithm {
-  // See benchmark/README.md for the calibration method and measurements.
+  // See the benchmark module README for the calibration method and measurements.
   private static final double COMPLEXITY_MULTIPLIER = 34.0;
 
   /** Creates a stateless adapter. */

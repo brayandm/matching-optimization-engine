@@ -1,0 +1,160 @@
+# Matching Optimization Engine benchmarks
+
+## Delivery dispatch
+
+Each trial creates one engine for a synthetic delivery platform covering
+Madrid, Barcelona, Valencia, Sevilla, Zaragoza, and Bilbao. Each city has a
+fixed service area around its center. Coastal areas use approximate inland
+cutoffs. All cells use H3 resolution 9, with a global mean area of about
+0.105 km². The same cells are used at every measured population size.
+
+A seeded generator places couriers with bikes, e-bikes, and scooters across
+those areas. It creates pickup points at recurring synthetic merchants and
+chooses a nearby drop-off in the same service area. The generator favors
+short delivery trips and assigns remaining prep times to some orders.
+City weights, speeds, service areas, and prep times are synthetic workload
+parameters.
+
+A worker draws a random cell and looks up orders by their pickup location.
+It looks up couriers in the center and its immediate neighbors, restricted
+to the service area. Some requests use central cells so concurrent workers
+can compete for the same orders.
+
+The worker uses indexed IDs with `PER_ELEMENT_LOCK` and creates pair candidates
+for the captured nodes. Every solver maximizes deliveries, then minimizes
+the sum of estimated seconds to drop-off.
+
+```text
+delivery ETA = max(courier-to-pickup travel, remaining merchant prep)
+             + 40 s at pickup + pickup-to-drop-off travel + 75 s at drop-off
+
+travel time = straight-line distance × city detour factor ÷ vehicle speed
+```
+
+Speeds are 14, 19, and 24 km/h for bikes, e-bikes, and scooters. City detour
+factors range from 1.20 to 1.32. These are dispatch estimates based on a
+synthetic model. Reported solver latency measures actual computation time.
+Pair-only runs compare Hungarian, min-cost max-flow, SCIP, CP-SAT, and HiGHS.
+The capacity scenario lets a courier claim several deliveries, each scored
+as a separate pair. Every order can be claimed once in either scenario.
+
+The engine uses `MANUAL_CONSUME`. Each worker tries
+`MatchingResult.consume(candidateId)` for each proposed pair and continues
+after a rejection. Accepted pairs consume capacity for the rest of the trial.
+The runner checks that no order was accepted twice and that no courier
+exceeded capacity.
+
+### Run on your machine
+
+```sh
+./gradlew :matching-optimization-engine-benchmark:courierBenchmark \
+  --args='--populations=30000,100000 --workers=1,4,8 --requests=64 --warmup=12 --time-limit-ms=750'
+```
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `--populations` | `100000` | Comma-separated counts **per side** |
+| `--workers` | `1,4,8` | Comma-separated worker counts |
+| `--requests` | `160` | Total cell requests per trial across the workers |
+| `--repeats` | `1` | Independent trials per configuration |
+| `--courier-capacity` | `3` | Courier capacity for the multi-order scenario |
+| `--cities` | `all` | Comma-separated city names such as `MADRID,BARCELONA` |
+| `--sample-size` | `200` | Maximum number of example couriers and deliveries exported per side |
+| `--hotspot-percent` | `25` | Percentage of requests drawn from the shared hotspot |
+| `--time-limit-ms` | `1500` | Solver budget per request |
+| `--warmup` | `16` | Requests on a separate small engine before each measured trial |
+| `--seed` | `4271` | Base seed for positions and cell requests |
+| `--solvers` | `all` | Comma-separated `AlgorithmPolicy` names or all five |
+| `--output` | `build/reports/courier` | CSV and hardware metadata directory, relative to this module |
+
+Pass `-PcourierHeap=4g` to change the default 3 GiB maximum Java heap.
+Each repeat uses the same seed for every solver at a given configuration.
+Worker scheduling and which claim wins a conflict can vary. Initial population
+load is timed separately. Request throughput includes empty queries.
+Report comparisons should include accepted claims, conflicts, empty queries,
+solver outcomes, and p95 latency. Higher populations increase the number
+of couriers and orders in the same service areas.
+
+### Generate and publish the report
+
+Install Matplotlib in your Python environment and render the static report:
+
+```sh
+python3 -m pip install matplotlib
+python3 matching-optimization-engine-benchmark/report/courier_report.py
+```
+
+The script writes the HTML, two PNG charts, a Markdown summary, underlying
+CSV, synthetic courier and delivery samples, and run metadata to `matching-optimization-engine-benchmark/build/reports/courier-site`.
+Pass `--input` to read a different run or `--output docs/site/benchmarks` to
+refresh the version included in GitHub Pages. The documentation build copies
+the measured snapshot without rerunning the benchmark on CI.
+
+View the site locally:
+
+```sh
+./gradlew documentationSite
+python3 -m http.server 8001 --bind 127.0.0.1 --directory build/site
+```
+
+Open `/benchmarks/` on the local server. The Markdown summary is ready to
+copy into the root README. The published snapshot and the original data are
+also available in [docs/site/benchmarks](../docs/site/benchmarks).
+
+## Solver complexity calibration
+
+The planner compares estimated work on a scale of **one billion reference
+operations per second**. Each adapter supplies an operation estimate and a
+measured multiplier.
+
+```text
+multiplier         = measuredSeconds / (estimatedOperations / 1_000_000_000)
+                    = measuredNanoseconds / estimatedOperations
+estimateComplexity = estimatedOperations * multiplier
+estimatedSeconds   = estimateComplexity / 1_000_000_000
+```
+
+For example, an estimate of 1,000,000 operations predicts 1 ms on the reference
+scale. If the solve takes 1 second, the multiplier is 1,000.
+
+## Measurements
+
+Measured on 2026-11-28 with an Intel Core Ultra 7 258V, Linux 7.0.0-44-generic,
+Temurin JDK 21.0.13.1, a 512 MiB JVM heap, and OR-Tools 9.15.6755 for SCIP.
+
+| Adapter           | Workloads |     JVM 1 |     JVM 2 |     JVM 3 | Multiplier in code |
+| ----------------- | --------: | --------: | --------: | --------: | -----------------: |
+| Hopcroft–Karp     |         6 |   34.6242 |   26.7294 |   34.0082 |               34.0 |
+| Hungarian         |        10 |   3.48365 |   3.95805 |   3.97039 |               3.96 |
+| Min-cost max-flow |        12 |   7.69205 |   7.50445 |   7.86915 |               7.69 |
+| SCIP (MIP)        |        13 | 0.0006313 | 0.0005987 | 0.0005808 |           0.000599 |
+
+The benchmark builds deterministic sparse, dense, and rectangular bipartite
+problems with 16–100 nodes per side. It includes coverage-only, weighted,
+capacitated, and atomic group workloads. Each adapter runs every compatible
+workload. Each solve must report `OPTIMAL`.
+
+For each workload, the runner selects a batch size targeting at least 25 ms
+(up to 8,192 solves per batch), runs four warm-up batches, and records the
+median per-solve time across seven measured batches in [results.tsv](results.tsv).
+The timed portion includes the adapter building its model and returning its
+result. Workload generation, session planning, reservations, and JVM startup
+are outside the measurement. Each invocation starts a new JVM and warms up its
+native libraries before measuring.
+
+The value for each JVM is the median of that adapter's
+`medianNanos / estimatedOperations` ratios. The source constant is the median
+across the three JVMs, rounded to three significant digits. The multiplier
+depends on both the workload mix and the adapter's formula. In particular,
+SCIP's fourth-power operation estimate is a ranking heuristic and can predict
+different magnitudes from measured runtime, especially for unusual group
+workloads. Machine load and JVM behavior also affect these numbers.
+
+## Reproduce
+
+Run this command in three separate invocations under similar load and take the
+median of the printed `MULTIPLIER` values for each adapter.
+
+```bash
+./gradlew :matching-optimization-engine-benchmark:calibrate --console=plain
+```

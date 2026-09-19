@@ -14,7 +14,7 @@ import java.util.Set;
 
 /** Solves rectangular unit-capacity assignment with optional unmatched rows. */
 public final class HungarianMatchingAlgorithm implements MatchingAlgorithm {
-  // See benchmark/README.md for the calibration method and measurements.
+  // See the benchmark module README for the calibration method and measurements.
   private static final double COMPLEXITY_MULTIPLIER = 3.96;
 
   /** Creates a stateless adapter. */

@@ -14,6 +14,16 @@ dependencies {
     implementation(project(":matching-optimization-engine-hungarian"))
     implementation(project(":matching-optimization-engine-mincost-maxflow"))
     implementation(project(":matching-optimization-engine-scip"))
+    runtimeOnly(project(":matching-optimization-engine-cp-sat"))
+    runtimeOnly(project(":matching-optimization-engine-highs"))
+    implementation("com.uber:h3:4.3.2")
+    testImplementation(platform("org.junit:junit-bom:6.0.0"))
+    testImplementation("org.junit.jupiter:junit-jupiter")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+}
+
+tasks.test {
+    useJUnitPlatform()
 }
 
 java {
@@ -42,4 +52,17 @@ tasks.register<JavaExec>("calibrate") {
     mainClass.set("io.github.brayandm.matching.benchmark.SolverCalibration")
     minHeapSize = "512m"
     maxHeapSize = "512m"
+}
+
+
+tasks.register<JavaExec>("courierBenchmark") {
+    group = "verification"
+    description = "Measures concurrent courier and order matching over H3 cells."
+    dependsOn(tasks.classes)
+    javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass.set("io.github.brayandm.matching.benchmark.CourierBenchmark")
+    minHeapSize = "256m"
+    maxHeapSize = providers.gradleProperty("courierHeap").orElse("3g").get()
+    workingDir = projectDir
 }

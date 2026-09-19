@@ -20,7 +20,7 @@ import java.util.Set;
 
 /** OR-Tools adapter for solving matching as a mixed-integer program with SCIP. */
 public final class ScipMatchingAlgorithm implements MatchingAlgorithm {
-  // See benchmark/README.md for the calibration method and measurements.
+  // See the benchmark module README for the calibration method and measurements.
   private static final double COMPLEXITY_MULTIPLIER = 0.000599;
 
   /** Creates a stateless adapter. */

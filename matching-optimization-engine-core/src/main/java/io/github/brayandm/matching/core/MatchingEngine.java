@@ -24,7 +24,6 @@ import io.github.brayandm.matching.core.policies.ExhaustedNodePolicy;
 import io.github.brayandm.matching.core.policies.MissingNodePolicy;
 import io.github.brayandm.matching.core.policies.SnapshotLockPolicy;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -36,6 +35,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
+import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -59,6 +59,8 @@ public final class MatchingEngine<
   private final NodeRegistry<RID, B> rightNodes;
   private final ConcurrentHashMap<CID, AssignmentCandidate<LID, RID, CID>> assignmentCandidates =
       new ConcurrentHashMap<>();
+  private final AssignmentCandidateIndex<LID, RID, CID> assignmentCandidateIndex =
+      new AssignmentCandidateIndex<>();
 
   /**
    * Creates an empty engine.
@@ -96,6 +98,136 @@ public final class MatchingEngine<
    */
   public void registerSolver(MatchingAlgorithm solver) {
     solverPlanner.register(solver);
+  }
+
+  /**
+   * Creates a hash index for left nodes and populates it from existing values. The name is unique
+   * on this side. The extractor must be side effect free and return stable, nonnull keys.
+   *
+   * @param <K> index key type
+   * @param name the nonblank index name
+   * @param keyExtractor the function that reads the key from a stored value
+   * @throws IllegalArgumentException if the name is blank or already used on this side
+   */
+  public <K> void createLeftHashIndex(String name, Function<? super A, ? extends K> keyExtractor) {
+    leftNodes.createIndex(name, keyExtractor, null);
+  }
+
+  /**
+   * Creates an ordered index for left nodes using the natural order of its keys.
+   *
+   * @param <K> index key type
+   * @param name the nonblank index name, unique on this side
+   * @param keyExtractor a side effect free function returning stable, nonnull keys
+   * @throws IllegalArgumentException if the name is blank or already used on this side
+   */
+  public <K extends Comparable<? super K>> void createLeftOrderedIndex(
+      String name, Function<? super A, ? extends K> keyExtractor) {
+    createLeftOrderedIndex(name, keyExtractor, Comparator.naturalOrder());
+  }
+
+  /**
+   * Creates and populates an ordered index for left nodes using a custom key order.
+   *
+   * @param <K> index key type
+   * @param name the nonblank index name, unique on this side
+   * @param keyExtractor a side effect free function returning stable, nonnull keys
+   * @param order the comparator that defines key order and equality for the index
+   * @throws IllegalArgumentException if the name is blank or already used on this side
+   */
+  public <K> void createLeftOrderedIndex(
+      String name, Function<? super A, ? extends K> keyExtractor, Comparator<? super K> order) {
+    leftNodes.createIndex(name, keyExtractor, Objects.requireNonNull(order, "order"));
+  }
+
+  /**
+   * Looks up exact keys in a hash or ordered index on the left side.
+   *
+   * @param name the index name
+   * @param keys the nonnull keys to look up
+   * @return an immutable set of matching node IDs
+   * @throws IllegalArgumentException if the index is unknown or an ordered key is incompatible
+   */
+  public Set<LID> findLeftIdsByIndex(String name, Set<?> keys) {
+    return leftNodes.indexes.find(name, keys);
+  }
+
+  /**
+   * Looks up left nodes with keys in the inclusive range of an ordered index.
+   *
+   * @param name the ordered index name
+   * @param from the inclusive lower key according to the index order
+   * @param to the inclusive upper key according to the index order
+   * @return an immutable set of matching node IDs
+   * @throws IllegalArgumentException if the index or range is invalid
+   */
+  public Set<LID> findLeftIdsByIndex(String name, Object from, Object to) {
+    return leftNodes.indexes.find(name, from, to);
+  }
+
+  /**
+   * Creates a hash index for right nodes and populates it from existing values. The name is unique
+   * on this side. The extractor must be side effect free and return stable, nonnull keys.
+   *
+   * @param <K> index key type
+   * @param name the nonblank index name
+   * @param keyExtractor the function that reads the key from a stored value
+   * @throws IllegalArgumentException if the name is blank or already used on this side
+   */
+  public <K> void createRightHashIndex(String name, Function<? super B, ? extends K> keyExtractor) {
+    rightNodes.createIndex(name, keyExtractor, null);
+  }
+
+  /**
+   * Creates an ordered index for right nodes using the natural order of its keys.
+   *
+   * @param <K> index key type
+   * @param name the nonblank index name, unique on this side
+   * @param keyExtractor a side effect free function returning stable, nonnull keys
+   * @throws IllegalArgumentException if the name is blank or already used on this side
+   */
+  public <K extends Comparable<? super K>> void createRightOrderedIndex(
+      String name, Function<? super B, ? extends K> keyExtractor) {
+    createRightOrderedIndex(name, keyExtractor, Comparator.naturalOrder());
+  }
+
+  /**
+   * Creates and populates an ordered index for right nodes using a custom key order.
+   *
+   * @param <K> index key type
+   * @param name the nonblank index name, unique on this side
+   * @param keyExtractor a side effect free function returning stable, nonnull keys
+   * @param order the comparator that defines key order and equality for the index
+   * @throws IllegalArgumentException if the name is blank or already used on this side
+   */
+  public <K> void createRightOrderedIndex(
+      String name, Function<? super B, ? extends K> keyExtractor, Comparator<? super K> order) {
+    rightNodes.createIndex(name, keyExtractor, Objects.requireNonNull(order, "order"));
+  }
+
+  /**
+   * Looks up exact keys in a hash or ordered index on the right side.
+   *
+   * @param name the index name
+   * @param keys the nonnull keys to look up
+   * @return an immutable set of matching node IDs
+   * @throws IllegalArgumentException if the index is unknown or an ordered key is incompatible
+   */
+  public Set<RID> findRightIdsByIndex(String name, Set<?> keys) {
+    return rightNodes.indexes.find(name, keys);
+  }
+
+  /**
+   * Looks up right nodes with keys in the inclusive range of an ordered index.
+   *
+   * @param name the ordered index name
+   * @param from the inclusive lower key according to the index order
+   * @param to the inclusive upper key according to the index order
+   * @return an immutable set of matching node IDs
+   * @throws IllegalArgumentException if the index or range is invalid
+   */
+  public Set<RID> findRightIdsByIndex(String name, Object from, Object to) {
+    return rightNodes.indexes.find(name, from, to);
   }
 
   /**
@@ -264,7 +396,7 @@ public final class MatchingEngine<
    * @throws NodeDeletionInProgressException if deletion is already in progress
    */
   public void deleteLeftNode(LID id, NodeDeletionOptions options) {
-    deleteNode(id, leftNodes, AssignmentCandidate::leftIds, options);
+    deleteNode(id, leftNodes, assignmentCandidateIndex::forEachLeft, options);
   }
 
   /**
@@ -291,7 +423,7 @@ public final class MatchingEngine<
    * @throws NodeDeletionInProgressException if deletion is already in progress
    */
   public void deleteRightNode(RID id, NodeDeletionOptions options) {
-    deleteNode(id, rightNodes, AssignmentCandidate::rightIds, options);
+    deleteNode(id, rightNodes, assignmentCandidateIndex::forEachRight, options);
   }
 
   /**
@@ -348,6 +480,7 @@ public final class MatchingEngine<
                         != null)
                       throw new IllegalArgumentException(
                           "Duplicate assignment candidate ID: " + assignmentCandidate.id());
+                    assignmentCandidateIndex.add(registered);
                   });
               return true;
             });
@@ -422,7 +555,7 @@ public final class MatchingEngine<
               if (assignmentCandidate.reservedUses() != 0) {
                 throw new ReservationConflictException("Reserved assignment candidate: " + id);
               }
-              write(() -> assignmentCandidates.remove(id));
+              write(() -> removeAssignmentCandidate(assignmentCandidate));
               return true;
             });
     if (!participantsLocked) {
@@ -431,6 +564,12 @@ public final class MatchingEngine<
         throw new IllegalStateException("Missing participant for assignment candidate: " + id);
       if (!allowDeleting && registeredAssignmentCandidate != null)
         throw new ConcurrentMatchingModificationException("Assignment candidate replaced: " + id);
+    }
+  }
+
+  private void removeAssignmentCandidate(AssignmentCandidate<LID, RID, CID> candidate) {
+    if (assignmentCandidates.remove(candidate.id(), candidate)) {
+      assignmentCandidateIndex.remove(candidate);
     }
   }
 
@@ -475,13 +614,27 @@ public final class MatchingEngine<
           rightNodes.capture(
               rightIds, global, failsForMissingNode(missingNodePolicy, rightSelection));
       if (includeDefaultAssignmentCandidates) {
-        for (var assignmentCandidate : assignmentCandidates.values()) {
-          if (capturedLeft.keySet().containsAll(assignmentCandidate.leftIds())
-              && capturedRight.keySet().containsAll(assignmentCandidate.rightIds())) {
-            capturedAssignmentCandidates.put(
-                assignmentCandidate.id(), assignmentCandidate.deepCopy());
-            originalAssignmentCandidates.put(assignmentCandidate.id(), assignmentCandidate);
-          }
+        var selectedLeft = capturedLeft.keySet();
+        var selectedRight = capturedRight.keySet();
+        Consumer<AssignmentCandidate<LID, RID, CID>> captureCandidate =
+            candidate -> {
+              var id = candidate.id();
+              if (selectedLeft.containsAll(candidate.leftIds())
+                  && selectedRight.containsAll(candidate.rightIds())
+                  && (global || assignmentCandidates.get(id) == candidate)) {
+                capturedAssignmentCandidates.put(id, candidate.deepCopy());
+                originalAssignmentCandidates.put(id, candidate);
+              }
+            };
+        if (leftSelection.isAll() && rightSelection.isAll()) {
+          assignmentCandidates.values().forEach(captureCandidate);
+        } else {
+          assignmentCandidateIndex.forEach(
+              selectedLeft,
+              selectedRight,
+              !leftSelection.isAll(),
+              !rightSelection.isAll(),
+              captureCandidate);
         }
       }
     } finally {
@@ -557,16 +710,13 @@ public final class MatchingEngine<
     var exhaustedRight = rightNodes.exhaustedIds(changedRight);
     if (exhaustedLeft.isEmpty() && exhaustedRight.isEmpty()) return;
 
-    // Every affected assignment candidate has a participant locked by this capacity change.
-    // Conditional removal also handles concurrent removal of another participant.
-    for (var assignmentCandidate : assignmentCandidates.values()) {
-      if (!Collections.disjoint(exhaustedLeft, assignmentCandidate.leftIds())
-          || !Collections.disjoint(exhaustedRight, assignmentCandidate.rightIds())) {
-        assignmentCandidates.remove(assignmentCandidate.id(), assignmentCandidate);
-      }
-    }
-    exhaustedLeft.forEach(leftNodes.nodes::remove);
-    exhaustedRight.forEach(rightNodes.nodes::remove);
+    // Collect before removing to keep iteration independent of bucket changes.
+    var candidates = new HashSet<AssignmentCandidate<LID, RID, CID>>();
+    exhaustedLeft.forEach(id -> assignmentCandidateIndex.forEachLeft(id, candidates::add));
+    exhaustedRight.forEach(id -> assignmentCandidateIndex.forEachRight(id, candidates::add));
+    candidates.forEach(this::removeAssignmentCandidate);
+    exhaustedLeft.forEach(leftNodes::remove);
+    exhaustedRight.forEach(rightNodes::remove);
   }
 
   private static boolean failsForMissingNode(MissingNodePolicy policy, NodeSelection<?> selection) {
@@ -592,7 +742,7 @@ public final class MatchingEngine<
   private <ID extends Comparable<? super ID>, T> void deleteNode(
       ID id,
       NodeRegistry<ID, T> registry,
-      Function<AssignmentCandidate<LID, RID, CID>, Set<ID>> assignmentCandidateNodeIds,
+      BiConsumer<ID, Consumer<AssignmentCandidate<LID, RID, CID>>> forEachIncident,
       NodeDeletionOptions options) {
     var target = registry.nodes.get(id);
     if (target == null) throw registry.unknown(id);
@@ -603,8 +753,7 @@ public final class MatchingEngine<
       if (target.deleting) throw registry.deleting(id);
       if (target.reservedCapacity != 0)
         throw new ReservationConflictException("Reserved " + registry.name + " node: " + id);
-      referencingAssignmentCandidates =
-          referencingAssignmentCandidates(id, assignmentCandidateNodeIds);
+      referencingAssignmentCandidates = referencingAssignmentCandidates(id, forEachIncident);
       if (!referencingAssignmentCandidates.isEmpty()
           && !options.isDeleteReferencingAssignmentCandidates())
         throw new NodeReferencedException(
@@ -622,21 +771,23 @@ public final class MatchingEngine<
     }
     target.lock.lock();
     try {
-      if (!referencingAssignmentCandidates(id, assignmentCandidateNodeIds).isEmpty())
+      if (!referencingAssignmentCandidates(id, forEachIncident).isEmpty())
         throw new IllegalStateException("Referenced " + registry.name + " node: " + id);
-      write(() -> registry.nodes.remove(id));
+      write(() -> registry.remove(id));
     } finally {
       target.lock.unlock();
     }
   }
 
   private <ID> List<AssignmentCandidate<LID, RID, CID>> referencingAssignmentCandidates(
-      ID id, Function<AssignmentCandidate<LID, RID, CID>, Set<ID>> assignmentCandidateNodeIds) {
-    return assignmentCandidates.values().stream()
-        .filter(
-            assignmentCandidate ->
-                assignmentCandidateNodeIds.apply(assignmentCandidate).contains(id))
-        .toList();
+      ID id, BiConsumer<ID, Consumer<AssignmentCandidate<LID, RID, CID>>> forEachIncident) {
+    var candidates = new ArrayList<AssignmentCandidate<LID, RID, CID>>();
+    forEachIncident.accept(
+        id,
+        candidate -> {
+          if (assignmentCandidates.get(candidate.id()) == candidate) candidates.add(candidate);
+        });
+    return candidates;
   }
 
   private void write(Runnable action) {
@@ -684,10 +835,22 @@ public final class MatchingEngine<
     private final DeepCloneFunction<T> copy;
     private final ConcurrentHashMap<ID, Node<T>> nodes = new ConcurrentHashMap<>();
     private final AtomicLong nextLockOrder = new AtomicLong();
+    private final NodeIndexes<ID, T> indexes = new NodeIndexes<>();
 
     NodeRegistry(String name, DeepCloneFunction<T> copy) {
       this.name = name;
       this.copy = Objects.requireNonNull(copy);
+    }
+
+    <K> void createIndex(
+        String name, Function<? super T, ? extends K> extractor, Comparator<? super K> order) {
+      var graphLock = MatchingEngine.this.lock.writeLock();
+      graphLock.lock();
+      try {
+        indexes.create(name, extractor, order, nodes, node -> node.value);
+      } finally {
+        graphLock.unlock();
+      }
     }
 
     void add(ID id, T value, NodeOptions options) {
@@ -697,15 +860,23 @@ public final class MatchingEngine<
               options,
               nextLockOrder.getAndIncrement());
       MatchingEngine.this.write(
-          () -> {
-            if (nodes.putIfAbsent(id, node) != null)
-              throw new IllegalArgumentException("Duplicate " + name + " node: " + id);
-          });
+          () ->
+              indexes.putNode(
+                  id,
+                  node.value,
+                  () -> {
+                    if (nodes.putIfAbsent(id, node) != null)
+                      throw new IllegalArgumentException("Duplicate " + name + " node: " + id);
+                  }));
     }
 
     void update(ID id, T value) {
       T replacement = Objects.requireNonNull(copy.deepClone(Objects.requireNonNull(value)));
-      mutate(id, node -> node.value = replacement);
+      mutate(id, node -> indexes.putNode(id, replacement, () -> node.value = replacement));
+    }
+
+    void remove(ID id) {
+      indexes.removeNode(id, () -> nodes.remove(id));
     }
 
     boolean lockNodes(Set<ID> ids, List<ReentrantLock> held, boolean allowDeleting) {

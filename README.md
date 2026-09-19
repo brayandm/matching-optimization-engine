@@ -267,6 +267,123 @@ An assignment candidate connects two nonempty subsets and is selected as a
 whole. It consumes one unit of capacity from each participant and carries one
 signed cost for the entire group or pair.
 
+### Index nodes by domain properties
+
+Register any number of named indexes on either side. Each name is unique
+within its side. Both sides can use `"hexagon"` independently.
+
+```java
+record HexagonId(int q, int r) {}
+record Courier(HexagonId hexagonId, String vehicle, String zone) {}
+record Order(HexagonId hexagonId, int priority, Instant createdAt) {}
+
+var engine = new MatchingEngine<Long, Courier, Long, Order, String>(v -> v, v -> v);
+
+engine.createLeftHashIndex("hexagon", Courier::hexagonId);
+engine.createLeftHashIndex("vehicle", Courier::vehicle);
+engine.createRightHashIndex("hexagon", Order::hexagonId);
+engine.createRightOrderedIndex("priority", Order::priority);
+engine.createRightOrderedIndex("createdAt", Order::createdAt);
+```
+
+The extractor reads the key from the stored value. Registering an index
+includes existing nodes. Adding, replacing or deleting a node updates all its
+indexes, including when the engine deletes an exhausted node. Each key can
+have several node IDs. Extractors must be side effect free and return nonnull,
+stable keys.
+
+```java
+var center = new HexagonId(0, 0);
+var east = new HexagonId(1, 0);
+engine.addLeftNode(42L, new Courier(center, "bike", "north"), new NodeOptions());
+engine.updateLeftNode(42L, new Courier(east, "bike", "north"));
+
+var couriersAtEast = engine.findLeftIdsByIndex("hexagon", Set.of(east));
+// couriersAtEast contains 42L after the position update.
+```
+
+Both index types accept a set of exact keys. Ordered indexes also accept an
+inclusive range in natural or configured comparator order.
+
+```java
+var priority8 = engine.findRightIdsByIndex("priority", Set.of(8));
+var chosenPriorities = engine.findRightIdsByIndex("priority", Set.of(2, 8, 20));
+var priorityRange = engine.findRightIdsByIndex("priority", 2, 20);
+var recentOrders = engine.findRightIdsByIndex("createdAt", from, to);
+```
+
+The exact lookup for `2, 8, 20` combines matches for those three keys. Every
+lookup returns an immutable `Set` of IDs. An ordered index orders its keys
+for range selection. The result set has no ordering guarantee.
+
+#### Index combinations of properties
+
+An immutable record works as a composite hash key. Its fields define the
+combination matched by an exact query. Use as many fields as the query needs.
+
+```java
+record HexagonVehicle(HexagonId hexagon, String vehicle) {}
+record HexagonVehicleZone(HexagonId hexagon, String vehicle, String zone) {}
+
+engine.createLeftHashIndex("hexagonVehicle",
+    courier -> new HexagonVehicle(courier.hexagonId(), courier.vehicle()));
+
+engine.createLeftHashIndex("hexagonVehicleZone",
+    courier -> new HexagonVehicleZone(
+        courier.hexagonId(), courier.vehicle(), courier.zone()));
+
+var bikes = engine.findLeftIdsByIndex("hexagonVehicle",
+    Set.of(new HexagonVehicle(center, "bike")));
+
+var northZoneBikes = engine.findLeftIdsByIndex("hexagonVehicleZone",
+    Set.of(new HexagonVehicleZone(center, "bike", "north")));
+```
+
+Keep a separate `"hexagon"` index if you also search by that single field.
+For an ordered composite key, pass a comparator to define the field order:
+
+```java
+record PriorityTime(int priority, Instant createdAt) {}
+
+engine.createRightOrderedIndex("priorityTime",
+    order -> new PriorityTime(order.priority(), order.createdAt()),
+    Comparator.comparingInt(PriorityTime::priority)
+        .thenComparing(PriorityTime::createdAt));
+
+var recentPriority8 = engine.findRightIdsByIndex("priorityTime",
+    new PriorityTime(8, from),
+    new PriorityTime(8, to));
+```
+
+#### Prepare a match from index results
+
+```java
+var courierIds = engine.findLeftIdsByIndex("hexagon", courierHexagons);
+var orderIds = engine.findRightIdsByIndex("hexagon", Set.of(center));
+
+var preparation = new MatchPreparationOptions<Long, Long>()
+    .setLeftNodeSelection(NodeSelection.only(courierIds))
+    .setRightNodeSelection(NodeSelection.only(orderIds))
+    .setSnapshotMode(SnapshotLockPolicy.PER_ELEMENT_LOCK)
+    .setDefaultAssignmentCandidates(DefaultAssignmentCandidatePolicy.INCLUDE);
+
+try (var session = engine.createMatchingSession(preparation)) {
+    System.out.println(session.plan(new SolveOptions()));
+}
+```
+
+When either side explicitly selects IDs, the engine looks up default
+assignment candidates through its adjacency index. It opens only buckets
+whose anchor nodes are on the selected sides, then checks all participants
+of each candidate group. A preparation that selects all nodes on both sides
+can traverse the full default candidate registry.
+
+Each lookup returns a snapshot of the index at the time of that query. A
+concurrent update between lookup and session capture may change a node's
+index keys. If membership must be checked again, apply a session node filter
+using the captured value. Use `MissingNodePolicy.IGNORE` if a selected ID
+may be deleted before capture and should be skipped.
+
 ### Open a run and filter its nodes
 
 `createMatchingSession` returns a `MatchingSession`. Filters and candidate operations return the same session and apply in call order.

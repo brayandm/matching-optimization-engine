@@ -63,6 +63,22 @@ final class CourierWorkload {
     return regions.stream().mapToInt(region -> region.cells().size()).sum();
   }
 
+  List<CourierReplay.CellShape> cellShapes() {
+    return regions.stream()
+        .flatMap(
+            region ->
+                region.cells().stream()
+                    .map(
+                        cell ->
+                            new CourierReplay.CellShape(
+                                Long.toHexString(cell.id()),
+                                region.city().name(),
+                                cell.boundary().stream()
+                                    .map(point -> new double[] {point.lat, point.lng})
+                                    .toList())))
+        .toList();
+  }
+
   Map<City, Integer> cellCounts() {
     var counts = new EnumMap<City, Integer>(City.class);
     regions.forEach(region -> counts.put(region.city(), region.cells().size()));
@@ -70,7 +86,7 @@ final class CourierWorkload {
   }
 
   MatchingEngine<Integer, Courier, Integer, Delivery, Pair> load(
-      int population, int courierCapacity, long seed) {
+      int population, int courierCapacity, long seed, CourierReplay.Trace trace) {
     var engine = new MatchingEngine<Integer, Courier, Integer, Delivery, Pair>(v -> v, v -> v);
     engine.createLeftHashIndex("cell", courier -> courier.position().cell());
     engine.createRightHashIndex("cell", delivery -> delivery.pickup().cell());
@@ -78,8 +94,11 @@ final class CourierWorkload {
     var courierOptions = new NodeOptions().setCapacity(courierCapacity);
     var orderOptions = new NodeOptions();
     for (int id = 0; id < population; id++) {
-      engine.addLeftNode(id, courier(random), courierOptions);
-      engine.addRightNode(id, delivery(random), orderOptions);
+      var courier = courier(random);
+      var delivery = delivery(random);
+      engine.addLeftNode(id, courier, courierOptions);
+      engine.addRightNode(id, delivery, orderOptions);
+      if (trace != null) trace.addNodes(courier, delivery);
     }
     return engine;
   }
@@ -238,13 +257,23 @@ final class CourierWorkload {
 
   record Courier(City city, Position position, Vehicle vehicle) {
     long deliveryEta(Delivery delivery) {
-      double approach = routeSeconds(position, delivery.pickup());
-      double trip = routeSeconds(delivery.pickup(), delivery.dropOff());
       return Math.round(
-          Math.max(approach, delivery.readyInSeconds())
-              + PICKUP_SERVICE_SECONDS
-              + trip
+          pickupDepartureSeconds(delivery)
+              + dropOffTravelSeconds(delivery)
               + DROP_OFF_SERVICE_SECONDS);
+    }
+
+    double approachSeconds(Delivery delivery) {
+      return routeSeconds(position, delivery.pickup());
+    }
+
+    double pickupDepartureSeconds(Delivery delivery) {
+      return Math.max(approachSeconds(delivery), delivery.readyInSeconds())
+          + PICKUP_SERVICE_SECONDS;
+    }
+
+    double dropOffTravelSeconds(Delivery delivery) {
+      return routeSeconds(delivery.pickup(), delivery.dropOff());
     }
 
     private double routeSeconds(Position from, Position to) {

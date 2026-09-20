@@ -101,6 +101,38 @@ Open `/benchmarks/` on the local server. The Markdown summary is ready to
 copy into the root README. The published snapshot and the original data are
 also available in [docs/site/benchmarks](../docs/site/benchmarks).
 
+### Replay a recorded dispatch simulation
+
+Run a second pass to capture requests, solver timings and claim outcomes.
+Workers start in short waves on a smaller scenario, making overlapping
+requests easier to inspect without adding recording work to the timed run.
+
+```sh
+./gradlew :matching-optimization-engine-benchmark:courierReplay \
+  --args='--output=../docs/site/benchmarks/replay/replay.json'
+./gradlew documentationSite
+python3 -m http.server 8001 --bind 127.0.0.1 --directory build/site
+```
+
+Open `/benchmarks/replay/`. Playback supports speed control, scrubbing,
+request stepping, city selection, zoom, and full-screen mode. Requests and
+claims use the recorded event order. Movement after an accepted claim uses
+estimated straight-line paths through pickup and drop-off. It represents the
+ETA model. The replay clock advances by 60 simulated seconds per recorded
+second, and playback at 1× displays 20 simulated seconds per real second.
+
+The recording task accepts `--population`, `--workers`, `--requests`,
+`--capacity`, `--radius`, `--interval-ms`, `--seed`, `--solver`, `--cities`,
+and `--output` as `--key=value`. For example, use
+`--cities=MADRID,BARCELONA --solver=HUNGARIAN --capacity=1` for two cities
+and one delivery per courier. The defaults are 3,000 nodes per side, 4
+workers, 100 requests, capacity 3, H3 radius 7, a 360 ms wave interval,
+seed 4271, all six cities, and min-cost max-flow. The JSON is written to
+`build/reports/replay/replay.json` inside the module unless an output is given.
+
+Street tiles require network access. The H3 cells, positions, paths, and
+playback remain available with the Street map option turned off.
+
 ## Solver complexity calibration
 
 The planner compares estimated work on a scale of **one billion reference

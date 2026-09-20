@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Replay recorded courier dispatches, accepted claims, and estimated pickup and delivery movements on an interactive map.">
+  <title>Dispatch replay · Matching Optimization Engine</title>
+  <link rel="stylesheet" href="vendor/leaflet.css">
+  <link rel="stylesheet" href="replay.css">
+  <script defer src="vendor/leaflet.js"></script>
+  <script defer src="replay.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <a class="brand" href="../" aria-label="Delivery benchmark"><span class="brand-icon" aria-hidden="true">⌁</span> Matching Optimization Engine</a>
+    <nav aria-label="Documentation"><a href="../">Benchmark results</a><a href="../../api/">Java API</a></nav>
+  </header>
+  <main>
+    <section class="intro">
+      <div>
+        <h1>Dispatch replay</h1>
+        <p>Explore a recorded dispatch run and follow estimated deliveries from pickup to drop-off.</p>
+      </div>
+      <dl class="counters" aria-label="Selected city totals at current playback time">
+        <div><dt>Requests</dt><dd id="request-count">—</dd></div>
+        <div><dt>Claims</dt><dd id="claim-count">—</dd></div>
+        <div><dt>Conflicts</dt><dd id="conflict-count">—</dd></div>
+      </dl>
+    </section>
+    <p id="load-status" role="status">Loading the recorded simulation…</p>
+    <section class="workspace" id="workspace" hidden>
+      <div class="map-panel" id="map-panel">
+        <div class="map-toolbar">
+          <label>City <select id="city" aria-label="Map city"></select></label>
+          <div class="map-actions">
+            <label class="checkbox"><input type="checkbox" id="follow"> Follow requests</label>
+            <label class="checkbox"><input type="checkbox" id="basemap" checked> Street map</label>
+            <button type="button" class="secondary" id="fit-city">Fit city</button>
+            <button type="button" class="secondary" id="fullscreen">Full screen</button>
+          </div>
+        </div>
+        <div class="map-area">
+          <div id="map" aria-label="Interactive dispatch map"></div>
+          <div class="map-legend" aria-label="Map symbols">
+            <span><i class="swatch courier"></i> Courier</span>
+            <span><i class="swatch pickup"></i> Pickup</span>
+            <span><i class="swatch accepted"></i> Accepted</span>
+            <span><i class="swatch conflict"></i> Conflict</span>
+            <span><i class="swatch zone"></i> Search area</span>
+          </div>
+        </div>
+        <div class="playback" aria-label="Playback controls">
+          <div class="transport">
+            <button type="button" id="play" class="primary">▶ Play</button>
+            <button type="button" id="previous" class="secondary" aria-label="Previous request" title="Previous request">‹</button>
+            <button type="button" id="next" class="secondary" aria-label="Next request" title="Next request">›</button>
+            <button type="button" id="restart" class="secondary">Restart</button>
+            <label>Speed <select id="speed">
+              <option value="0.25">0.25×</option><option value="0.5">0.5×</option>
+              <option value="1" selected>1×</option><option value="2">2×</option>
+              <option value="4">4×</option><option value="8">8×</option>
+            </select></label>
+            <output id="clock" for="timeline">00:00 / 00:00</output>
+          </div>
+          <div class="scrubber">
+            <div id="ticks" aria-hidden="true"></div>
+            <input id="timeline" type="range" min="0" max="0" step="0.1" value="0" aria-label="Simulation timeline">
+          </div>
+          <div class="timeline-caption"><span id="phase">Dispatch window</span><span>Simulation time · 1× = 20 simulated seconds per second</span></div>
+        </div>
+      </div>
+      <aside class="inspector" aria-label="Dispatch inspector">
+        <section>
+          <h2>Request details</h2>
+          <div id="details"><p>Select a request to inspect its matches.</p></div>
+        </section>
+        <section class="activity">
+          <div class="section-title"><h2>Request log</h2><span id="log-count"></span></div>
+          <ul id="requests" class="requests"></ul>
+        </section>
+      </aside>
+    </section>
+    <footer id="run-notes" hidden>
+      <span id="recording"></span>
+      <span>Claim outcomes are recorded. Delivery paths and arrival times follow the ETA model.</span>
+      <a href="replay.json" download>Download replay JSON</a>
+    </footer>
+  </main>
+</body>
+</html>

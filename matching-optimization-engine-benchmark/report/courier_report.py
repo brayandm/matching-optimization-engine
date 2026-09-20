@@ -171,6 +171,14 @@ def write_report(output, source, rows, cases, meta):
     ]
     (output / "summary.md").write_text("\n".join(markdown), encoding="utf-8")
     best_rows = "".join(f"<tr>{''.join(f'<td>{escape(cell.strip())}</td>' for cell in item.split(' | '))}</tr>" for item in summaries)
+    has_replay = (output / "replay/index.html").is_file()
+    replay_nav = '<a href="replay/">Interactive replay</a>' if has_replay else ""
+    replay_intro = (
+        '<p><a href="replay/">Open the interactive dispatch replay</a> to inspect search cells, '
+        'review claims, and follow estimated deliveries on the map.</p>'
+        if has_replay
+        else ""
+    )
     (output / "index.html").write_text(
         f"""<!doctype html>
 <html lang="en">
@@ -197,10 +205,11 @@ th {{ background: #e7eef8; }}
 <body>
 <header class="top"><div class="container site-header">
   <a class="wordmark" href="../">Matching Optimization Engine</a>
-  <nav aria-label="Resources"><a href="../api/">Java API</a><a href="results.csv">CSV</a></nav>
+  <nav aria-label="Resources">{replay_nav}<a href="../api/">Java API</a><a href="results.csv">CSV</a></nav>
 </div></header>
 <main class="container">
 <h1>Delivery dispatch benchmark</h1>
+{replay_intro}
 <p>{escape(meta["cpu"])} · {escape(meta["processors"])} logical CPUs · {escape(meta["os"])} · {escape(meta["date"][:10])}</p>
 <p>{len(rows)} measured trials. Java {escape(meta["java"])}, up to {escape(meta["heap_mib"])} MiB Java heap.
 <a href="metadata.txt">Run metadata</a> · <a href="summary.md">Markdown summary</a></p>

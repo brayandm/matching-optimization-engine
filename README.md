@@ -1186,6 +1186,10 @@ includes all worker counts, solver statuses, latency charts, and the synthetic
 CSV samples. The [benchmark module](matching-optimization-engine-benchmark/README.md#delivery-dispatch)
 documents the ETA formula and how to reproduce the measurements.
 
+The [interactive replay](https://brayandm.github.io/matching-optimization-engine/benchmarks/replay/)
+plays a second recorded dispatch run on the map. Browse cities and H3 search
+areas, jump to a request, and inspect its accepted and rejected claims.
+
 ## Try a local development build
 
 With JDK 21, run `./gradlew check publishToMavenLocal` from this checkout.

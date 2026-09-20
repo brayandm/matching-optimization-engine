@@ -17,6 +17,7 @@ dependencies {
     runtimeOnly(project(":matching-optimization-engine-cp-sat"))
     runtimeOnly(project(":matching-optimization-engine-highs"))
     implementation("com.uber:h3:4.3.2")
+    implementation("com.google.code.gson:gson:2.13.2")
     testImplementation(platform("org.junit:junit-bom:6.0.0"))
     testImplementation("org.junit.jupiter:junit-jupiter")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
@@ -64,5 +65,17 @@ tasks.register<JavaExec>("courierBenchmark") {
     mainClass.set("io.github.brayandm.matching.benchmark.CourierBenchmark")
     minHeapSize = "256m"
     maxHeapSize = providers.gradleProperty("courierHeap").orElse("3g").get()
+    workingDir = projectDir
+}
+
+
+tasks.register<JavaExec>("courierReplay") {
+    group = "verification"
+    description = "Records an independent delivery dispatch simulation for the interactive map."
+    dependsOn(tasks.classes)
+    javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass.set("io.github.brayandm.matching.benchmark.CourierReplay")
+    maxHeapSize = "1g"
     workingDir = projectDir
 }

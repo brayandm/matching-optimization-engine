@@ -38,8 +38,22 @@ record CourierTrial(double loadSeconds, double elapsedSeconds, List<Sample> samp
       AlgorithmPolicy solver,
       Duration limit)
       throws Exception {
+    return run(workload, zones, population, capacity, workers, seed, solver, limit, null);
+  }
+
+  static CourierTrial run(
+      CourierWorkload workload,
+      List<Zone> zones,
+      int population,
+      int capacity,
+      int workers,
+      long seed,
+      AlgorithmPolicy solver,
+      Duration limit,
+      CourierReplay.Trace trace)
+      throws Exception {
     long loading = System.nanoTime();
-    var engine = workload.load(population, capacity, seed);
+    var engine = workload.load(population, capacity, seed, trace);
     double loadSeconds = seconds(System.nanoTime() - loading);
     var ready = new CountDownLatch(workers);
     var go = new CountDownLatch(1);
@@ -55,13 +69,18 @@ record CourierTrial(double loadSeconds, double elapsedSeconds, List<Sample> samp
                   ready.countDown();
                   go.await();
                   for (int index = offset; index < zones.size(); index += workers) {
-                    samples[index] = measure(engine, zones.get(index), solver, limit);
+                    var zone = zones.get(index);
+                    var request = trace == null ? null : trace.begin(index, offset, zone);
+                    var sample = measure(engine, zone, solver, limit, request);
+                    samples[index] = sample;
+                    if (request != null) request.complete(sample);
                   }
                   return null;
                 }));
       }
       ready.await();
       long start = System.nanoTime();
+      if (trace != null) trace.start(start);
       go.countDown();
       for (var task : tasks) task.get();
       elapsed = System.nanoTime() - start;
@@ -75,11 +94,13 @@ record CourierTrial(double loadSeconds, double elapsedSeconds, List<Sample> samp
       MatchingEngine<Integer, Courier, Integer, Delivery, Pair> engine,
       Zone zone,
       AlgorithmPolicy solver,
-      Duration limit) {
+      Duration limit,
+      CourierReplay.RequestTrace request) {
     long start = System.nanoTime();
     var orderIds = engine.findRightIdsByIndex("cell", zone.orders());
     var courierIds = engine.findLeftIdsByIndex("cell", zone.couriers());
     long lookedUp = System.nanoTime();
+    if (request != null) request.lookup(courierIds.size(), orderIds.size(), lookedUp);
     if (orderIds.isEmpty() || courierIds.isEmpty()) return Sample.empty(lookedUp - start);
 
     var preparation =
@@ -99,6 +120,7 @@ record CourierTrial(double loadSeconds, double elapsedSeconds, List<Sample> samp
     int[] generated = {0};
     try (var session = engine.createMatchingSession(preparation)) {
       long captured = System.nanoTime();
+      if (request != null) request.captured(captured);
       session.generatePairAssignmentCandidates(
           new PairAssignmentCandidateOptions<Integer, Courier, Integer, Delivery, Pair>()
               .setAssignmentCandidateId(Pair::new)
@@ -108,6 +130,7 @@ record CourierTrial(double loadSeconds, double elapsedSeconds, List<Sample> samp
                     return courier.deliveryEta(order);
                   }));
       long built = System.nanoTime();
+      if (request != null) request.built(built);
       if (generated[0] == 0) {
         return new Sample(
             built - start,
@@ -125,6 +148,7 @@ record CourierTrial(double loadSeconds, double elapsedSeconds, List<Sample> samp
       }
       var solved = session.solve(options);
       long finished = System.nanoTime();
+      if (request != null) request.solved(finished);
       long offeredEtaSeconds = 0;
       long claimedEtaSeconds = 0;
       int proposed = 0;
@@ -133,7 +157,9 @@ record CourierTrial(double loadSeconds, double elapsedSeconds, List<Sample> samp
           for (var candidate : result.selectedAssignmentCandidates()) {
             proposed++;
             offeredEtaSeconds += candidate.cost();
-            if (result.consume(candidate.id())) {
+            boolean accepted = result.consume(candidate.id());
+            if (request != null) request.claim(candidate.id(), candidate.cost(), accepted);
+            if (accepted) {
               claimed.add(candidate.id());
               claimedEtaSeconds += candidate.cost();
             }

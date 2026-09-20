@@ -1,0 +1,231 @@
+package io.github.brayandm.matching.benchmark;
+
+import io.github.brayandm.matching.benchmark.BarcelonaMap.Point;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+
+final class BarcelonaRoutes {
+  static final int ORDER_LIMIT = 12;
+  private static final int NEAREST_COURIERS = 6;
+  private static final int COMPANIONS = 4;
+  private static final int MAX_EXTRA_SECONDS = 480;
+  private final long seed;
+
+  BarcelonaRoutes(long seed) {
+    this.seed = seed;
+  }
+
+  List<Route> candidates(List<Order> orders, List<Available> couriers, int now, int maxOrders) {
+    if (orders.size() > ORDER_LIMIT)
+      throw new IllegalArgumentException("Too many orders in a batch");
+    var result = new ArrayList<Route>();
+    for (var order : orders) {
+      for (var courier : nearest(couriers, List.of(order))) {
+        result.add(best(courier, List.of(order), now));
+      }
+    }
+    var seen = new HashSet<List<Integer>>();
+    if (maxOrders > 1) {
+      for (var anchor : orders) {
+        var companions =
+            orders.stream()
+                .filter(order -> order.id() != anchor.id())
+                .filter(order -> anchor.pickup().manhattan(order.pickup()) <= 1_500)
+                .filter(order -> anchor.dropOff().manhattan(order.dropOff()) <= 2_500)
+                .sorted(
+                    Comparator.comparingLong(
+                        order ->
+                            anchor.pickup().manhattan(order.pickup())
+                                + anchor.dropOff().manhattan(order.dropOff())))
+                .limit(COMPANIONS)
+                .toList();
+        var pairs = new ArrayList<List<Route>>();
+        var triples = new ArrayList<List<Route>>();
+        for (int first = 0; first < companions.size(); first++) {
+          evaluate(List.of(anchor, companions.get(first)), couriers, seen, now, pairs);
+          if (maxOrders == 3) {
+            for (int second = first + 1; second < companions.size(); second++) {
+              evaluate(
+                  List.of(anchor, companions.get(first), companions.get(second)),
+                  couriers,
+                  seen,
+                  now,
+                  triples);
+            }
+          }
+        }
+        retain(pairs, result, seen, 2);
+        retain(triples, result, seen, 1);
+      }
+    }
+    return result;
+  }
+
+  private void evaluate(
+      List<Order> orders,
+      List<Available> couriers,
+      Set<List<Integer>> seen,
+      int now,
+      List<List<Route>> alternatives) {
+    var ids = orders.stream().map(Order::id).sorted().toList();
+    if (seen.contains(ids)) return;
+    var routes =
+        nearest(couriers, orders).stream()
+            .map(courier -> best(courier, orders, now))
+            .filter(Objects::nonNull)
+            .sorted(Comparator.comparingLong(Route::meters).thenComparingInt(Route::courier))
+            .limit(2)
+            .toList();
+    if (!routes.isEmpty()) alternatives.add(routes);
+  }
+
+  private static void retain(
+      List<List<Route>> alternatives, List<Route> result, Set<List<Integer>> seen, int limit) {
+    alternatives.stream()
+        .sorted(Comparator.comparingLong(group -> group.getFirst().meters()))
+        .limit(limit)
+        .forEach(
+            group -> {
+              if (seen.add(group.getFirst().orders())) result.addAll(group);
+            });
+  }
+
+  private static List<Available> nearest(List<Available> couriers, List<Order> orders) {
+    return couriers.stream()
+        .sorted(
+            Comparator.<Available>comparingLong(
+                    courier ->
+                        orders.stream()
+                            .mapToLong(order -> courier.point().manhattan(order.pickup()))
+                            .min()
+                            .orElseThrow())
+                .thenComparingInt(Available::id))
+        .limit(NEAREST_COURIERS)
+        .toList();
+  }
+
+  Route best(Available courier, List<Order> orders, int now) {
+    return new Search(courier, orders, now).best;
+  }
+
+  private long distance(Point from, Point to) {
+    long base = from.manhattan(to);
+    if (base == 0) return 0;
+    long hash = 31L * from.hashCode() + to.hashCode() + seed;
+    return base + Math.floorMod(hash, 1 + base / 10);
+  }
+
+  private final class Search {
+    private final Available courier;
+    private final List<Order> orders;
+    private final int now;
+    private final int complete;
+    private final int[] latest;
+    private final long[][] distances;
+    private final Stop[] path;
+    private Route best;
+
+    Search(Available courier, List<Order> orders, int now) {
+      this.courier = courier;
+      this.orders = orders;
+      this.now = now;
+      complete = (1 << orders.size()) - 1;
+      path = new Stop[orders.size() * 2];
+      latest = new int[orders.size()];
+      var points = new ArrayList<Point>();
+      points.add(courier.point());
+      for (var order : orders) {
+        points.add(order.pickup());
+        points.add(order.dropOff());
+      }
+      distances = new long[points.size()][points.size()];
+      for (int from = 0; from < points.size(); from++) {
+        for (int to = 0; to < points.size(); to++) {
+          distances[from][to] = distance(points.get(from), points.get(to));
+        }
+      }
+      for (int i = 0; i < orders.size(); i++) {
+        int pickup = 2 * i + 1;
+        latest[i] =
+            Math.max(now + travel(distances[0][pickup]), orders.get(i).ready())
+                + 35
+                + travel(distances[pickup][pickup + 1])
+                + MAX_EXTRA_SECONDS;
+      }
+      visit(0, 0, 0, 0, now, 0);
+    }
+
+    private int travel(long meters) {
+      return (int) Math.ceil(meters * 3.6 / courier.speedKmh());
+    }
+
+    private void visit(int picked, int dropped, int depth, int from, int at, long distance) {
+      if (best != null && distance >= best.meters()) return;
+      if (dropped == complete) {
+        best =
+            new Route(
+                courier.id(),
+                courier.point(),
+                now,
+                at,
+                distance,
+                orders.stream().map(Order::id).sorted().toList(),
+                List.of(path.clone()));
+        return;
+      }
+      for (int i = 0; i < orders.size(); i++) {
+        int bit = 1 << i;
+        if ((dropped & bit) != 0) continue;
+        var order = orders.get(i);
+        boolean pickup = (picked & bit) == 0;
+        int target = 2 * i + (pickup ? 1 : 2);
+        long meters = distances[from][target];
+        int arrival = at + travel(meters);
+        if (!pickup && arrival > latest[i]) continue;
+        int departure = pickup ? Math.max(arrival, order.ready()) + 35 : arrival + 45;
+        path[depth] =
+            new Stop(
+                order.id(),
+                pickup ? "PICKUP" : "DROP_OFF",
+                pickup ? order.pickup() : order.dropOff(),
+                arrival,
+                departure);
+        visit(
+            picked | bit,
+            pickup ? dropped : dropped | bit,
+            depth + 1,
+            target,
+            departure,
+            distance + meters);
+      }
+    }
+  }
+
+  record Order(
+      int id,
+      int appears,
+      int ready,
+      long cell,
+      int zone,
+      Point pickup,
+      long dropOffCell,
+      int dropOffZone,
+      Point dropOff) {}
+
+  record Available(int id, long cell, Point point, int speedKmh) {}
+
+  record Stop(int order, String kind, Point point, int arrival, int departure) {}
+
+  record Route(
+      int courier,
+      Point origin,
+      int started,
+      int finished,
+      long meters,
+      List<Integer> orders,
+      List<Stop> stops) {}
+}

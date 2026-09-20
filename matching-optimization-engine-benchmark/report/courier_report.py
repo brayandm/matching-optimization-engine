@@ -172,10 +172,10 @@ def write_report(output, source, rows, cases, meta):
     (output / "summary.md").write_text("\n".join(markdown), encoding="utf-8")
     best_rows = "".join(f"<tr>{''.join(f'<td>{escape(cell.strip())}</td>' for cell in item.split(' | '))}</tr>" for item in summaries)
     has_replay = (output / "replay/index.html").is_file()
-    replay_nav = '<a href="replay/">Interactive replay</a>' if has_replay else ""
+    replay_nav = '<a href="replay/">Barcelona replay</a>' if has_replay else ""
     replay_intro = (
-        '<p><a href="replay/">Open the interactive dispatch replay</a> to inspect search cells, '
-        'review claims, and follow estimated deliveries on the map.</p>'
+        '<p><a href="replay/">Open the Barcelona delivery replay</a> to inspect eight territories, '
+        'courier shifts, and timed delivery routes.</p>'
         if has_replay
         else ""
     )

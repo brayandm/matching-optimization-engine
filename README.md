@@ -1186,9 +1186,14 @@ includes all worker counts, solver statuses, latency charts, and the synthetic
 CSV samples. The [benchmark module](matching-optimization-engine-benchmark/README.md#delivery-dispatch)
 documents the ETA formula and how to reproduce the measurements.
 
-The [interactive replay](https://brayandm.github.io/matching-optimization-engine/benchmarks/replay/)
-plays a second recorded dispatch run on the map. Browse cities and H3 search
-areas, jump to a request, and inspect its accepted and rejected claims.
+The [Barcelona delivery replay](https://brayandm.github.io/matching-optimization-engine/benchmarks/replay/)
+simulates one day with 12,000 order arrivals, 1,200 courier shifts, and eight
+workers. Each worker owns a macro H3 hex around central Barcelona and cycles
+through its seven child cells. The recorded day assigned 11,998 orders, with
+two still waiting at midnight. It included 775 two-order routes and 66
+three-order routes. The map shows each worker's active cell and each route's
+timed pickups and drop-offs. Couriers remain visible after shift end while
+finishing an assigned route.
 
 ## Try a local development build
 

@@ -1,0 +1,525 @@
+package io.github.brayandm.matching.benchmark;
+
+import com.google.gson.Gson;
+import io.github.brayandm.matching.benchmark.BarcelonaMap.Cell;
+import io.github.brayandm.matching.benchmark.BarcelonaMap.Point;
+import io.github.brayandm.matching.benchmark.BarcelonaRoutes.Available;
+import io.github.brayandm.matching.benchmark.BarcelonaRoutes.Order;
+import io.github.brayandm.matching.benchmark.BarcelonaRoutes.Route;
+import io.github.brayandm.matching.core.AssignmentCandidate;
+import io.github.brayandm.matching.core.MatchingEngine;
+import io.github.brayandm.matching.core.MatchingResult;
+import io.github.brayandm.matching.core.MatchingSession;
+import io.github.brayandm.matching.core.interfaces.MatchingAlgorithm.Capability;
+import io.github.brayandm.matching.core.options.MatchPreparationOptions;
+import io.github.brayandm.matching.core.options.MatchPreparationOptions.NodeSelection;
+import io.github.brayandm.matching.core.options.NodeOptions;
+import io.github.brayandm.matching.core.options.SolveOptions;
+import io.github.brayandm.matching.core.policies.AlgorithmPolicy;
+import io.github.brayandm.matching.core.policies.NodeConsumptionPolicy;
+import io.github.brayandm.matching.core.policies.ObjectivePolicy;
+import io.github.brayandm.matching.core.policies.SnapshotLockPolicy;
+import java.io.OutputStreamWriter;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.PriorityQueue;
+import java.util.Set;
+import java.util.SplittableRandom;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.stream.IntStream;
+import java.util.zip.GZIPOutputStream;
+
+final class BarcelonaDay {
+  static final int DAY = 24 * 3600;
+  static final int WORKERS = 8;
+  private static final int[] DEMAND = {
+    9, 6, 3, 2, 1, 1, 4, 9, 16, 20, 26, 34, 58, 95, 106, 75, 43, 35, 44, 60, 111, 130, 99, 50
+  };
+  private static final NodeOptions UNIT_CAPACITY = new NodeOptions();
+  private final BarcelonaMap map;
+  private final Config config;
+  private final BarcelonaRoutes planner;
+  private final MatchingEngine<Integer, Available, Integer, Order, Integer> engine =
+      new MatchingEngine<>(v -> v, v -> v);
+  private final List<Profile> fleet;
+  private final List<Order> demand;
+  private final Map<Integer, Available> free = new HashMap<>();
+  private final Map<Long, ArrayDeque<Order>> pending = new HashMap<>();
+  private final int[] nextChild = new int[WORKERS];
+  private final Set<Integer> busy = new HashSet<>();
+  private final PriorityQueue<Route> finishing =
+      new PriorityQueue<>(
+          Comparator.comparingInt(Route::finished).thenComparingInt(Route::courier));
+  private final List<Route> routes = new ArrayList<>();
+  private final List<Dispatch> dispatches = new ArrayList<>();
+  private final Set<Integer> claimedOrders = new HashSet<>();
+
+  BarcelonaDay(BarcelonaMap map, Config config) {
+    this.map = map;
+    this.config = config;
+    planner = new BarcelonaRoutes(config.seed());
+    engine.createLeftHashIndex("cell", Available::cell);
+    engine.createRightHashIndex("cell", Order::cell);
+    var random = new SplittableRandom(config.seed());
+    fleet = IntStream.range(0, config.couriers()).mapToObj(id -> profile(id, random)).toList();
+    demand = IntStream.range(0, config.orders()).mapToObj(id -> order(id, random)).toList();
+  }
+
+  public static void main(String[] args) throws Exception {
+    var config = Config.parse(args);
+    var recording = new BarcelonaDay(new BarcelonaMap(), config).run();
+    var output = config.output().toAbsolutePath().normalize();
+    Files.createDirectories(output.getParent());
+    try (var file = Files.newOutputStream(output);
+        var writer =
+            new OutputStreamWriter(
+                output.toString().endsWith(".gz") ? new GZIPOutputStream(file) : file,
+                StandardCharsets.UTF_8)) {
+      new Gson().toJson(recording, writer);
+    }
+    System.out.printf(
+        Locale.ROOT,
+        "%s · %,d orders · %,d claimed · %,d pending · %,d pooled routes · %.2f s%n",
+        output,
+        recording.orders().size(),
+        recording.acceptedOrders(),
+        recording.pendingOrders(),
+        recording.routes().stream().filter(route -> route.orders().size() > 1).count(),
+        recording.wallSeconds());
+  }
+
+  Recording run() throws Exception {
+    var logins =
+        new ArrayDeque<>(fleet.stream().sorted(Comparator.comparingInt(Profile::start)).toList());
+    var logouts =
+        new ArrayDeque<>(fleet.stream().sorted(Comparator.comparingInt(Profile::end)).toList());
+    var arrivals =
+        new ArrayDeque<>(demand.stream().sorted(Comparator.comparingInt(Order::appears)).toList());
+    var workers =
+        IntStream.range(0, WORKERS)
+            .mapToObj(
+                id ->
+                    Executors.newSingleThreadExecutor(r -> new Thread(r, "territory-" + (id + 1))))
+            .toList();
+    long started = System.nanoTime();
+    try {
+      for (int now = 0; now < DAY; now += config.tick()) {
+        releaseCouriers(now);
+        while (!logouts.isEmpty() && logouts.peek().end() <= now) logout(logouts.remove().id());
+        while (!logins.isEmpty() && logins.peek().start() <= now) {
+          var profile = logins.remove();
+          if (profile.end() > now) login(profile, profile.startCell(), profile.origin());
+        }
+        while (!arrivals.isEmpty() && arrivals.peek().appears() <= now) {
+          var order = arrivals.remove();
+          engine.addRightNode(order.id(), order, UNIT_CAPACITY);
+          enqueue(order);
+        }
+        int tick = now;
+        for (int pass = 0; pass < config.passes(); pass++) dispatch(workers, tick);
+      }
+    } finally {
+      workers.forEach(ExecutorService::close);
+    }
+    // Arrivals after the last dispatch tick are still waiting at the end of the day.
+    arrivals.forEach(this::enqueue);
+    int pendingOrders = pending.values().stream().mapToInt(ArrayDeque::size).sum();
+    if (claimedOrders.size() + pendingOrders != demand.size()) {
+      throw new IllegalStateException("Orders must be either claimed or pending");
+    }
+    int duration = routes.stream().mapToInt(Route::finished).max().orElse(DAY);
+    var cells =
+        map.cells().stream()
+            .map(
+                cell ->
+                    new RecordedCell(
+                        Long.toHexString(cell.id()), cell.zone(), cell.point(), cell.boundary()))
+            .toList();
+    return new Recording(
+        2,
+        config.solver().name(),
+        config.tick(),
+        config.passes(),
+        config.maxOrders(),
+        Long.toString(config.seed()),
+        Math.max(DAY, duration),
+        claimedOrders.size(),
+        pendingOrders,
+        BarcelonaMap.TERRITORY_RESOLUTION,
+        BarcelonaMap.RESOLUTION,
+        map.municipalSamples(),
+        map.coveredSamples(),
+        (System.nanoTime() - started) / 1e9,
+        map.territories(),
+        cells,
+        fleet,
+        demand,
+        routes,
+        dispatches);
+  }
+
+  private void dispatch(List<ExecutorService> workers, int now) throws Exception {
+    if (pending.isEmpty() || free.isEmpty()) return;
+    var selected = selectedCells();
+    var opened =
+        new ConcurrentLinkedQueue<MatchingSession<Integer, Available, Integer, Order, Integer>>();
+    try {
+      var proposed = new ArrayList<Future<Proposal>>();
+      for (int zone = 0; zone < WORKERS; zone++) {
+        var cell = selected[zone];
+        if (cell != null) {
+          proposed.add(workers.get(zone).submit(() -> propose(cell, now, opened)));
+        }
+      }
+      var plans = new ArrayList<Proposal>();
+      for (var future : proposed) plans.add(future.get());
+      var attempts = new ArrayList<Future<Outcome>>();
+      for (var proposal : plans) {
+        attempts.add(workers.get(proposal.cell().zone()).submit(() -> claim(proposal)));
+      }
+      for (var attempt : attempts) apply(attempt.get(), now);
+    } finally {
+      opened.forEach(MatchingSession::close);
+    }
+  }
+
+  private Cell[] selectedCells() {
+    var chosen = new Cell[WORKERS];
+    var availableCells = new HashSet<Long>();
+    free.values().forEach(courier -> availableCells.add(courier.cell()));
+    for (int zone = 0; zone < WORKERS; zone++) {
+      var rotation = map.rotation(zone);
+      int index =
+          nextEligibleChild(
+              rotation,
+              nextChild[zone],
+              cell ->
+                  pending.containsKey(cell.id())
+                      && cell.neighbors().stream().anyMatch(availableCells::contains));
+      if (index >= 0) {
+        chosen[zone] = rotation.get(index);
+        nextChild[zone] = (index + 1) % rotation.size();
+      }
+    }
+    return chosen;
+  }
+
+  static int nextEligibleChild(
+      List<Cell> rotation, int start, java.util.function.Predicate<Cell> eligible) {
+    for (int offset = 0; offset < rotation.size(); offset++) {
+      int index = (start + offset) % rotation.size();
+      if (eligible.test(rotation.get(index))) return index;
+    }
+    return -1;
+  }
+
+  private void enqueue(Order order) {
+    pending.computeIfAbsent(order.cell(), ignored -> new ArrayDeque<>()).add(order);
+  }
+
+  private Proposal propose(
+      Cell cell,
+      int now,
+      ConcurrentLinkedQueue<MatchingSession<Integer, Available, Integer, Order, Integer>> opened) {
+    var couriers =
+        engine.findLeftIdsByIndex("cell", Set.copyOf(cell.neighbors())).stream()
+            .map(free::get)
+            .filter(java.util.Objects::nonNull)
+            .toList();
+    if (couriers.isEmpty()) return new Proposal(cell, 0, 0, List.of(), "NO_COURIER", 0, null);
+    var orders = ordersFor(cell);
+    var candidates = planner.candidates(orders, couriers, now, config.maxOrders());
+    var preparation =
+        new MatchPreparationOptions<Integer, Integer>()
+            .setNodeConsumptionPolicy(NodeConsumptionPolicy.MANUAL_CONSUME)
+            .setSnapshotMode(SnapshotLockPolicy.PER_ELEMENT_LOCK)
+            .setLeftNodeSelection(
+                NodeSelection.only(
+                    couriers.stream()
+                        .map(Available::id)
+                        .collect(java.util.stream.Collectors.toSet())))
+            .setRightNodeSelection(
+                NodeSelection.only(
+                    orders.stream().map(Order::id).collect(java.util.stream.Collectors.toSet())));
+    var session = engine.createMatchingSession(preparation);
+    opened.add(session);
+    for (int id = 0; id < candidates.size(); id++) {
+      var route = candidates.get(id);
+      session.addAssignmentCandidate(
+          new AssignmentCandidate<>(
+              id, Set.of(route.courier()), Set.copyOf(route.orders()), route.meters()));
+    }
+    var options =
+        new SolveOptions()
+            .setAlgorithm(config.solver())
+            .setObjective(ObjectivePolicy.MAXIMIZE_RIGHT_COVERAGE_THEN_MINIMIZE_COST)
+            .setTimeLimit(Duration.ofMillis(config.limitMs()));
+    long start = System.nanoTime();
+    var solved = session.solve(options);
+    return new Proposal(
+        cell,
+        orders.size(),
+        couriers.size(),
+        candidates,
+        solved.status().name(),
+        (System.nanoTime() - start) / 1e6,
+        solved.result().orElse(null));
+  }
+
+  private List<Order> ordersFor(Cell cell) {
+    int limit = BarcelonaRoutes.ORDER_LIMIT;
+    var selected = new ArrayList<>(pending.get(cell.id()).stream().limit(limit).toList());
+    if (selected.size() < limit) {
+      cell.neighbors().stream()
+          .filter(id -> id != cell.id() && map.cell(id).zone() == cell.zone())
+          .map(pending::get)
+          .filter(java.util.Objects::nonNull)
+          .flatMap(ArrayDeque::stream)
+          .sorted(Comparator.comparingInt(Order::appears).thenComparingInt(Order::id))
+          .limit(limit - selected.size())
+          .forEach(selected::add);
+    }
+    return selected;
+  }
+
+  private static Outcome claim(Proposal proposal) {
+    var accepted = new ArrayList<Route>();
+    int conflicts = 0;
+    var result = proposal.result();
+    if (result != null) {
+      for (int id : result.selectedAssignmentCounts().keySet()) {
+        if (result.consume(id)) accepted.add(proposal.candidates().get(id));
+        else conflicts++;
+      }
+    }
+    return new Outcome(proposal, accepted, conflicts);
+  }
+
+  private void apply(Outcome outcome, int now) {
+    var proposal = outcome.proposal();
+    var references = new ArrayList<Integer>();
+    for (var route : outcome.accepted()) {
+      if (!busy.add(route.courier()) || free.remove(route.courier()) == null) {
+        throw new IllegalStateException("Duplicate active courier " + route.courier());
+      }
+      references.add(routes.size());
+      routes.add(route);
+      finishing.add(route);
+      for (int id : route.orders()) {
+        var order = demand.get(id);
+        var queue = pending.get(order.cell());
+        if (!claimedOrders.add(id) || !queue.remove(order)) {
+          throw new IllegalStateException("Duplicate delivery order " + id);
+        }
+        if (queue.isEmpty()) pending.remove(order.cell());
+      }
+    }
+    dispatches.add(
+        new Dispatch(
+            now,
+            proposal.cell().zone(),
+            Long.toHexString(proposal.cell().id()),
+            proposal.orders(),
+            proposal.couriers(),
+            proposal.candidates().size(),
+            proposal.status(),
+            Math.round(proposal.solveMs() * 100) / 100.0,
+            references,
+            outcome.conflicts()));
+  }
+
+  private void releaseCouriers(int now) {
+    while (!finishing.isEmpty() && finishing.peek().finished() <= now) {
+      var route = finishing.remove();
+      var profile = fleet.get(route.courier());
+      busy.remove(route.courier());
+      if (profile.end() > now) {
+        var last = route.stops().getLast();
+        login(profile, demand.get(last.order()).dropOffCell(), last.point());
+      }
+    }
+  }
+
+  private void login(Profile profile, long cell, Point position) {
+    var available = new Available(profile.id(), cell, position, profile.speedKmh());
+    engine.addLeftNode(profile.id(), available, UNIT_CAPACITY);
+    free.put(profile.id(), available);
+  }
+
+  private void logout(int id) {
+    if (free.remove(id) != null) engine.deleteLeftNode(id);
+  }
+
+  private Profile profile(int id, SplittableRandom random) {
+    int segment = random.nextInt(100);
+    int start;
+    int end;
+    if (segment < 7) {
+      start = 0;
+      end = 7 * 3600;
+    } else if (segment < 22) {
+      start = 7 * 3600;
+      end = 14 * 3600;
+    } else if (segment < 58) {
+      start = 11 * 3600;
+      end = 17 * 3600;
+    } else if (segment < 71) {
+      start = 14 * 3600;
+      end = 21 * 3600;
+    } else {
+      start = 17 * 3600;
+      end = DAY;
+    }
+    int offset = random.nextInt(0, 45 * 60);
+    var cell = map.pickup(random);
+    int speed =
+        switch (random.nextInt(3)) {
+          case 0 -> 14;
+          case 1 -> 19;
+          default -> 24;
+        };
+    return new Profile(
+        id,
+        start + (start == 0 ? 0 : offset),
+        Math.min(DAY, end + offset),
+        cell.id(),
+        cell.zone(),
+        cell.sample(random),
+        speed);
+  }
+
+  private Order order(int id, SplittableRandom random) {
+    int slot = random.nextInt(IntStream.of(DEMAND).sum());
+    int hour = 0;
+    while (slot >= DEMAND[hour]) slot -= DEMAND[hour++];
+    int time = hour * 3600 + random.nextInt(3600);
+    var pickup = map.pickup(random);
+    var destination = map.dropOff(pickup, random);
+    return new Order(
+        id,
+        time,
+        time + random.nextInt(30, 240),
+        pickup.id(),
+        pickup.zone(),
+        pickup.sample(random),
+        destination.id(),
+        destination.zone(),
+        destination.sample(random));
+  }
+
+  record Config(
+      int orders,
+      int couriers,
+      int tick,
+      int passes,
+      int maxOrders,
+      int limitMs,
+      long seed,
+      AlgorithmPolicy solver,
+      Path output) {
+    static Config parse(String[] args) {
+      var settings = new LinkedHashMap<String, String>();
+      for (var arg : args) {
+        var parts = arg.split("=", 2);
+        if (parts.length != 2
+            || !parts[0].startsWith("--")
+            || settings.putIfAbsent(parts[0].substring(2), parts[1]) != null) {
+          throw new IllegalArgumentException("Expected unique --option=value: " + arg);
+        }
+      }
+      int orders = positive(settings, "orders", 12_000);
+      int couriers = positive(settings, "couriers", 1_200);
+      int tick = positive(settings, "tick-seconds", 20);
+      int passes = positive(settings, "passes", 1);
+      int max = positive(settings, "max-orders", 3);
+      int limit = positive(settings, "limit-ms", 100);
+      long seed = Long.parseLong(take(settings, "seed", "4271"));
+      var solver =
+          AlgorithmPolicy.valueOf(take(settings, "solver", "SCIP").toUpperCase(Locale.ROOT));
+      var output = Path.of(take(settings, "output", "build/reports/replay/barcelona.json"));
+      if (!settings.isEmpty())
+        throw new IllegalArgumentException("Unknown options: " + settings.keySet());
+      if (max > 3) throw new IllegalArgumentException("Routes can carry one to three orders");
+      if (max > 1
+          && !solver.bundledCapabilities().contains(Capability.ASSIGNMENT_CANDIDATE_NODE_GROUPS)) {
+        throw new IllegalArgumentException("Pooled routes require SCIP, CP_SAT, or HIGHS");
+      }
+      return new Config(orders, couriers, tick, passes, max, limit, seed, solver, output);
+    }
+
+    private static String take(Map<String, String> settings, String key, String fallback) {
+      var value = settings.remove(key);
+      return value == null ? fallback : value;
+    }
+
+    private static int positive(Map<String, String> settings, String key, int fallback) {
+      int value = Integer.parseInt(take(settings, key, Integer.toString(fallback)));
+      if (value < 1) throw new IllegalArgumentException(key + " must be positive");
+      return value;
+    }
+  }
+
+  record Profile(
+      int id, int start, int end, long startCell, int zone, Point origin, int speedKmh) {}
+
+  private record Proposal(
+      Cell cell,
+      int orders,
+      int couriers,
+      List<Route> candidates,
+      String status,
+      double solveMs,
+      MatchingResult<Integer, Integer, Integer> result) {}
+
+  private record Outcome(Proposal proposal, List<Route> accepted, int conflicts) {}
+
+  private record RecordedCell(String id, int zone, Point point, List<Point> boundary) {}
+
+  record Dispatch(
+      int at,
+      int worker,
+      String cell,
+      int orders,
+      int couriers,
+      int candidates,
+      String status,
+      double solveMs,
+      List<Integer> routes,
+      int conflicts) {}
+
+  record Recording(
+      int version,
+      String solver,
+      int tick,
+      int passes,
+      int maxOrders,
+      String seed,
+      int duration,
+      int acceptedOrders,
+      int pendingOrders,
+      int territoryResolution,
+      int cellResolution,
+      int municipalSamples,
+      int coveredSamples,
+      double wallSeconds,
+      List<BarcelonaMap.Territory> territories,
+      List<RecordedCell> cells,
+      List<Profile> couriers,
+      List<Order> orders,
+      List<Route> routes,
+      List<Dispatch> dispatches) {}
+}

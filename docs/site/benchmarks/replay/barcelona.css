@@ -1,0 +1,45 @@
+:root {
+  --ink: #13263c;
+  --muted: #456079;
+  --hairline: #d3e1ee;
+  --blue: #1663ac;
+  background: #edf4f8;
+}
+.masthead { background: #102a40; }
+.brand-icon, .primary { background: #1668a9; border-color: #1668a9; }
+.workspace { grid-template-columns: minmax(0, 1fr) minmax(19rem, 24rem); }
+.map-area { height: clamp(29rem, 62vh, 49rem); }
+.inspector { max-height: calc(clamp(29rem, 62vh, 49rem) + 10rem); }
+.counters div { min-width: 7rem; }
+.workers { display: grid; grid-template-columns: 1fr 1fr; gap: .3rem; padding: 0; margin: 0; list-style: none; }
+.worker-button {
+  background: #f7fbff; color: var(--ink); width: 100%; text-align: left; padding: .38rem .45rem;
+  border: 1px solid var(--hairline); border-left: 4px solid var(--territory); border-radius: .35rem;
+}
+.worker-button:hover, .worker-button[aria-pressed="true"] { background: #e7f2fe; }
+.worker-button strong { display: block; font-size: .73rem; }
+.worker-button small { font-size: .65rem; color: var(--muted); }
+.jump { display: flex; gap: .25rem; }
+.jump button { font-size: .71rem; }
+.stop-list { max-height: 10rem; overflow: auto; margin: .4rem 0; padding-left: 1.65rem; }
+.stop-list li { font-size: .73rem; padding: .19rem; }
+.stop-list time { font-variant-numeric: tabular-nums; color: var(--muted); margin-left: .3rem; }
+.route-summary { display: flex; gap: .35rem; justify-content: space-between; align-items: baseline; font-size: .8rem; }
+.stop-number { background: transparent; border: 0; pointer-events: none; }
+.stop-number span {
+  display: grid; place-items: center; width: 19px; height: 19px; border-radius: 50%;
+  border: 1.5px solid white; background: var(--stop); color: white; font-size: .68rem;
+  font-weight: 750; line-height: 1; box-shadow: 0 1px 3px #16283a44;
+}
+.direction-icon { background: transparent; border: 0; pointer-events: none; }
+.direction-icon span { display: block; line-height: 1; font-size: 15px; font-weight: 900; color: var(--arrow); text-shadow: 0 0 3px white; }
+@media (max-width: 960px) {
+  .workspace { grid-template-columns: 1fr; }
+  .inspector { max-height: 25rem; }
+  .map-area { height: min(57vh, 31rem); }
+}
+@media (max-width: 620px) {
+  .counters div { min-width: 0; padding-inline: .7rem; }
+  .map-area { min-height: 18rem; height: 39vh; }
+  .inspector { max-height: none; }
+}

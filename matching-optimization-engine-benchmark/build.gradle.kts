@@ -79,3 +79,15 @@ tasks.register<JavaExec>("courierReplay") {
     maxHeapSize = "1g"
     workingDir = projectDir
 }
+
+
+tasks.register<JavaExec>("barcelonaDay") {
+    group = "verification"
+    description = "Simulates a Barcelona dispatch day with eight workers and pooled deliveries."
+    dependsOn(tasks.classes)
+    javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass.set("io.github.brayandm.matching.benchmark.BarcelonaDay")
+    maxHeapSize = "2g"
+    workingDir = projectDir
+}

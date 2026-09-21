@@ -11,7 +11,7 @@
 .map-area { height: clamp(29rem, 62vh, 49rem); }
 .inspector { max-height: calc(clamp(29rem, 62vh, 49rem) + 10rem); }
 .counters div { min-width: 7rem; }
-.workers { display: grid; grid-template-columns: 1fr 1fr; gap: .3rem; padding: 0; margin: 0; list-style: none; }
+.workers { display: grid; grid-template-columns: 1fr 1fr; gap: .3rem; padding: 0; margin: 0; list-style: none; max-height: 12rem; overflow: auto; }
 .worker-button {
   background: #f7fbff; color: var(--ink); width: 100%; text-align: left; padding: .38rem .45rem;
   border: 1px solid var(--hairline); border-left: 4px solid var(--territory); border-radius: .35rem;

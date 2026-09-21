@@ -2,6 +2,10 @@
 
 const $ = (id) => document.getElementById(id);
 const WORKER_COLORS = ["#9f3f53", "#225eaa", "#9d6415", "#6846a4", "#237f72", "#b24515", "#4d6f20", "#995284"];
+
+function workerColor(id) {
+  return WORKER_COLORS[id] ?? `hsl(${(id * 137.508) % 360} 65% 35%)`;
+}
 const CITY_COLOR = "#396283";
 const PLAYBACK_RATE = 600;
 const formatNumber = new Intl.NumberFormat("en");
@@ -61,10 +65,12 @@ function lastAt(items, second, field) {
 }
 
 function startDay(data) {
-  if (data.version !== 2 || data.territories.length !== 8 ||
+  if (data.version !== 2 || !data.territories.length ||
       data.territories.some(({children}) => children?.length !== 7)) {
     throw new Error("Unsupported or empty Barcelona recording");
   }
+  const workerCount = data.territories.length;
+  setText($("replay-intro"), `Follow a synthetic day across ${workerCount} H3 worker ${workerCount === 1 ? "zone" : "zones"}, each with seven dispatch cells. Select a route to see its pickups and drop-offs in order.`);
   $("workspace").hidden = false;
   $("run-notes").hidden = false;
   $("load-status").hidden = true;
@@ -84,7 +90,7 @@ function startDay(data) {
   const cells = new Map(data.cells.map((cell) => [cell.id, cell]));
   const workerBounds = new Map();
   const buttons = new Map();
-  const perWorker = Array.from({length: 8}, () => []);
+  const perWorker = Array.from({length: workerCount}, () => []);
   const perCourier = Array.from({length: data.couriers.length}, () => []);
   const assignment = new Map();
   const deliveredAt = new Map();
@@ -105,7 +111,7 @@ function startDay(data) {
   let drawn = 0;
   const allBounds = L.latLngBounds([]);
   for (const territory of data.territories) {
-    const color = WORKER_COLORS[territory.id];
+    const color = workerColor(territory.id);
     const polygon = L.polygon(territory.polygons, { pane: "territories", color, weight: 2,
       opacity: .76, fillColor: color, fillOpacity: .10 }).addTo(map);
     polygon.bindTooltip(`Worker ${territory.id + 1} · ${territory.name}`);
@@ -170,7 +176,7 @@ function startDay(data) {
     const time = state.time;
     const next = new Map();
     const counts = { pending: 0, online: 0, delivered: 0, busy: 0 };
-    const pendingByZone = new Array(8).fill(0);
+    const pendingByZone = new Array(workerCount).fill(0);
     const mapBounds = map.getBounds().pad(.09);
     let waitingDrawn = 0;
     for (const order of data.orders) {
@@ -226,14 +232,14 @@ function startDay(data) {
   function renderDispatch() {
     cellLayers.clearLayers();
     let selected;
-    for (let worker = 0; worker < 8; worker++) {
+    for (let worker = 0; worker < workerCount; worker++) {
       if (!selectedTerritory(worker)) continue;
       const recent = perWorker[worker][lastAt(perWorker[worker], state.time, "at")];
       if (!recent) continue;
       if (state.territory === worker) selected = recent;
       if (state.time - recent.at > data.tick * 2) continue;
       const cell = cells.get(recent.cell);
-      const color = WORKER_COLORS[worker];
+      const color = workerColor(worker);
       const position = data.territories[worker].children.indexOf(recent.cell) + 1;
       L.polygon(cell.boundary.map(latLng), { pane: "cells", color, weight: 3, opacity: .9,
         fillColor: color, fillOpacity: .32 })
@@ -281,7 +287,7 @@ function startDay(data) {
       details.append(message);
       return;
     }
-    const color = WORKER_COLORS[routeZones[route.id]];
+    const color = workerColor(routeZones[route.id]);
     const courier = data.couriers[route.courier];
     const title = document.createElement("div");
     title.className = "route-summary";

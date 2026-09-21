@@ -19,6 +19,7 @@ import io.github.brayandm.matching.core.policies.AlgorithmPolicy;
 import io.github.brayandm.matching.core.policies.NodeConsumptionPolicy;
 import io.github.brayandm.matching.core.policies.ObjectivePolicy;
 import io.github.brayandm.matching.core.policies.SnapshotLockPolicy;
+import java.io.IOException;
 import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -45,7 +46,7 @@ import java.util.zip.GZIPOutputStream;
 
 final class BarcelonaDay {
   static final int DAY = 24 * 3600;
-  static final int WORKERS = 8;
+  static final int DEFAULT_WORKERS = 8;
   private static final int[] DEMAND = {
     9, 6, 3, 2, 1, 1, 4, 9, 16, 20, 26, 34, 58, 95, 106, 75, 43, 35, 44, 60, 111, 130, 99, 50
   };
@@ -59,7 +60,7 @@ final class BarcelonaDay {
   private final List<Order> demand;
   private final Map<Integer, Available> free = new HashMap<>();
   private final Map<Long, ArrayDeque<Order>> pending = new HashMap<>();
-  private final int[] nextChild = new int[WORKERS];
+  private final int[] nextChild;
   private final Set<Integer> busy = new HashSet<>();
   private final PriorityQueue<Route> finishing =
       new PriorityQueue<>(
@@ -68,8 +69,9 @@ final class BarcelonaDay {
   private final List<Dispatch> dispatches = new ArrayList<>();
   private final Set<Integer> claimedOrders = new HashSet<>();
 
-  BarcelonaDay(BarcelonaMap map, Config config) {
-    this.map = map;
+  BarcelonaDay(Config config) throws IOException {
+    map = new BarcelonaMap(config.workers());
+    nextChild = new int[config.workers()];
     this.config = config;
     planner = new BarcelonaRoutes(config.seed());
     engine.createLeftHashIndex("cell", Available::cell);
@@ -81,7 +83,7 @@ final class BarcelonaDay {
 
   public static void main(String[] args) throws Exception {
     var config = Config.parse(args);
-    var recording = new BarcelonaDay(new BarcelonaMap(), config).run();
+    var recording = new BarcelonaDay(config).run();
     var output = config.output().toAbsolutePath().normalize();
     Files.createDirectories(output.getParent());
     try (var file = Files.newOutputStream(output);
@@ -110,7 +112,7 @@ final class BarcelonaDay {
     var arrivals =
         new ArrayDeque<>(demand.stream().sorted(Comparator.comparingInt(Order::appears)).toList());
     var workers =
-        IntStream.range(0, WORKERS)
+        IntStream.range(0, config.workers())
             .mapToObj(
                 id ->
                     Executors.newSingleThreadExecutor(r -> new Thread(r, "territory-" + (id + 1))))
@@ -179,7 +181,7 @@ final class BarcelonaDay {
         new ConcurrentLinkedQueue<MatchingSession<Integer, Available, Integer, Order, Integer>>();
     try {
       var proposed = new ArrayList<Future<Proposal>>();
-      for (int zone = 0; zone < WORKERS; zone++) {
+      for (int zone = 0; zone < config.workers(); zone++) {
         var cell = selected[zone];
         if (cell != null) {
           proposed.add(workers.get(zone).submit(() -> propose(cell, now, opened)));
@@ -198,10 +200,10 @@ final class BarcelonaDay {
   }
 
   private Cell[] selectedCells() {
-    var chosen = new Cell[WORKERS];
+    var chosen = new Cell[config.workers()];
     var availableCells = new HashSet<Long>();
     free.values().forEach(courier -> availableCells.add(courier.cell()));
-    for (int zone = 0; zone < WORKERS; zone++) {
+    for (int zone = 0; zone < config.workers(); zone++) {
       var rotation = map.rotation(zone);
       int index =
           nextEligibleChild(
@@ -424,6 +426,7 @@ final class BarcelonaDay {
   record Config(
       int orders,
       int couriers,
+      int workers,
       int tick,
       int passes,
       int maxOrders,
@@ -443,6 +446,7 @@ final class BarcelonaDay {
       }
       int orders = positive(settings, "orders", 12_000);
       int couriers = positive(settings, "couriers", 1_200);
+      int workers = positive(settings, "workers", DEFAULT_WORKERS);
       int tick = positive(settings, "tick-seconds", 20);
       int passes = positive(settings, "passes", 1);
       int max = positive(settings, "max-orders", 3);
@@ -458,7 +462,7 @@ final class BarcelonaDay {
           && !solver.bundledCapabilities().contains(Capability.ASSIGNMENT_CANDIDATE_NODE_GROUPS)) {
         throw new IllegalArgumentException("Pooled routes require SCIP, CP_SAT, or HIGHS");
       }
-      return new Config(orders, couriers, tick, passes, max, limit, seed, solver, output);
+      return new Config(orders, couriers, workers, tick, passes, max, limit, seed, solver, output);
     }
 
     private static String take(Map<String, String> settings, String key, String fallback) {

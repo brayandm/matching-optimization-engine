@@ -29,7 +29,7 @@ final class BarcelonaMap {
   private final int municipalSamples;
   private final int coveredSamples;
 
-  BarcelonaMap() throws IOException {
+  BarcelonaMap(int workers) throws IOException {
     var h3 = H3Core.newInstance();
     Shape[] shapes;
     try (var reader =
@@ -60,7 +60,14 @@ final class BarcelonaMap {
       places.computeIfAbsent(child, ignored -> new ArrayList<>()).add(point);
       scores.merge(parent, weight(point), Integer::sum);
     }
-    var selected = selectParents(h3, scores);
+    var available = connectedParents(h3, scores);
+    if (workers < 1 || workers > available.size()) {
+      throw new IllegalArgumentException(
+          "--workers must be between 1 and "
+              + available.size()
+              + " for the Barcelona service area");
+    }
+    var selected = available.subList(0, workers);
     var owners = new HashMap<Long, Integer>();
     var children = new ArrayList<List<Long>>();
     for (int zone = 0; zone < selected.size(); zone++) {
@@ -118,7 +125,7 @@ final class BarcelonaMap {
     territories = List.copyOf(zones);
   }
 
-  private static List<Long> selectParents(H3Core h3, Map<Long, Integer> scores) {
+  private static List<Long> connectedParents(H3Core h3, Map<Long, Integer> scores) {
     var selected = new ArrayList<Long>();
     var edge = new HashSet<Long>();
     var ranked =
@@ -126,15 +133,18 @@ final class BarcelonaMap {
             .sorted(
                 Comparator.<Long>comparingInt(scores::get).reversed().thenComparingLong(id -> id))
             .toList();
-    while (selected.size() < BarcelonaDay.WORKERS) {
-      long next =
+    var remaining = new HashSet<>(ranked);
+    while (!remaining.isEmpty()) {
+      var next =
           ranked.stream()
-              .filter(id -> !selected.contains(id))
+              .filter(remaining::contains)
               .filter(id -> selected.isEmpty() || edge.contains(id))
-              .findFirst()
-              .orElseThrow();
-      selected.add(next);
-      edge.addAll(h3.gridDisk(next, 1));
+              .findFirst();
+      if (next.isEmpty()) break;
+      long parent = next.get();
+      selected.add(parent);
+      remaining.remove(parent);
+      edge.addAll(h3.gridDisk(parent, 1));
     }
     return List.copyOf(selected);
   }

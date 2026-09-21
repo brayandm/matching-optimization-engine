@@ -2,6 +2,7 @@ package io.github.brayandm.matching.benchmark;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.uber.h3core.H3Core;
@@ -54,7 +55,7 @@ class BarcelonaDayTest {
 
   @Test
   void rotatesThroughSevenChildrenOfEachWorkerHex() throws Exception {
-    var map = new BarcelonaMap();
+    var map = new BarcelonaMap(BarcelonaDay.DEFAULT_WORKERS);
     var h3 = H3Core.newInstance();
     var allChildren = new HashSet<Long>();
     for (var territory : map.territories()) {
@@ -84,14 +85,36 @@ class BarcelonaDayTest {
   }
 
   @Test
-  void runsEightTerritoriesWithoutOverlappingCourierRoutesOrDuplicateOrders() throws Exception {
+  void preservesExistingTerritoriesWhenEnablingMoreWorkers() throws Exception {
+    int defaultWorkers = BarcelonaDay.Config.parse(new String[0]).workers();
+    int expandedWorkers = BarcelonaDay.Config.parse(new String[] {"--workers=12"}).workers();
+    var original = new BarcelonaMap(defaultWorkers);
+    var expanded = new BarcelonaMap(expandedWorkers);
+    assertEquals(8, defaultWorkers);
+    assertEquals(12, expanded.territories().size());
+    assertEquals(84, expanded.cells().size());
+    assertEquals(
+        original.territories().stream().map(BarcelonaMap.Territory::parent).toList(),
+        expanded.territories().stream()
+            .limit(defaultWorkers)
+            .map(BarcelonaMap.Territory::parent)
+            .toList());
+    assertTrue(expanded.coveredSamples() > original.coveredSamples());
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> BarcelonaDay.Config.parse(new String[] {"--workers=0"}));
+    assertThrows(IllegalArgumentException.class, () -> new BarcelonaMap(1_000));
+  }
+
+  @Test
+  void runsExpandedTerritoriesWithoutOverlappingCourierRoutesOrDuplicateOrders() throws Exception {
     var config =
         new BarcelonaDay.Config(
-            700, 320, 180, 2, 3, 100, 4271, AlgorithmPolicy.SCIP, Path.of("unused"));
-    var recording = new BarcelonaDay(new BarcelonaMap(), config).run();
-    assertEquals(8, recording.territories().size());
+            700, 320, 12, 180, 2, 3, 100, 4271, AlgorithmPolicy.SCIP, Path.of("unused"));
+    var recording = new BarcelonaDay(config).run();
+    assertEquals(12, recording.territories().size());
     assertEquals(
-        8, recording.dispatches().stream().map(BarcelonaDay.Dispatch::worker).distinct().count());
+        12, recording.dispatches().stream().map(BarcelonaDay.Dispatch::worker).distinct().count());
     assertTrue(recording.acceptedOrders() > 0);
     assertEquals(recording.orders().size(), recording.acceptedOrders() + recording.pendingOrders());
     for (var dispatch : recording.dispatches()) {

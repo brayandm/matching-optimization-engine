@@ -23,6 +23,20 @@ import org.junit.jupiter.api.Test;
 
 class BarcelonaDayTest {
   @Test
+  void legDistanceAddsSeededDetoursToTheGeographicGrid() {
+    var from = new Point(41.38, 2.171);
+    var to = new Point(41.395, 2.188);
+    long baseline = from.manhattan(to);
+    var planner = new BarcelonaRoutes(9);
+    long distance = planner.distance(from, to);
+    assertEquals(0, planner.distance(from, from));
+    assertEquals(distance, new BarcelonaRoutes(9).distance(from, to));
+    assertTrue(distance >= Math.round(baseline * 1.04));
+    assertTrue(distance <= Math.round(baseline * 1.16));
+    assertTrue(new BarcelonaRoutes(10).distance(from, to) != distance);
+  }
+
+  @Test
   void generatesBoundedCandidatesAndPickupPrecedesEveryDropOff() {
     var planner = new BarcelonaRoutes(9);
     var courier = new Available(1, 0, new Point(41.38, 2.171), 19);
@@ -103,7 +117,31 @@ class BarcelonaDayTest {
     assertThrows(
         IllegalArgumentException.class,
         () -> BarcelonaDay.Config.parse(new String[] {"--workers=0"}));
-    assertThrows(IllegalArgumentException.class, () -> new BarcelonaMap(1_000));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> BarcelonaDay.Config.parse(new String[] {"--workers=17"}));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> BarcelonaDay.Config.parse(new String[] {"--output=replay.json.gz"}));
+
+    var largest = new BarcelonaMap(16);
+    assertEquals(16, largest.territories().size());
+    assertEquals(112, largest.cells().size());
+    assertEquals(largest.urbanSamples(), largest.coveredSamples());
+    var h3 = H3Core.newInstance();
+    var connected = new HashSet<Long>();
+    for (var territory : largest.territories()) {
+      long parent = Long.parseUnsignedLong(territory.parent(), 16);
+      assertTrue(
+          connected.isEmpty() || h3.gridDisk(parent, 1).stream().anyMatch(connected::contains));
+      assertTrue(connected.add(parent));
+    }
+    for (var cell : largest.cells()) {
+      assertTrue(!cell.locations().isEmpty());
+      for (var point : cell.locations()) {
+        assertEquals(cell.id(), h3.latLngToCell(point.lat(), point.lng(), BarcelonaMap.RESOLUTION));
+      }
+    }
   }
 
   @Test
@@ -147,6 +185,8 @@ class BarcelonaDayTest {
         assertTrue(delivered.add(stop.order()));
       }
     }
+    assertEquals(
+        route.meters(), route.stops().stream().mapToLong(BarcelonaRoutes.Stop::legMeters).sum());
     assertEquals(Set.copyOf(route.orders()), delivered);
     assertEquals(route.finished(), previous);
   }

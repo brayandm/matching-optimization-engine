@@ -112,11 +112,15 @@ final class BarcelonaRoutes {
     return new Search(courier, orders, now).best;
   }
 
-  private long distance(Point from, Point to) {
-    long base = from.manhattan(to);
-    if (base == 0) return 0;
-    long hash = 31L * from.hashCode() + to.hashCode() + seed;
-    return base + Math.floorMod(hash, 1 + base / 10);
+  long distance(Point from, Point to) {
+    long gridMeters = from.manhattan(to);
+    if (gridMeters == 0) return 0;
+    // Keep an identical road leg reproducible across candidate routes.
+    long hash = seed ^ (long) from.hashCode() << 32 ^ Integer.toUnsignedLong(to.hashCode());
+    hash = (hash ^ (hash >>> 33)) * 0xff51afd7ed558ccdL;
+    hash = (hash ^ (hash >>> 33)) * 0xc4ceb9fe1a85ec53L;
+    int detourBasisPoints = 400 + Math.floorMod(hash ^ (hash >>> 33), 1_201);
+    return Math.round(gridMeters * (1 + detourBasisPoints / 10_000.0));
   }
 
   private final class Search {
@@ -193,7 +197,8 @@ final class BarcelonaRoutes {
                 pickup ? "PICKUP" : "DROP_OFF",
                 pickup ? order.pickup() : order.dropOff(),
                 arrival,
-                departure);
+                departure,
+                meters);
         visit(
             picked | bit,
             pickup ? dropped : dropped | bit,
@@ -218,7 +223,7 @@ final class BarcelonaRoutes {
 
   record Available(int id, long cell, Point point, int speedKmh) {}
 
-  record Stop(int order, String kind, Point point, int arrival, int departure) {}
+  record Stop(int order, String kind, Point point, int arrival, int departure, long legMeters) {}
 
   record Route(
       int courier,

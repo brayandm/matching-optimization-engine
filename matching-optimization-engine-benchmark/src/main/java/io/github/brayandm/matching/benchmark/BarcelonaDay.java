@@ -1,6 +1,6 @@
 package io.github.brayandm.matching.benchmark;
 
-import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
 import io.github.brayandm.matching.benchmark.BarcelonaMap.Cell;
 import io.github.brayandm.matching.benchmark.BarcelonaMap.Point;
 import io.github.brayandm.matching.benchmark.BarcelonaRoutes.Available;
@@ -20,7 +20,6 @@ import io.github.brayandm.matching.core.policies.NodeConsumptionPolicy;
 import io.github.brayandm.matching.core.policies.ObjectivePolicy;
 import io.github.brayandm.matching.core.policies.SnapshotLockPolicy;
 import java.io.IOException;
-import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -42,7 +41,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.stream.IntStream;
-import java.util.zip.GZIPOutputStream;
 
 final class BarcelonaDay {
   static final int DAY = 24 * 3600;
@@ -86,12 +84,9 @@ final class BarcelonaDay {
     var recording = new BarcelonaDay(config).run();
     var output = config.output().toAbsolutePath().normalize();
     Files.createDirectories(output.getParent());
-    try (var file = Files.newOutputStream(output);
-        var writer =
-            new OutputStreamWriter(
-                output.toString().endsWith(".gz") ? new GZIPOutputStream(file) : file,
-                StandardCharsets.UTF_8)) {
-      new Gson().toJson(recording, writer);
+    try (var writer = Files.newBufferedWriter(output, StandardCharsets.UTF_8)) {
+      new GsonBuilder().setPrettyPrinting().create().toJson(recording, writer);
+      writer.newLine();
     }
     System.out.printf(
         Locale.ROOT,
@@ -163,7 +158,7 @@ final class BarcelonaDay {
         pendingOrders,
         BarcelonaMap.TERRITORY_RESOLUTION,
         BarcelonaMap.RESOLUTION,
-        map.municipalSamples(),
+        map.urbanSamples(),
         map.coveredSamples(),
         (System.nanoTime() - started) / 1e9,
         map.territories(),
@@ -447,6 +442,10 @@ final class BarcelonaDay {
       int orders = positive(settings, "orders", 12_000);
       int couriers = positive(settings, "couriers", 1_200);
       int workers = positive(settings, "workers", DEFAULT_WORKERS);
+      if (workers > BarcelonaMap.MAX_WORKERS) {
+        throw new IllegalArgumentException(
+            "--workers must be between 1 and " + BarcelonaMap.MAX_WORKERS);
+      }
       int tick = positive(settings, "tick-seconds", 20);
       int passes = positive(settings, "passes", 1);
       int max = positive(settings, "max-orders", 3);
@@ -455,6 +454,9 @@ final class BarcelonaDay {
       var solver =
           AlgorithmPolicy.valueOf(take(settings, "solver", "SCIP").toUpperCase(Locale.ROOT));
       var output = Path.of(take(settings, "output", "build/reports/replay/barcelona.json"));
+      if (!output.toString().endsWith(".json")) {
+        throw new IllegalArgumentException("--output must end in .json");
+      }
       if (!settings.isEmpty())
         throw new IllegalArgumentException("Unknown options: " + settings.keySet());
       if (max > 3) throw new IllegalArgumentException("Routes can carry one to three orders");
@@ -517,7 +519,7 @@ final class BarcelonaDay {
       int pendingOrders,
       int territoryResolution,
       int cellResolution,
-      int municipalSamples,
+      int urbanSamples,
       int coveredSamples,
       double wallSeconds,
       List<BarcelonaMap.Territory> territories,

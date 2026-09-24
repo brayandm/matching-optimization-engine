@@ -22,14 +22,30 @@
         <h1>Barcelona delivery replay</h1>
         <p id="replay-intro">Follow a synthetic day across H3 worker zones, each with seven dispatch cells. Select a route to see its pickups and drop-offs in order.</p>
       </div>
-      <dl class="counters" aria-label="City totals at the current time">
+      <dl class="counters" aria-label="Selected area totals at the current time">
         <div><dt>Waiting</dt><dd id="pending-count">—</dd></div>
-        <div><dt>Couriers online</dt><dd id="online-count">—</dd></div>
+        <div><dt>Free couriers</dt><dd id="free-count">—</dd></div>
+        <div><dt>Couriers on route</dt><dd id="on-route-count">—</dd></div>
         <div><dt>Delivered</dt><dd id="delivered-count">—</dd></div>
       </dl>
     </section>
     <p id="load-status" role="status">Loading the Barcelona day…</p>
     <section class="workspace" id="workspace" hidden>
+      <section class="latency" aria-labelledby="latency-title">
+        <h2 id="latency-title">Order timings · All workers</h2>
+        <p>From order arrival to assignment or completed handoff, up to the replay time.</p>
+        <div class="latency-scroll" role="region" aria-label="Order timing percentiles" tabindex="0">
+          <table>
+            <thead>
+              <tr><th scope="col">Milestone</th><th scope="col">Orders</th><th scope="col">Mean</th><th scope="col">P50</th><th scope="col">P95</th><th scope="col">P99</th><th scope="col">Max</th></tr>
+            </thead>
+            <tbody>
+              <tr id="match-times"><th scope="row">Assigned</th><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+              <tr id="delivery-times"><th scope="row">Delivered</th><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
       <div class="map-panel" id="map-panel">
         <div class="map-toolbar">
           <label>Territory <select id="territory"><option value="all">All workers</option></select></label>
@@ -58,17 +74,17 @@
               <button type="button" class="secondary" data-hour="21">21:00</button>
             </div>
             <label>Speed <select id="speed">
-              <option value="0.05">0.05×</option><option value="0.25">0.25×</option>
-              <option value="0.5">0.5×</option><option value="1" selected>1×</option>
-              <option value="2">2×</option><option value="4">4×</option>
-              <option value="8">8×</option>
+              <option value="1">1× · Real time</option><option value="5">5×</option>
+              <option value="30">30×</option><option value="60">60×</option>
+              <option value="300">300×</option><option value="600" selected>600×</option>
+              <option value="1200">1,200×</option><option value="4800">4,800×</option>
             </select></label>
             <output id="clock" for="timeline">00:00</output>
           </div>
           <div class="scrubber">
             <input id="timeline" type="range" min="0" max="86400" step="1" value="0" aria-label="Barcelona day timeline">
           </div>
-          <div class="timeline-caption"><span>Barcelona local time</span><span>1× = 10 simulated minutes per second</span></div>
+          <div class="timeline-caption"><span>Barcelona local time</span><span id="speed-scale">10 simulated minutes per real second</span></div>
         </div>
       </div>
       <aside class="inspector" aria-label="Barcelona dispatch inspector">
@@ -86,9 +102,9 @@
     </section>
     <footer id="run-notes" hidden>
       <span id="recording"></span>
-      <span>Paths and stop times are simulated. Couriers finish active routes after shift end.</span>
-      <a href="barcelona.json.gz" download>Recording JSON (.gz)</a>
-      <a href="https://datos.gob.es/en/catalogo/l01080193-unidades-administrativas-de-la-ciudad-de-barcelona">Municipal boundary source · Ajuntament de Barcelona</a>
+      <span>Distances use geographic coordinates and simulated street detours. Couriers finish active routes after shift end.</span>
+      <a href="barcelona.json" download>Recording JSON</a>
+      <a href="https://esa-worldcover.org/en/data-access">Urban coverage · ESA WorldCover 2021</a>
       <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>
     </footer>
   </main>

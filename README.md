@@ -1190,10 +1190,11 @@ The [Barcelona delivery replay](https://brayandm.github.io/matching-optimization
 simulates one day with 12,000 order arrivals, 1,200 courier shifts, and eight
 workers. Each worker owns a macro H3 hex around central Barcelona and cycles
 through its seven child cells. The recorded day assigned 11,998 orders, with
-two still waiting at midnight. It included 775 two-order routes and 66
-three-order routes. The map shows each worker's active cell and each route's
-timed pickups and drop-offs. Couriers remain visible after shift end while
-finishing an assigned route.
+two still waiting at midnight. It included 1,022 two-order routes and 197
+three-order routes. The replay supports real-time playback, shows free and
+active couriers by worker zone, and reports assignment and delivery
+percentiles from the recorded timestamps. The median time was 12 seconds
+to assignment and 14 minutes 20 seconds to completed delivery.
 
 ## Try a local development build
 

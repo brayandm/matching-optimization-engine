@@ -7,7 +7,9 @@ function workerColor(id) {
   return WORKER_COLORS[id] ?? `hsl(${(id * 137.508) % 360} 65% 35%)`;
 }
 const CITY_COLOR = "#396283";
-const PLAYBACK_RATE = 600;
+const formatDuration = new Intl.NumberFormat("en", {maximumFractionDigits: 1});
+const formatScale = new Intl.NumberFormat("en", {style: "unit", unit: "second", unitDisplay: "long"});
+const formatMinuteScale = new Intl.NumberFormat("en", {style: "unit", unit: "minute", unitDisplay: "long"});
 const formatNumber = new Intl.NumberFormat("en");
 const latLng = ({lat, lng}) => [lat, lng];
 
@@ -64,6 +66,26 @@ function lastAt(items, second, field) {
   return lo - 1;
 }
 
+function durationLabel(seconds) {
+  const rounded = Math.round(seconds * 10) / 10;
+  const hours = Math.floor(rounded / 3600);
+  const minutes = Math.floor(rounded / 60) % 60;
+  const remainder = Math.round((rounded % 60) * 10) / 10;
+  const secondsLabel = `${formatDuration.format(remainder)} s`;
+  if (hours) return `${hours} h ${minutes} min ${secondsLabel}`;
+  if (minutes) return `${minutes} min ${secondsLabel}`;
+  return secondsLabel;
+}
+
+function orderTimings(events, count) {
+  if (count === 0) return ["0", "—", "—", "—", "—", "—"];
+  const seconds = events.slice(0, count).map((event) => event.seconds).sort((a, b) => a - b);
+  const mean = seconds.reduce((sum, value) => sum + value, 0) / count;
+  const percentile = (fraction) => seconds[Math.ceil(fraction * count) - 1];
+  return [formatNumber.format(count), ...[mean, percentile(.5), percentile(.95), percentile(.99),
+    seconds[count - 1]].map(durationLabel)];
+}
+
 function startDay(data) {
   if (data.version !== 2 || !data.territories.length ||
       data.territories.some(({children}) => children?.length !== 7)) {
@@ -94,19 +116,39 @@ function startDay(data) {
   const perCourier = Array.from({length: data.couriers.length}, () => []);
   const assignment = new Map();
   const deliveredAt = new Map();
+  const timings = Array.from({length: workerCount + 1}, () => ({assigned: [], delivered: []}));
+  const allTimings = timings.at(-1);
+  function addTiming(metric, id, at) {
+    const order = data.orders[id];
+    const event = { at, seconds: at - order.appears };
+    allTimings[metric].push(event);
+    timings[order.zone][metric].push(event);
+  }
   const routeZones = data.routes.map((route) => data.orders[route.orders[0]].zone);
   for (const dispatch of data.dispatches) perWorker[dispatch.worker].push(dispatch);
   data.routes.forEach((route, id) => {
     perCourier[route.courier].push(route);
-    route.orders.forEach((order) => assignment.set(order, route.started));
-    route.stops.filter((stop) => stop.kind === "DROP_OFF")
-      .forEach((stop) => deliveredAt.set(stop.order, stop.departure));
+    for (const order of route.orders) {
+      assignment.set(order, route.started);
+      addTiming("assigned", order, route.started);
+    }
+    for (const stop of route.stops) {
+      if (stop.kind !== "DROP_OFF") continue;
+      deliveredAt.set(stop.order, stop.departure);
+      addTiming("delivered", stop.order, stop.departure);
+    }
   });
 
-  const state = { time: 13 * 3600, territory: null, route: null, speed: 1, playing: false };
+  for (const {assigned, delivered} of timings) {
+    assigned.sort((a, b) => a.at - b.at);
+    delivered.sort((a, b) => a.at - b.at);
+  }
+
+  const state = { time: 13 * 3600, territory: null, route: null, speed: Number($("speed").value), playing: false };
   let markers = new Map();
   let selectedFrame = "";
   let logKey = "";
+  let timingKey = "";
   let frame = 0;
   let drawn = 0;
   const allBounds = L.latLngBounds([]);
@@ -175,16 +217,16 @@ function startDay(data) {
   function renderMap() {
     const time = state.time;
     const next = new Map();
-    const counts = { pending: 0, online: 0, delivered: 0, busy: 0 };
+    const counts = { pending: 0, free: 0, onRoute: 0, delivered: 0 };
     const pendingByZone = new Array(workerCount).fill(0);
     const mapBounds = map.getBounds().pad(.09);
     let waitingDrawn = 0;
     for (const order of data.orders) {
       if (order.appears > time) continue;
       const departed = assignment.get(order.id);
-      if (deliveredAt.get(order.id) <= time) counts.delivered++;
+      if (selectedTerritory(order.zone) && deliveredAt.get(order.id) <= time) counts.delivered++;
       if (departed <= time) continue;
-      counts.pending++;
+      if (selectedTerritory(order.zone)) counts.pending++;
       pendingByZone[order.zone]++;
       if (waitingDrawn >= 1000 || !selectedTerritory(order.zone) || !mapBounds.contains(latLng(order.pickup))) continue;
       const style = { radius: 3, weight: 1, color: "#fff", fillColor: "#cf7810", fillOpacity: .8 };
@@ -199,12 +241,13 @@ function startDay(data) {
       const route = entries[lastAt(entries, time, "started")];
       const active = route && route.finished > time;
       if (!active && time >= courier.end) continue;
-      counts.online++;
-      if (active) counts.busy++;
       const last = route?.stops.at(-1);
-      const zone = active ? data.orders[route.orders[0]].zone :
-        last ? data.orders[last.order].dropOffZone : courier.zone;
+      const zone = active ? routeZones[route.id] : last ? data.orders[last.order].dropOffZone : courier.zone;
       if (!selectedTerritory(zone)) continue;
+      const availableAt = Math.ceil((route?.finished ?? courier.start) / data.tick) * data.tick;
+      const available = !active && time >= availableAt;
+      if (active) counts.onRoute++;
+      if (available) counts.free++;
       const point = active ? unitPosition(route, time) : last?.point || courier.origin;
       if (!mapBounds.contains(latLng(point))) continue;
       if (active) {
@@ -212,20 +255,34 @@ function startDay(data) {
           fillColor: "#008476", fillOpacity: 1 }, `Courier ${courier.id + 1} · ${route.orders.length} orders`,
         () => chooseRoute(route));
       } else {
-        const ready = route && time < Math.ceil(route.finished / data.tick) * data.tick;
         syncMarker(next, `c${courier.id}`, point, { radius: 3, weight: 1, color: "#fff",
-          fillColor: "#175cbb", fillOpacity: ready ? .42 : .8 },
+          fillColor: "#175cbb", fillOpacity: available ? .8 : .42 },
         `Courier ${courier.id + 1} · Shift ${clock(courier.start)}–${clock(courier.end)}`);
       }
     }
     for (const marker of markers.values()) pointLayers.removeLayer(marker);
     markers = next;
     setText($("pending-count"), formatNumber.format(counts.pending));
-    setText($("online-count"), formatNumber.format(counts.online));
+    setText($("free-count"), formatNumber.format(counts.free));
+    setText($("on-route-count"), formatNumber.format(counts.onRoute));
     setText($("delivered-count"), formatNumber.format(counts.delivered));
     for (const [id, {button, detail}] of buttons) {
       button.setAttribute("aria-pressed", String(state.territory === id));
       setText(detail, `W${id + 1} · ${pendingByZone[id]} waiting`);
+    }
+  }
+
+  function renderTimings() {
+    const {assigned, delivered} = state.territory === null ? allTimings : timings[state.territory];
+    const assignedCount = lastAt(assigned, state.time, "at") + 1;
+    const deliveredCount = lastAt(delivered, state.time, "at") + 1;
+    const key = `${state.territory}:${assignedCount}:${deliveredCount}`;
+    if (key === timingKey) return;
+    timingKey = key;
+    setText($("latency-title"), `Order timings · ${state.territory === null ? "All workers" : data.territories[state.territory].name}`);
+    for (const [id, events, count] of [["match-times", assigned, assignedCount],
+      ["delivery-times", delivered, deliveredCount]]) {
+      orderTimings(events, count).forEach((value, i) => setText($(id).cells[i + 1], value));
     }
   }
 
@@ -326,7 +383,8 @@ function startDay(data) {
       const item = document.createElement("li");
       const time = document.createElement("time");
       setText(item, `${stop.kind === "PICKUP" ? "Pickup" : "Drop-off"} · Order ${stop.order + 1}`);
-      setText(time, clock(stop.arrival));
+      const leg = stop.legMeters === undefined ? "" : ` · ${formatNumber.format(stop.legMeters)} m`;
+      setText(time, `${clock(stop.arrival)}${leg}`);
       item.append(time);
       item.addEventListener("click", () => {
         setPlaying(false);
@@ -388,6 +446,7 @@ function startDay(data) {
     $("timeline").setAttribute("aria-valuetext", clock(state.time));
     setText($("clock"), clock(state.time));
     renderMap();
+    renderTimings();
     renderDispatch();
     renderSelected();
     renderLog();
@@ -407,7 +466,7 @@ function startDay(data) {
 
   function animate(now) {
     if (state.playing) {
-      if (frame) state.time = Math.min(data.duration, state.time + (now - frame) * PLAYBACK_RATE * state.speed / 1000);
+      if (frame) state.time = Math.min(data.duration, state.time + (now - frame) * state.speed / 1000);
       frame = now;
       if (now - drawn > 120 || state.time === data.duration) {
         render();
@@ -431,7 +490,14 @@ function startDay(data) {
     setPlaying(false);
     seek(Number(event.target.value));
   });
-  $("speed").addEventListener("change", (event) => { state.speed = Number(event.target.value); });
+  function updateSpeed() {
+    state.speed = Number($("speed").value);
+    frame = 0;
+    const interval = state.speed < 60 ? formatScale.format(state.speed) : formatMinuteScale.format(state.speed / 60);
+    setText($("speed-scale"), state.speed === 1 ? "Real time · 1 simulated second per real second" : `${interval} simulated per real second`);
+  }
+  $("speed").addEventListener("change", updateSpeed);
+  updateSpeed();
   $("territory").addEventListener("change", (event) =>
     selectTerritory(event.target.value === "all" ? null : Number(event.target.value)));
   $("fit-city").addEventListener("click", fit);
@@ -470,10 +536,10 @@ function startDay(data) {
   requestAnimationFrame(animate);
 }
 
-fetch("barcelona.json.gz")
+fetch("barcelona.json")
   .then((response) => {
-    if (!response.ok || !response.body) throw new Error(`HTTP ${response.status}`);
-    return new Response(response.body.pipeThrough(new DecompressionStream("gzip"))).json();
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return response.json();
   })
   .then(startDay)
   .catch((error) => {

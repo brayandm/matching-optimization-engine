@@ -7,7 +7,6 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -19,55 +18,47 @@ import java.util.SplittableRandom;
 final class BarcelonaMap {
   static final int TERRITORY_RESOLUTION = 7;
   static final int RESOLUTION = 8;
-  private static final int SAMPLE_RESOLUTION = 9;
+  static final int MAX_WORKERS = 16;
   private static final Point CENTER = new Point(41.394, 2.163);
   private final List<Territory> territories;
   private final List<List<Cell>> rotations;
   private final List<Cell> cells;
   private final List<Cell> demand;
   private final Map<Long, Cell> byId;
-  private final int municipalSamples;
+  private final int urbanSamples;
   private final int coveredSamples;
 
   BarcelonaMap(int workers) throws IOException {
+    if (workers < 1 || workers > MAX_WORKERS) {
+      throw new IllegalArgumentException("--workers must be between 1 and " + MAX_WORKERS);
+    }
     var h3 = H3Core.newInstance();
-    Shape[] shapes;
+    UrbanHex[] urbanHexes;
     try (var reader =
         new InputStreamReader(
             Objects.requireNonNull(
-                BarcelonaMap.class.getResourceAsStream("/barcelona-territories.json")),
+                BarcelonaMap.class.getResourceAsStream("/barcelona-urban-hexes.json")),
             StandardCharsets.UTF_8)) {
-      shapes = new Gson().fromJson(reader, Shape[].class);
+      urbanHexes = new Gson().fromJson(reader, UrbanHex[].class);
     }
-    var samples = new HashSet<Long>();
-    for (var shape : shapes) {
-      for (var polygon : shape.polygons()) {
-        samples.addAll(
-            h3.polygonToCells(
-                ring(polygon[0]),
-                Arrays.stream(polygon).skip(1).map(BarcelonaMap::ring).toList(),
-                SAMPLE_RESOLUTION));
+    if (urbanHexes.length != MAX_WORKERS) {
+      throw new IllegalStateException("The urban mask must contain " + MAX_WORKERS + " hexes");
+    }
+    int sampleCountAll = 0;
+    var places = new HashMap<Long, List<Point>>();
+    var selected = new ArrayList<Long>();
+    for (int i = 0; i < urbanHexes.length; i++) {
+      var hex = urbanHexes[i];
+      sampleCountAll += hex.points().length;
+      if (i >= workers) continue;
+      selected.add(Long.parseUnsignedLong(hex.parent(), 16));
+      for (var coordinates : hex.points()) {
+        var point = new Point(coordinates[0], coordinates[1]);
+        long child = h3.latLngToCell(point.lat(), point.lng(), RESOLUTION);
+        places.computeIfAbsent(child, ignored -> new ArrayList<>()).add(point);
       }
     }
-    municipalSamples = samples.size();
-    var places = new HashMap<Long, List<Point>>();
-    var scores = new HashMap<Long, Integer>();
-    for (long sample : samples.stream().sorted().toList()) {
-      var coordinate = h3.cellToLatLng(sample);
-      long child = h3.latLngToCell(coordinate.lat, coordinate.lng, RESOLUTION);
-      long parent = h3.cellToParent(child, TERRITORY_RESOLUTION);
-      var point = new Point(coordinate.lat, coordinate.lng);
-      places.computeIfAbsent(child, ignored -> new ArrayList<>()).add(point);
-      scores.merge(parent, weight(point), Integer::sum);
-    }
-    var available = connectedParents(h3, scores);
-    if (workers < 1 || workers > available.size()) {
-      throw new IllegalArgumentException(
-          "--workers must be between 1 and "
-              + available.size()
-              + " for the Barcelona service area");
-    }
-    var selected = available.subList(0, workers);
+    urbanSamples = sampleCountAll;
     var owners = new HashMap<Long, Integer>();
     var children = new ArrayList<List<Long>>();
     for (int zone = 0; zone < selected.size(); zone++) {
@@ -125,30 +116,6 @@ final class BarcelonaMap {
     territories = List.copyOf(zones);
   }
 
-  private static List<Long> connectedParents(H3Core h3, Map<Long, Integer> scores) {
-    var selected = new ArrayList<Long>();
-    var edge = new HashSet<Long>();
-    var ranked =
-        scores.keySet().stream()
-            .sorted(
-                Comparator.<Long>comparingInt(scores::get).reversed().thenComparingLong(id -> id))
-            .toList();
-    var remaining = new HashSet<>(ranked);
-    while (!remaining.isEmpty()) {
-      var next =
-          ranked.stream()
-              .filter(remaining::contains)
-              .filter(id -> selected.isEmpty() || edge.contains(id))
-              .findFirst();
-      if (next.isEmpty()) break;
-      long parent = next.get();
-      selected.add(parent);
-      remaining.remove(parent);
-      edge.addAll(h3.gridDisk(parent, 1));
-    }
-    return List.copyOf(selected);
-  }
-
   private static int weight(Point point) {
     long distance = point.manhattan(CENTER);
     return distance < 3_000 ? 5 : distance < 5_000 ? 3 : 1;
@@ -156,10 +123,6 @@ final class BarcelonaMap {
 
   private static double bearing(LatLng from, LatLng to) {
     return Math.atan2(to.lng - from.lng, to.lat - from.lat);
-  }
-
-  private static List<LatLng> ring(double[][] points) {
-    return Arrays.stream(points).map(p -> new LatLng(p[0], p[1])).toList();
   }
 
   List<Territory> territories() {
@@ -174,8 +137,8 @@ final class BarcelonaMap {
     return rotations.get(zone);
   }
 
-  int municipalSamples() {
-    return municipalSamples;
+  int urbanSamples() {
+    return urbanSamples;
   }
 
   int coveredSamples() {
@@ -224,7 +187,7 @@ final class BarcelonaMap {
     }
   }
 
-  private record Shape(String name, double[][][][] polygons) {}
+  private record UrbanHex(String parent, double[][] points) {}
 
   record Point(double lat, double lng) {
     long manhattan(Point other) {

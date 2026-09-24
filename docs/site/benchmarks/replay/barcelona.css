@@ -8,6 +8,18 @@
 .masthead { background: #102a40; }
 .brand-icon, .primary { background: #1668a9; border-color: #1668a9; }
 .workspace { grid-template-columns: minmax(0, 1fr) minmax(19rem, 24rem); }
+.latency {
+  grid-column: 1 / -1; padding: .8rem 1rem; background: #fff;
+  border: 1px solid var(--hairline); border-radius: .55rem;
+}
+.latency h2 { font-size: .96rem; margin: 0 0 .25rem; }
+.latency p { font-size: .75rem; color: var(--muted); margin: 0 0 .55rem; }
+.latency-scroll { overflow-x: auto; }
+.latency table { width: 100%; border-collapse: collapse; font-size: .8rem; font-variant-numeric: tabular-nums; }
+.latency th, .latency td { text-align: right; white-space: nowrap; padding: .38rem .5rem; border-bottom: 1px solid var(--hairline); }
+.latency thead th { color: var(--muted); font-weight: 600; }
+.latency th:first-child { text-align: left; }
+.latency tbody tr:last-child > * { border-bottom: 0; }
 .map-area { height: clamp(29rem, 62vh, 49rem); }
 .inspector { max-height: calc(clamp(29rem, 62vh, 49rem) + 10rem); }
 .counters div { min-width: 7rem; }
@@ -39,7 +51,10 @@
   .map-area { height: min(57vh, 31rem); }
 }
 @media (max-width: 620px) {
+  .counters { display: grid; grid-template-columns: repeat(2, 1fr); }
   .counters div { min-width: 0; padding-inline: .7rem; }
+  .counters div:nth-child(3) { border-left: 0; }
+  .counters div:nth-child(n + 3) { border-top: 1px solid var(--hairline); }
   .map-area { min-height: 18rem; height: 39vh; }
   .inspector { max-height: none; }
 }

@@ -288,25 +288,32 @@ function startDay(data) {
 
   function renderDispatch() {
     cellLayers.clearLayers();
+    if (state.time >= 86400) {
+      setText($("worker-info"), "Dispatch closed at midnight.");
+      return;
+    }
+    const tick = Math.floor(state.time / data.tick);
+    const round = (tick + 1) * data.passes - 1;
+    const position = round % 7;
     let selected;
     for (let worker = 0; worker < workerCount; worker++) {
       if (!selectedTerritory(worker)) continue;
       const recent = perWorker[worker][lastAt(perWorker[worker], state.time, "at")];
-      if (!recent) continue;
-      if (state.territory === worker) selected = recent;
-      if (state.time - recent.at > data.tick * 2) continue;
-      const cell = cells.get(recent.cell);
+      const attempted = recent?.round === round;
+      if (state.territory === worker && attempted) selected = recent;
+      const cell = cells.get(data.territories[worker].children[position]);
       const color = workerColor(worker);
-      const position = data.territories[worker].children.indexOf(recent.cell) + 1;
       L.polygon(cell.boundary.map(latLng), { pane: "cells", color, weight: 3, opacity: .9,
-        fillColor: color, fillOpacity: .32 })
-        .bindTooltip(`Worker ${worker + 1} · Cell ${position}/7 · ${clock(recent.at)}`)
+        fillColor: color, fillOpacity: attempted ? .32 : .15 })
+        .bindTooltip(`Worker ${worker + 1} · Cell ${position + 1}/7 · ${clock(tick * data.tick)}`)
         .on("click", () => selectTerritory(worker)).addTo(cellLayers);
     }
-    const position = selected ? data.territories[selected.worker].children.indexOf(selected.cell) + 1 : 0;
-    setText($("worker-info"), selected
-      ? `Cell ${position}/7 · ${clock(selected.at)} · ${selected.orders} orders · ${selected.candidates} candidate routes · ${selected.solveMs.toFixed(1)} ms solver · ${selected.conflicts} conflicts`
-      : "Choose a territory to inspect the worker’s current cell.");
+    const status = selected?.status === "NO_COURIER" ? `${selected.orders} waiting · No nearby courier`
+      : selected ? `${selected.orders} orders · ${selected.candidates} candidate routes · ${selected.solveMs.toFixed(1)} ms solver · ${selected.conflicts} conflicts`
+        : "No solve this round";
+    setText($("worker-info"), state.territory === null
+      ? "Choose a territory to inspect the worker’s current cell."
+      : `Cell ${position + 1}/7 · ${clock(tick * data.tick)} · ${status}`);
   }
 
   function arrow(from, to, color) {

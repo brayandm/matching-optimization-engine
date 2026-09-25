@@ -111,8 +111,12 @@ python3 -m http.server 8001 --bind 127.0.0.1 --directory build/site
 ```
 
 Open `/benchmarks/replay/`. The shipped replay simulates a weekday with
-12,000 synthetic orders, 1,200 courier shifts, and lunch and dinner peaks.
-These settings describe the workload. Every order has its own arrival time,
+12,000 synthetic orders and 500 courier shifts, with more staffing for
+dinner and demand peaks at lunch and dinner. The defaults are benchmark
+inputs. The [UOC study on Barcelona's delivery market](https://www.uoc.edu/es/news/2021/160-comida-domicilio-riders)
+estimated a break-even scale of about 8,000 daily orders in a large city
+in 2021. Glovo and Delivery Hero disclosures provide broader context
+without a current city-level order and active-courier count. Every order has its own arrival time,
 pickup and drop-off. Couriers go online at their scheduled shift start, stop
 accepting routes at shift end, and stay on the map until their current route
 finishes. An active courier returns from the last drop-off if the shift still
@@ -121,11 +125,11 @@ has time remaining.
 Each worker owns an H3 resolution 7 macro hex with seven
 resolution 8 child cells. The map shows the macro
 boundaries, child boundaries, and which child the worker is processing.
-The workers cycle through their own children, starting with the center.
-Each round, a worker processes the next child with both waiting pickups and
-a nearby courier. It searches that child and the first ring for available
-couriers, including across worker boundaries, and can group adjacent pickups
-within its own macro hex. Rounds run in parallel every 20 simulated seconds
+Each worker visits the center first, then the surrounding children
+clockwise from north. Every round advances exactly one cell, including
+rounds with an empty queue or unavailable couriers. For the selected cell,
+the worker searches the first ring for couriers, including across worker
+boundaries, and can group adjacent pickups within its own macro hex. Rounds run in parallel every 20 simulated seconds
 by default. Orders stay in their cell's queue until an atomic manual claim
 succeeds, including when a cell is skipped or a claim conflicts. The
 recording accounts for all arrivals as either assigned or waiting at midnight.
@@ -136,7 +140,9 @@ one triple group per anchor, with up to two candidate couriers per group.
 It enumerates the compliant pickup/drop-off sequences for each candidate,
 rejects group routes that delay a delivery by more than eight minutes versus
 the courier's individual route, and submits the cheapest complying sequence.
-The solver maximizes orders covered, then minimizes the sum of route costs.
+The solver maximizes orders covered, then minimizes priority-adjusted
+route cost. Right-node priority gives five extra bonus points per second
+of relative waiting time, with route costs expressed in metres.
 The model computes Manhattan distance in metres from the Barcelona
 coordinates on a rotated grid, then adds a seeded 4–16% detour to each driven
 leg. Route cost and scheduled travel time use the same leg distances. The
@@ -152,8 +158,11 @@ where they are available from the next dispatch tick.
 
 | Time from order arrival | Orders | Mean | P50 | P95 | P99 | Max |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Assignment | 11,998 | 33.5 s | 12 s | 2 min 15 s | 7 min 52 s | 49 min 8 s |
-| Completed delivery | 11,998 | 15 min 30.5 s | 14 min 20 s | 27 min 49 s | 36 min 42 s | 1 h 27 min 49 s |
+| Assignment | 11,979 | 6 min 27 s | 1 min 57 s | 26 min 20 s | 51 min 3 s | 5 h 48 min 56 s |
+| Completed delivery | 11,979 | 23 min 52.1 s | 20 min 26 s | 49 min 38 s | 1 h 13 min 18 s | 6 h 30 min 18 s |
+
+The queue peaked at 300 waiting orders at 22:07:36. At midnight, 21
+orders were still waiting for assignment.
 
 Set `--workers=12` to activate twelve macro hexes. The default is eight
 and the maximum is sixteen. Increasing the count adds adjoining hexes,

@@ -11,12 +11,18 @@ import io.github.brayandm.matching.benchmark.BarcelonaMap.Point;
 import io.github.brayandm.matching.benchmark.BarcelonaRoutes.Available;
 import io.github.brayandm.matching.benchmark.BarcelonaRoutes.Order;
 import io.github.brayandm.matching.benchmark.BarcelonaRoutes.Route;
+import io.github.brayandm.matching.core.AssignmentCandidate;
+import io.github.brayandm.matching.core.MatchingEngine;
+import io.github.brayandm.matching.core.options.NodeOptions;
+import io.github.brayandm.matching.core.options.SolveOptions;
 import io.github.brayandm.matching.core.policies.AlgorithmPolicy;
+import io.github.brayandm.matching.core.policies.ObjectivePolicy;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
@@ -83,19 +89,38 @@ class BarcelonaDayTest {
           rotation.stream().map(Cell::id).collect(Collectors.toSet()));
       for (var child : rotation) assertTrue(allChildren.add(child.id()));
 
-      int cursor = 0;
-      for (int step = 0; step < 14; step++) {
-        int selected = BarcelonaDay.nextEligibleChild(rotation, cursor, cell -> true);
-        assertEquals(step % 7, selected);
-        cursor = (selected + 1) % rotation.size();
+      var center = h3.cellToLatLng(rotation.getFirst().id());
+      double previous = -1;
+      for (var child : rotation.subList(1, rotation.size())) {
+        var point = h3.cellToLatLng(child.id());
+        double angle =
+            (Math.atan2(point.lng - center.lng, point.lat - center.lat) + 2 * Math.PI)
+                % (2 * Math.PI);
+        assertTrue(angle > previous);
+        previous = angle;
       }
-      var temporarilyBlocked = rotation.getFirst();
-      assertEquals(
-          1, BarcelonaDay.nextEligibleChild(rotation, 0, cell -> !cell.equals(temporarilyBlocked)));
-      assertEquals(0, BarcelonaDay.nextEligibleChild(rotation, 2, temporarilyBlocked::equals));
-      assertEquals(-1, BarcelonaDay.nextEligibleChild(rotation, 0, cell -> false));
     }
     assertEquals(56, allChildren.size());
+  }
+
+  @Test
+  void prioritizesAnOlderOrderOverACloserNewerOrder() {
+    var engine = new MatchingEngine<Integer, String, Integer, String, String>(v -> v, v -> v);
+    engine.addLeftNode(1, "courier", new NodeOptions());
+    engine.addRightNode(2, "old", BarcelonaDay.orderNodeOptions(1_000));
+    engine.addRightNode(3, "new", BarcelonaDay.orderNodeOptions(1_600));
+    try (var session = engine.createMatchingSession()) {
+      session.addAssignmentCandidate(new AssignmentCandidate<>("old", Set.of(1), Set.of(2), 3_000));
+      session.addAssignmentCandidate(new AssignmentCandidate<>("new", Set.of(1), Set.of(3), 500));
+      var solution =
+          session.solve(
+              new SolveOptions()
+                  .setAlgorithm(AlgorithmPolicy.SCIP)
+                  .setObjective(ObjectivePolicy.MAXIMIZE_RIGHT_COVERAGE_THEN_MINIMIZE_COST));
+      try (var result = solution.result().orElseThrow()) {
+        assertEquals(Map.of("old", 1), result.selectedAssignmentCounts());
+      }
+    }
   }
 
   @Test
@@ -156,9 +181,18 @@ class BarcelonaDayTest {
     assertTrue(recording.acceptedOrders() > 0);
     assertEquals(recording.orders().size(), recording.acceptedOrders() + recording.pendingOrders());
     for (var dispatch : recording.dispatches()) {
-      assertTrue(
-          recording.territories().get(dispatch.worker()).children().contains(dispatch.cell()));
+      assertEquals(
+          recording
+              .territories()
+              .get(dispatch.worker())
+              .children()
+              .get((int) (dispatch.round() % 7)),
+          dispatch.cell());
+      assertEquals(dispatch.at() / config.tick(), dispatch.round() / config.passes());
     }
+    assertTrue(
+        recording.dispatches().stream().map(BarcelonaDay.Dispatch::round).distinct().count()
+            < BarcelonaDay.DAY / config.tick() * config.passes());
     var orders = new HashSet<Integer>();
     var finishByCourier = new HashMap<Integer, Integer>();
     for (var route : recording.routes()) {

@@ -122,7 +122,9 @@ final class BarcelonaMap {
   }
 
   private static double bearing(LatLng from, LatLng to) {
-    return Math.atan2(to.lng - from.lng, to.lat - from.lat);
+    double east = (to.lng - from.lng) * Math.cos(Math.toRadians(from.lat));
+    double angle = Math.atan2(east, to.lat - from.lat);
+    return angle < 0 ? angle + 2 * Math.PI : angle;
   }
 
   List<Territory> territories() {

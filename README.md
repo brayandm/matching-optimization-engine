@@ -1187,14 +1187,13 @@ CSV samples. The [benchmark module](matching-optimization-engine-benchmark/READM
 documents the ETA formula and how to reproduce the measurements.
 
 The [Barcelona delivery replay](https://brayandm.github.io/matching-optimization-engine/benchmarks/replay/)
-simulates one day with 12,000 order arrivals, 1,200 courier shifts, and eight
-workers. Each worker owns a macro H3 hex around central Barcelona and cycles
-through its seven child cells. The recorded day assigned 11,998 orders, with
-two still waiting at midnight. It included 1,022 two-order routes and 197
-three-order routes. The replay supports real-time playback, shows free and
-active couriers by worker zone, and reports assignment and delivery
-percentiles from the recorded timestamps. The median time was 12 seconds
-to assignment and 14 minutes 20 seconds to completed delivery.
+simulates one day with 12,000 order arrivals, 500 courier shifts, and eight
+workers. Each worker visits its seven H3 cells in a fixed clockwise cycle
+starting at the center. The solver gives older orders a node priority bonus
+when comparing solutions with equal coverage. The recorded day assigned
+11,979 orders, with 21 still waiting at midnight. Median times were
+1 minute 57 seconds to assignment and 20 minutes 26 seconds to completed
+delivery. The replay shows fleet and timing metrics by worker zone.
 
 ## Try a local development build
 

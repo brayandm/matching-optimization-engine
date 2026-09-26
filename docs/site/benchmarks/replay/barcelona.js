@@ -96,7 +96,7 @@ function startDay(data) {
   $("workspace").hidden = false;
   $("run-notes").hidden = false;
   $("load-status").hidden = true;
-  const map = L.map("map", { preferCanvas: true, minZoom: 10, maxZoom: 19, zoomControl: false });
+  const map = L.map("map", { preferCanvas: true, minZoom: 9, maxZoom: 19, zoomSnap: .25, zoomControl: false, trackResize: false });
   L.control.zoom({ position: "topright" }).addTo(map);
   const tiles = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
     maxNativeZoom: 19, maxZoom: 19, referrerPolicy: "strict-origin-when-cross-origin",
@@ -105,7 +105,6 @@ function startDay(data) {
   for (const [pane, z] of [["territories", 410], ["cells", 420], ["points", 430], ["journeys", 440]]) {
     map.createPane(pane).style.zIndex = z;
   }
-  new ResizeObserver(() => map.invalidateSize({ debounceMoveend: true })).observe($("map"));
   const cellLayers = L.layerGroup().addTo(map);
   const pointLayers = L.layerGroup().addTo(map);
   const selectedLayers = L.layerGroup().addTo(map);
@@ -149,6 +148,11 @@ function startDay(data) {
   let selectedFrame = "";
   let logKey = "";
   let timingKey = "";
+  const timingCells = {
+    assigned: document.querySelectorAll('[data-timing="assigned"]'),
+    delivered: document.querySelectorAll('[data-timing="delivered"]'),
+  };
+  let framedRoute = null;
   let frame = 0;
   let drawn = 0;
   const allBounds = L.latLngBounds([]);
@@ -184,9 +188,12 @@ function startDay(data) {
     buttons.set(territory.id, { button, detail });
   }
 
-  function fit() {
-    const bounds = state.territory === null ? allBounds : workerBounds.get(state.territory);
-    map.fitBounds(bounds, { padding: [24, 25], maxZoom: 15, animate: false });
+  function fit(route = null) {
+    framedRoute = route;
+    const bounds = route
+      ? L.latLngBounds([latLng(route.origin), ...route.stops.map((stop) => latLng(stop.point))])
+      : state.territory === null ? allBounds : workerBounds.get(state.territory);
+    map.fitBounds(bounds, { padding: [24, 24], maxZoom: route ? 16 : 15, animate: false });
   }
 
   function selectTerritory(id) {
@@ -280,9 +287,9 @@ function startDay(data) {
     if (key === timingKey) return;
     timingKey = key;
     setText($("latency-title"), `Order timings · ${state.territory === null ? "All workers" : data.territories[state.territory].name}`);
-    for (const [id, events, count] of [["match-times", assigned, assignedCount],
-      ["delivery-times", delivered, deliveredCount]]) {
-      orderTimings(events, count).forEach((value, i) => setText($(id).cells[i + 1], value));
+    for (const [metric, events, count] of [["assigned", assigned, assignedCount],
+      ["delivered", delivered, deliveredCount]]) {
+      orderTimings(events, count).forEach((value, i) => setText(timingCells[metric][i], value));
     }
   }
 
@@ -443,8 +450,7 @@ function startDay(data) {
     setPlaying(false);
     state.route = route;
     if (state.time < route.started || state.time > route.finished) state.time = route.started;
-    const points = [latLng(route.origin), ...route.stops.map((stop) => latLng(stop.point))];
-    map.fitBounds(L.latLngBounds(points), { padding: [38, 42], maxZoom: 16 });
+    fit(route);
     render();
   }
 
@@ -490,7 +496,10 @@ function startDay(data) {
   $("play").addEventListener("click", () => setPlaying(!state.playing));
   $("restart").addEventListener("click", () => {
     setPlaying(false);
-    state.route = null;
+    if (state.route) {
+      state.route = null;
+      fit();
+    }
     seek(0);
   });
   $("timeline").addEventListener("input", (event) => {
@@ -507,7 +516,7 @@ function startDay(data) {
   updateSpeed();
   $("territory").addEventListener("change", (event) =>
     selectTerritory(event.target.value === "all" ? null : Number(event.target.value)));
-  $("fit-city").addEventListener("click", fit);
+  $("fit-city").addEventListener("click", () => fit());
   $("pooled-only").addEventListener("change", renderLog);
   $("basemap").addEventListener("change", () => {
     if ($("basemap").checked) tiles.addTo(map);
@@ -515,17 +524,19 @@ function startDay(data) {
   });
   $("fullscreen").disabled = !document.fullscreenEnabled;
   $("fullscreen").addEventListener("click", () => {
-    const transition = document.fullscreenElement ? document.exitFullscreen() : $("map-panel").requestFullscreen();
+    const transition = document.fullscreenElement ? document.exitFullscreen() : $("workspace").requestFullscreen();
     transition.catch(() => { $("fullscreen").disabled = true; });
   });
   document.addEventListener("fullscreenchange", () => {
-    map.invalidateSize();
     setText($("fullscreen"), document.fullscreenElement ? "Exit full screen" : "Full screen");
   });
   for (const button of document.querySelectorAll("[data-hour]")) {
     button.addEventListener("click", () => {
       setPlaying(false);
-      state.route = null;
+      if (state.route) {
+        state.route = null;
+        fit();
+      }
       seek(Number(button.dataset.hour) * 3600);
     });
   }
@@ -538,6 +549,10 @@ function startDay(data) {
   });
   map.on("moveend", renderMap);
   fit();
+  new ResizeObserver(() => {
+    map.invalidateSize({ pan: false, debounceMoveend: true });
+    fit(framedRoute);
+  }).observe($("map"));
   renderSelected();
   render();
   requestAnimationFrame(animate);

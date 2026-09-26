@@ -22,30 +22,44 @@
         <h1>Barcelona delivery replay</h1>
         <p id="replay-intro">Follow a synthetic day across H3 worker zones, each with seven dispatch cells. Select a route to see its pickups and drop-offs in order.</p>
       </div>
-      <dl class="counters" aria-label="Selected area totals at the current time">
-        <div><dt>Waiting</dt><dd id="pending-count">—</dd></div>
-        <div><dt>Free couriers</dt><dd id="free-count">—</dd></div>
-        <div><dt>Couriers on route</dt><dd id="on-route-count">—</dd></div>
-        <div><dt>Delivered</dt><dd id="delivered-count">—</dd></div>
-      </dl>
     </section>
     <p id="load-status" role="status">Loading the Barcelona day…</p>
     <section class="workspace" id="workspace" hidden>
-      <section class="latency" aria-labelledby="latency-title">
-        <h2 id="latency-title">Order timings · All workers</h2>
-        <p>From order arrival to assignment or completed handoff, up to the replay time.</p>
-        <div class="latency-scroll" role="region" aria-label="Order timing percentiles" tabindex="0">
-          <table>
+      <aside class="inspector" aria-label="Replay analytics and dispatch">
+        <section class="analytics" aria-labelledby="latency-title">
+          <dl class="counters" aria-label="Selected area totals at the current time">
+            <div><dt>Waiting</dt><dd id="pending-count">—</dd></div>
+            <div><dt>Free couriers</dt><dd id="free-count">—</dd></div>
+            <div><dt>Couriers on route</dt><dd id="on-route-count">—</dd></div>
+            <div><dt>Delivered</dt><dd id="delivered-count">—</dd></div>
+          </dl>
+          <h2 id="latency-title">Order timings · All workers</h2>
+          <table class="timings" aria-describedby="timing-note">
             <thead>
-              <tr><th scope="col">Milestone</th><th scope="col">Orders</th><th scope="col">Mean</th><th scope="col">P50</th><th scope="col">P95</th><th scope="col">P99</th><th scope="col">Max</th></tr>
+              <tr><th scope="col">Metric</th><th scope="col">Assigned</th><th scope="col">Delivered</th></tr>
             </thead>
             <tbody>
-              <tr id="match-times"><th scope="row">Assigned</th><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
-              <tr id="delivery-times"><th scope="row">Delivered</th><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+              <tr><th scope="row">Orders</th><td data-timing="assigned">—</td><td data-timing="delivered">—</td></tr>
+              <tr><th scope="row">Mean</th><td data-timing="assigned">—</td><td data-timing="delivered">—</td></tr>
+              <tr><th scope="row">P50</th><td data-timing="assigned">—</td><td data-timing="delivered">—</td></tr>
+              <tr><th scope="row">P95</th><td data-timing="assigned">—</td><td data-timing="delivered">—</td></tr>
+              <tr><th scope="row">P99</th><td data-timing="assigned">—</td><td data-timing="delivered">—</td></tr>
+              <tr><th scope="row">Max</th><td data-timing="assigned">—</td><td data-timing="delivered">—</td></tr>
             </tbody>
           </table>
-        </div>
-      </section>
+          <p id="timing-note">Time from order arrival to each milestone, up to the replay time.</p>
+        </section>
+        <section>
+          <h2>Dispatch workers</h2>
+          <ul id="workers" class="workers"></ul>
+          <p id="worker-info">Choose a territory to zoom to the worker’s current cell.</p>
+        </section>
+        <section class="activity">
+          <div class="section-title"><h2>Delivery routes</h2><label><input id="pooled-only" type="checkbox" checked> Pooled only</label></div>
+          <div id="route-details"></div>
+          <ul id="routes" class="requests"></ul>
+        </section>
+      </aside>
       <div class="map-panel" id="map-panel">
         <div class="map-toolbar">
           <label>Territory <select id="territory"><option value="all">All workers</option></select></label>
@@ -57,12 +71,12 @@
         </div>
         <div class="map-area">
           <div id="map" aria-label="Barcelona dispatch territories and courier routes"></div>
-          <div class="map-legend" aria-label="Map symbols">
-            <span><i class="swatch courier"></i> Available courier</span>
-            <span><i class="swatch pickup"></i> Waiting pickup</span>
-            <span><i class="swatch accepted"></i> Courier on route</span>
-            <span><i class="swatch zone"></i> H3 cell in dispatch</span>
-          </div>
+        </div>
+        <div class="map-legend" aria-label="Map symbols">
+          <span><i class="swatch courier"></i> Available courier</span>
+          <span><i class="swatch pickup"></i> Waiting pickup</span>
+          <span><i class="swatch accepted"></i> Courier on route</span>
+          <span><i class="swatch zone"></i> H3 cell in dispatch</span>
         </div>
         <div class="playback" aria-label="Playback controls">
           <div class="transport">
@@ -87,18 +101,6 @@
           <div class="timeline-caption"><span>Barcelona local time</span><span id="speed-scale">10 simulated minutes per real second</span></div>
         </div>
       </div>
-      <aside class="inspector" aria-label="Barcelona dispatch inspector">
-        <section>
-          <h2>Dispatch workers</h2>
-          <ul id="workers" class="workers"></ul>
-          <p id="worker-info">Choose a territory to zoom to the worker’s current cell.</p>
-        </section>
-        <section class="activity">
-          <div class="section-title"><h2>Delivery routes</h2><label><input id="pooled-only" type="checkbox" checked> Pooled only</label></div>
-          <div id="route-details"></div>
-          <ul id="routes" class="requests"></ul>
-        </section>
-      </aside>
     </section>
     <footer id="run-notes" hidden>
       <span id="recording"></span>

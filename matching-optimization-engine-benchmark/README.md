@@ -122,17 +122,23 @@ accepting routes at shift end, and stay on the map until their current route
 finishes. An active courier returns from the last drop-off if the shift still
 has time remaining.
 
-Each worker owns an H3 resolution 7 macro hex with seven
-resolution 8 child cells. The map shows the macro
-boundaries, child boundaries, and which child the worker is processing.
-Each worker visits the center first, then the surrounding children
-clockwise from north. Every round advances exactly one cell, including
-rounds with an empty queue or unavailable couriers. For the selected cell,
-the worker searches the first ring for couriers, including across worker
-boundaries, and can group adjacent pickups within its own macro hex. Rounds run in parallel every 20 simulated seconds
-by default. Orders stay in their cell's queue until an atomic manual claim
-succeeds, including when a cell is skipped or a claim conflicts. The
-recording accounts for all arrivals as either assigned or waiting at midnight.
+Each worker owns an H3 resolution 7 macro hex with seven resolution 8
+children. The worker visits the center first, then the surrounding children
+clockwise from north. An order arrival, shift start, courier release, or
+search expansion wakes the dispatchers. Workers advance to the next cell
+as rounds finish. After a full cycle without a successful claim, they wait
+for the next event.
+
+Each order starts with the first H3 ring around its pickup. At 60 seconds
+in the queue, the search expands to two rings and wakes the dispatchers.
+The search stays inside the active service area and can cross worker
+boundaries. Grouped routes respect each order's own search radius.
+Orders leave the queue when an atomic manual claim succeeds.
+
+The simulator models 3–8 minutes of preparation from order arrival. An
+early courier waits at the pickup until the order is ready, then spends
+35 seconds collecting it. The route inspector shows the ready time and
+any resulting wait for each pickup.
 
 Route generation considers up to 12 orders and six nearby couriers per
 order. It retains individual deliveries plus up to two double groups and
@@ -149,28 +155,37 @@ leg. Route cost and scheduled travel time use the same leg distances. The
 map traces modeled paths, independent of the street network in the basemap.
 
 Choose **1× · Real time** to play one simulated second per real second, or
-choose a faster rate to review the whole day. The timing table uses the
+choose a faster rate up to 4,000× to review the whole day. Replay speed
+scales the recorded clock. Dispatch and route timestamps have one-second
+resolution. Each dispatch records its measured solve time in milliseconds.
+The map highlights the cell being checked using measured scan round
+durations, including rounds that skip the solver. Highlights clear when
+workers wait for work. Rounds shorter than a browser frame can pass
+between screen updates. The timing table uses the
 recorded arrival, assignment, and completed handoff timestamps up to the
 current replay time. It shows the mean, nearest-rank P50/P95/P99, maximum, and
 sample size for each milestone. The worker selector scopes orders by pickup
 hex. Couriers on a route count toward its dispatch hex. Free couriers count
-where they are available from the next dispatch tick.
+where they are available at shift start or as soon as their last route ends.
 
 | Time from order arrival | Orders | Mean | P50 | P95 | P99 | Max |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Assignment | 11,979 | 6 min 27 s | 1 min 57 s | 26 min 20 s | 51 min 3 s | 5 h 48 min 56 s |
-| Completed delivery | 11,979 | 23 min 52.1 s | 20 min 26 s | 49 min 38 s | 1 h 13 min 18 s | 6 h 30 min 18 s |
+| Assignment | 12,000 | 4 min 1.5 s | 1 min 34 s | 15 min 47 s | 33 min 34 s | 3 h 11 min 35 s |
+| Completed delivery | 12,000 | 22 min 54.4 s | 20 min 53 s | 41 min 22 s | 59 min 58 s | 3 h 48 min 17 s |
 
-The queue peaked at 300 waiting orders at 22:07:36. At midnight, 21
-orders were still waiting for assignment.
+The queue peaked at 219 waiting orders at 21:54:26. All orders had been
+assigned by midnight. The second ring supplied couriers for 3,782 orders.
+Couriers arrived before preparation finished at 4,286 pickups, with a
+median wait of 2 minutes 51 seconds among those pickups.
 
 Set `--workers=12` to activate twelve macro hexes. The default is eight
 and the maximum is sixteen. Increasing the count adds adjoining hexes,
 with one worker per hex and seven dispatch cells per worker. The replay is
 stored as plain UTF-8 JSON and the page loads it directly.
 
-Options are `--orders`, `--couriers`, `--workers`, `--tick-seconds`, `--passes`,
-`--max-orders`, `--limit-ms`, `--seed`, `--solver`, and `--output`.
+Options are `--orders`, `--couriers`, `--workers`,
+`--max-orders`, `--expand-after-seconds`, `--limit-ms`, `--seed`, `--solver`,
+and `--output`.
 Default solver is SCIP. Use `--max-orders=1` for a single-order scenario, or
 choose CP-SAT or HiGHS for pooled routes. The Barcelona workload parameters
 and timings are generated by the simulator.

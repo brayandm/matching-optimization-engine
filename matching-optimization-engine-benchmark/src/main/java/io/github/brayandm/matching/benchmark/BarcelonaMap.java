@@ -79,6 +79,8 @@ final class BarcelonaMap {
       var coord = h3.cellToLatLng(id);
       var point = new Point(coord.lat, coord.lng);
       var neighbors = h3.gridDisk(id, 1).stream().filter(owners::containsKey).sorted().toList();
+      var expandedNeighbors =
+          h3.gridDisk(id, 2).stream().filter(owners::containsKey).sorted().toList();
       var locations = List.copyOf(places.getOrDefault(id, List.of()));
       sampleCount += locations.size();
       var cell =
@@ -87,6 +89,7 @@ final class BarcelonaMap {
               owners.get(id),
               point,
               neighbors,
+              expandedNeighbors,
               h3.cellToBoundary(id).stream().map(p -> new Point(p.lat, p.lng)).toList(),
               locations);
       lookup.put(id, cell);
@@ -182,6 +185,7 @@ final class BarcelonaMap {
       int zone,
       Point point,
       List<Long> neighbors,
+      List<Long> expandedNeighbors,
       List<Point> boundary,
       List<Point> locations) {
     Point sample(SplittableRandom random) {

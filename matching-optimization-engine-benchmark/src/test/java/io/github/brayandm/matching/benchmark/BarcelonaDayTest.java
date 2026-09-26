@@ -60,7 +60,7 @@ class BarcelonaDayTest {
       orders.add(new Order(id, 0, 0, 0, 0, first.pickup(), 0, 0, first.dropOff()));
       couriers.add(new Available(id, 0, courier.point(), 19));
     }
-    var candidates = planner.candidates(orders, couriers, 0, 3);
+    var candidates = planner.candidates(orders, couriers, 0, 3, (courierOption, order) -> true);
     assertTrue(candidates.size() <= 144);
     assertTrue(candidates.stream().anyMatch(candidate -> candidate.orders().size() == 3));
     assertEquals(
@@ -71,6 +71,28 @@ class BarcelonaDayTest {
             .map(candidate -> candidate.courier() + ":" + candidate.orders())
             .collect(Collectors.toSet())
             .size());
+  }
+
+  @Test
+  void waitsForPickupPreparationAndRespectsEachOrdersSearchRange() {
+    var planner = new BarcelonaRoutes(9);
+    var pickup = new Point(41.38, 2.171);
+    var destination = new Point(41.382, 2.173);
+    var readyLater = new Order(1, 0, 360, 0, 0, pickup, 0, 0, destination);
+    var fresh = new Order(2, 100, 420, 0, 0, pickup, 0, 0, destination);
+    var courier = new Available(1, 2, pickup, 19);
+    var routes =
+        planner.candidates(
+            List.of(readyLater, fresh),
+            List.of(courier),
+            120,
+            3,
+            (rider, order) -> order.id() == readyLater.id());
+    assertEquals(1, routes.size());
+    assertEquals(List.of(readyLater.id()), routes.getFirst().orders());
+    var pickupStop = routes.getFirst().stops().getFirst();
+    assertEquals(120, pickupStop.arrival());
+    assertEquals(395, pickupStop.departure());
   }
 
   @Test
@@ -173,7 +195,7 @@ class BarcelonaDayTest {
   void runsExpandedTerritoriesWithoutOverlappingCourierRoutesOrDuplicateOrders() throws Exception {
     var config =
         new BarcelonaDay.Config(
-            700, 320, 12, 180, 2, 3, 100, 4271, AlgorithmPolicy.SCIP, Path.of("unused"));
+            700, 320, 12, 3, 60, 100, 4271, AlgorithmPolicy.SCIP, Path.of("unused"));
     var recording = new BarcelonaDay(config).run();
     assertEquals(12, recording.territories().size());
     assertEquals(
@@ -188,19 +210,75 @@ class BarcelonaDayTest {
               .children()
               .get((int) (dispatch.round() % 7)),
           dispatch.cell());
-      assertEquals(dispatch.at() / config.tick(), dispatch.round() / config.passes());
     }
+    var eventTimes = new HashSet<Integer>();
+    for (var order : recording.orders()) {
+      eventTimes.add(order.appears());
+      eventTimes.add(order.appears() + config.expandAfterSeconds());
+    }
+    recording.couriers().forEach(courier -> eventTimes.add(courier.start()));
+    recording.routes().forEach(route -> eventTimes.add(route.finished()));
     assertTrue(
-        recording.dispatches().stream().map(BarcelonaDay.Dispatch::round).distinct().count()
-            < BarcelonaDay.DAY / config.tick() * config.passes());
+        recording.dispatches().stream().allMatch(dispatch -> eventTimes.contains(dispatch.at())));
+    assertTrue(
+        recording.routes().stream()
+            .anyMatch(
+                route ->
+                    route.orders().stream()
+                        .anyMatch(id -> recording.orders().get(id).appears() == route.started())));
+    long previousRound = -1;
+    int previousTime = -1;
+    boolean sameTimeDifferentRounds = false;
+    for (var dispatch : recording.dispatches()) {
+      if (dispatch.at() == previousTime && dispatch.round() > previousRound) {
+        sameTimeDifferentRounds = true;
+      }
+      previousRound = dispatch.round();
+      previousTime = dispatch.at();
+    }
+    assertTrue(sameTimeDifferentRounds);
+    long nextRound = 0;
+    var scansByTime = new HashMap<Integer, BarcelonaDay.CellScan>();
+    for (var scan : recording.cellScans()) {
+      assertEquals(nextRound, scan.firstRound());
+      assertTrue(!scan.endsUs().isEmpty());
+      assertTrue(scansByTime.put(scan.at(), scan) == null);
+      long previousEnd = 0;
+      for (long end : scan.endsUs()) {
+        assertTrue(end >= previousEnd && end > 0);
+        previousEnd = end;
+      }
+      nextRound += scan.endsUs().size();
+    }
+    for (var dispatch : recording.dispatches()) {
+      var scan = scansByTime.get(dispatch.at());
+      assertNotNull(scan);
+      assertTrue(dispatch.round() >= scan.firstRound());
+      assertTrue(dispatch.round() < scan.firstRound() + scan.endsUs().size());
+    }
+
     var orders = new HashSet<Integer>();
     var finishByCourier = new HashMap<Integer, Integer>();
+    var h3 = H3Core.newInstance();
     for (var route : recording.routes()) {
       var courier = recording.couriers().get(route.courier());
       assertTrue(courier.start() <= route.started() && route.started() < courier.end());
       assertTrue(finishByCourier.getOrDefault(route.courier(), 0) <= route.started());
       finishByCourier.put(route.courier(), route.finished());
-      for (int order : route.orders()) assertTrue(orders.add(order));
+      long origin =
+          h3.latLngToCell(route.origin().lat(), route.origin().lng(), BarcelonaMap.RESOLUTION);
+      for (int id : route.orders()) {
+        assertTrue(orders.add(id));
+        var order = recording.orders().get(id);
+        int radius = route.started() - order.appears() >= config.expandAfterSeconds() ? 2 : 1;
+        assertTrue(h3.gridDisk(order.cell(), radius).contains(origin));
+      }
+      for (var stop : route.stops()) {
+        if (stop.kind().equals("PICKUP")) {
+          int ready = recording.orders().get(stop.order()).ready();
+          assertEquals(Math.max(ready, stop.arrival()) + 35, stop.departure());
+        }
+      }
       checkStops(route);
     }
     assertEquals(orders.size(), recording.acceptedOrders());

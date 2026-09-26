@@ -8,8 +8,6 @@ function workerColor(id) {
 }
 const CITY_COLOR = "#396283";
 const formatDuration = new Intl.NumberFormat("en", {maximumFractionDigits: 1});
-const formatScale = new Intl.NumberFormat("en", {style: "unit", unit: "second", unitDisplay: "long"});
-const formatMinuteScale = new Intl.NumberFormat("en", {style: "unit", unit: "minute", unitDisplay: "long"});
 const formatNumber = new Intl.NumberFormat("en");
 const latLng = ({lat, lng}) => [lat, lng];
 
@@ -87,7 +85,7 @@ function orderTimings(events, count) {
 }
 
 function startDay(data) {
-  if (data.version !== 2 || !data.territories.length ||
+  if (data.version !== 5 || !data.territories.length ||
       data.territories.some(({children}) => children?.length !== 7)) {
     throw new Error("Unsupported or empty Barcelona recording");
   }
@@ -148,6 +146,7 @@ function startDay(data) {
   let selectedFrame = "";
   let logKey = "";
   let timingKey = "";
+  let dispatchFrame = "";
   const timingCells = {
     assigned: document.querySelectorAll('[data-timing="assigned"]'),
     delivered: document.querySelectorAll('[data-timing="delivered"]'),
@@ -238,7 +237,7 @@ function startDay(data) {
       if (waitingDrawn >= 1000 || !selectedTerritory(order.zone) || !mapBounds.contains(latLng(order.pickup))) continue;
       const style = { radius: 3, weight: 1, color: "#fff", fillColor: "#cf7810", fillOpacity: .8 };
       syncMarker(next, `o${order.id}`, order.pickup, style,
-        `Order ${order.id + 1} · Arrived ${clock(order.appears)}`);
+        `Order ${order.id + 1} · Arrived ${clock(order.appears)} · Pickup ready ${clock(order.ready)}`);
       waitingDrawn++;
     }
 
@@ -251,10 +250,8 @@ function startDay(data) {
       const last = route?.stops.at(-1);
       const zone = active ? routeZones[route.id] : last ? data.orders[last.order].dropOffZone : courier.zone;
       if (!selectedTerritory(zone)) continue;
-      const availableAt = Math.ceil((route?.finished ?? courier.start) / data.tick) * data.tick;
-      const available = !active && time >= availableAt;
       if (active) counts.onRoute++;
-      if (available) counts.free++;
+      else counts.free++;
       const point = active ? unitPosition(route, time) : last?.point || courier.origin;
       if (!mapBounds.contains(latLng(point))) continue;
       if (active) {
@@ -263,7 +260,7 @@ function startDay(data) {
         () => chooseRoute(route));
       } else {
         syncMarker(next, `c${courier.id}`, point, { radius: 3, weight: 1, color: "#fff",
-          fillColor: "#175cbb", fillOpacity: available ? .8 : .42 },
+          fillColor: "#175cbb", fillOpacity: .8 },
         `Courier ${courier.id + 1} · Shift ${clock(courier.start)}–${clock(courier.end)}`);
       }
     }
@@ -294,33 +291,47 @@ function startDay(data) {
   }
 
   function renderDispatch() {
-    cellLayers.clearLayers();
-    if (state.time >= 86400) {
+    const closed = state.time >= 86400;
+    const scan = data.cellScans[lastAt(data.cellScans, state.time, "at")];
+    const elapsedUs = scan ? (state.time - scan.at) * 1_000_000 : 0;
+    const index = closed ? -1 : scan?.endsUs.findIndex((end) => end > elapsedUs) ?? -1;
+    const round = index < 0 ? null : scan.firstRound + index;
+    const position = round === null ? null : round % 7;
+    const key = `${state.territory}:${round}`;
+    if (dispatchFrame !== key) {
+      dispatchFrame = key;
+      cellLayers.clearLayers();
+      if (position !== null) {
+        for (const territory of data.territories) {
+          if (!selectedTerritory(territory.id)) continue;
+          const cell = cells.get(territory.children[position]);
+          const color = workerColor(territory.id);
+          L.polygon(cell.boundary.map(latLng), { pane: "cells", color, weight: 3,
+            opacity: .9, fillColor: color, fillOpacity: .32 })
+            .bindTooltip(`Worker ${territory.id + 1} · Checking cell ${position + 1}/7`)
+            .on("click", () => selectTerritory(territory.id)).addTo(cellLayers);
+        }
+      }
+    }
+
+    if (closed) {
       setText($("worker-info"), "Dispatch closed at midnight.");
       return;
     }
-    const tick = Math.floor(state.time / data.tick);
-    const round = (tick + 1) * data.passes - 1;
-    const position = round % 7;
-    let selected;
-    for (let worker = 0; worker < workerCount; worker++) {
-      if (!selectedTerritory(worker)) continue;
-      const recent = perWorker[worker][lastAt(perWorker[worker], state.time, "at")];
-      const attempted = recent?.round === round;
-      if (state.territory === worker && attempted) selected = recent;
-      const cell = cells.get(data.territories[worker].children[position]);
-      const color = workerColor(worker);
-      L.polygon(cell.boundary.map(latLng), { pane: "cells", color, weight: 3, opacity: .9,
-        fillColor: color, fillOpacity: attempted ? .32 : .15 })
-        .bindTooltip(`Worker ${worker + 1} · Cell ${position + 1}/7 · ${clock(tick * data.tick)}`)
-        .on("click", () => selectTerritory(worker)).addTo(cellLayers);
+    const activity = position === null ? "Waiting for work" : `Checking cell ${position + 1}/7`;
+    if (state.territory === null) {
+      setText($("worker-info"), `${activity} · Select a worker for dispatch details.`);
+      return;
     }
-    const status = selected?.status === "NO_COURIER" ? `${selected.orders} waiting · No nearby courier`
-      : selected ? `${selected.orders} orders · ${selected.candidates} candidate routes · ${selected.solveMs.toFixed(1)} ms solver · ${selected.conflicts} conflicts`
-        : "No solve this round";
-    setText($("worker-info"), state.territory === null
-      ? "Choose a territory to inspect the worker’s current cell."
-      : `Cell ${position + 1}/7 · ${clock(tick * data.tick)} · ${status}`);
+    const history = perWorker[state.territory];
+    const recentIndex = round === null ? lastAt(history, state.time, "at") : lastAt(history, round - 1, "round");
+    const recent = history[recentIndex];
+    if (!recent) {
+      setText($("worker-info"), activity);
+      return;
+    }
+    const lastCell = data.territories[state.territory].children.indexOf(recent.cell) + 1;
+    setText($("worker-info"), `${activity} · Last dispatch in cell ${lastCell}/7 at ${clock(recent.at)} · ${recent.candidates} candidate routes · ${recent.expandedOrders} orders searched up to 2 rings · ${recent.solveMs.toFixed(1)} ms solver · ${recent.conflicts} conflicts`);
   }
 
   function arrow(from, to, color) {
@@ -338,7 +349,11 @@ function startDay(data) {
   function courierStatus(route, time) {
     if (time < route.started) return "Scheduled";
     if (time >= route.finished) return "Route complete";
-    return time >= data.couriers[route.courier].end ? "Finishing route after shift end" : "On route";
+    const afterShift = time >= data.couriers[route.courier].end;
+    const stop = route.stops.find((stop) => stop.kind === "PICKUP" &&
+      stop.arrival <= time && time < data.orders[stop.order].ready);
+    const status = afterShift ? "Finishing route after shift end" : "On route";
+    return stop ? `${status} · Waiting for preparation until ${clock(data.orders[stop.order].ready)}` : status;
   }
 
   function renderSelected() {
@@ -400,6 +415,14 @@ function startDay(data) {
       const leg = stop.legMeters === undefined ? "" : ` · ${formatNumber.format(stop.legMeters)} m`;
       setText(time, `${clock(stop.arrival)}${leg}`);
       item.append(time);
+      if (stop.kind === "PICKUP") {
+        const ready = data.orders[stop.order].ready;
+        const wait = Math.max(0, ready - stop.arrival);
+        const timing = document.createElement("small");
+        timing.className = "pickup-timing";
+        setText(timing, `Ready ${clock(ready)}${wait ? ` · ${durationLabel(wait)} prep wait` : ""}`);
+        item.append(timing);
+      }
       item.addEventListener("click", () => {
         setPlaying(false);
         seek(stop.arrival);
@@ -484,6 +507,8 @@ function startDay(data) {
       if (now - drawn > 120 || state.time === data.duration) {
         render();
         drawn = now;
+      } else {
+        renderDispatch();
       }
       if (state.time >= data.duration) setPlaying(false);
     }
@@ -492,6 +517,7 @@ function startDay(data) {
 
   data.routes.forEach((route, id) => { route.id = id; });
   $("timeline").max = data.duration;
+  setText($("dispatch-cadence"), `Courier search expands from one H3 ring to two after ${durationLabel(data.expandAfterSeconds)} in the queue.`);
   setText($("recording"), `${data.solver.replaceAll("_", " ")} · ${formatNumber.format(data.orders.length)} arrivals · ${formatNumber.format(data.acceptedOrders)} assigned · ${formatNumber.format(data.pendingOrders)} waiting at midnight · ${formatNumber.format(data.couriers.length)} courier shifts`);
   $("play").addEventListener("click", () => setPlaying(!state.playing));
   $("restart").addEventListener("click", () => {
@@ -509,8 +535,9 @@ function startDay(data) {
   function updateSpeed() {
     state.speed = Number($("speed").value);
     frame = 0;
-    const interval = state.speed < 60 ? formatScale.format(state.speed) : formatMinuteScale.format(state.speed / 60);
-    setText($("speed-scale"), state.speed === 1 ? "Real time · 1 simulated second per real second" : `${interval} simulated per real second`);
+    setText($("speed-scale"), state.speed === 1
+      ? "Real time · 1 simulated second per real second"
+      : `${durationLabel(state.speed)} simulated per real second`);
   }
   $("speed").addEventListener("change", updateSpeed);
   updateSpeed();

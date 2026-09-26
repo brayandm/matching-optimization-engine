@@ -55,6 +55,7 @@
 .stop-list { max-height: 10rem; overflow: auto; margin: .4rem 0; padding-left: 1.65rem; }
 .stop-list li { font-size: .73rem; padding: .19rem; }
 .stop-list time { font-variant-numeric: tabular-nums; color: var(--muted); margin-left: .3rem; }
+.pickup-timing { display: block; color: var(--muted); font-variant-numeric: tabular-nums; }
 .route-summary { display: flex; gap: .35rem; justify-content: space-between; align-items: baseline; font-size: .8rem; }
 .stop-number { background: transparent; border: 0; pointer-events: none; }
 .stop-number span {

@@ -52,7 +52,8 @@
         <section>
           <h2>Dispatch workers</h2>
           <ul id="workers" class="workers"></ul>
-          <p id="worker-info">Choose a territory to zoom to the worker’s current cell.</p>
+          <p id="worker-info">Choose a territory to inspect the worker’s latest dispatch.</p>
+          <p id="dispatch-cadence"></p>
         </section>
         <section class="activity">
           <div class="section-title"><h2>Delivery routes</h2><label><input id="pooled-only" type="checkbox" checked> Pooled only</label></div>
@@ -76,7 +77,7 @@
           <span><i class="swatch courier"></i> Available courier</span>
           <span><i class="swatch pickup"></i> Waiting pickup</span>
           <span><i class="swatch accepted"></i> Courier on route</span>
-          <span><i class="swatch zone"></i> H3 cell in dispatch</span>
+          <span><i class="swatch zone"></i> Cell being checked</span>
         </div>
         <div class="playback" aria-label="Playback controls">
           <div class="transport">
@@ -88,17 +89,20 @@
               <button type="button" class="secondary" data-hour="21">21:00</button>
             </div>
             <label>Speed <select id="speed">
-              <option value="1">1× · Real time</option><option value="5">5×</option>
-              <option value="30">30×</option><option value="60">60×</option>
-              <option value="300">300×</option><option value="600" selected>600×</option>
-              <option value="1200">1,200×</option><option value="4800">4,800×</option>
+              <option value="1">1× · Real time</option>
+              <option value="3">3×</option><option value="5">5×</option>
+              <option value="10">10×</option><option value="15">15×</option>
+              <option value="30">30×</option><option value="50">50×</option>
+              <option value="100">100×</option><option value="500" selected>500×</option>
+              <option value="1000">1,000×</option><option value="2000">2,000×</option>
+              <option value="4000">4,000×</option>
             </select></label>
             <output id="clock" for="timeline">00:00</output>
           </div>
           <div class="scrubber">
             <input id="timeline" type="range" min="0" max="86400" step="1" value="0" aria-label="Barcelona day timeline">
           </div>
-          <div class="timeline-caption"><span>Barcelona local time</span><span id="speed-scale">10 simulated minutes per real second</span></div>
+          <div class="timeline-caption"><span>Barcelona local time</span><span id="speed-scale"></span></div>
         </div>
       </div>
     </section>

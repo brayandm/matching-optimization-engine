@@ -7,24 +7,31 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.BiPredicate;
 
 final class BarcelonaRoutes {
   static final int ORDER_LIMIT = 12;
   private static final int NEAREST_COURIERS = 6;
   private static final int COMPANIONS = 4;
   private static final int MAX_EXTRA_SECONDS = 480;
+  private static final int PICKUP_HANDOFF_SECONDS = 35;
   private final long seed;
 
   BarcelonaRoutes(long seed) {
     this.seed = seed;
   }
 
-  List<Route> candidates(List<Order> orders, List<Available> couriers, int now, int maxOrders) {
+  List<Route> candidates(
+      List<Order> orders,
+      List<Available> couriers,
+      int now,
+      int maxOrders,
+      BiPredicate<Available, Order> inRange) {
     if (orders.size() > ORDER_LIMIT)
       throw new IllegalArgumentException("Too many orders in a batch");
     var result = new ArrayList<Route>();
     for (var order : orders) {
-      for (var courier : nearest(couriers, List.of(order))) {
+      for (var courier : nearest(couriers, List.of(order), inRange)) {
         result.add(best(courier, List.of(order), now));
       }
     }
@@ -46,7 +53,7 @@ final class BarcelonaRoutes {
         var pairs = new ArrayList<List<Route>>();
         var triples = new ArrayList<List<Route>>();
         for (int first = 0; first < companions.size(); first++) {
-          evaluate(List.of(anchor, companions.get(first)), couriers, seen, now, pairs);
+          evaluate(List.of(anchor, companions.get(first)), couriers, seen, now, pairs, inRange);
           if (maxOrders == 3) {
             for (int second = first + 1; second < companions.size(); second++) {
               evaluate(
@@ -54,7 +61,8 @@ final class BarcelonaRoutes {
                   couriers,
                   seen,
                   now,
-                  triples);
+                  triples,
+                  inRange);
             }
           }
         }
@@ -70,11 +78,12 @@ final class BarcelonaRoutes {
       List<Available> couriers,
       Set<List<Integer>> seen,
       int now,
-      List<List<Route>> alternatives) {
+      List<List<Route>> alternatives,
+      BiPredicate<Available, Order> inRange) {
     var ids = orders.stream().map(Order::id).sorted().toList();
     if (seen.contains(ids)) return;
     var routes =
-        nearest(couriers, orders).stream()
+        nearest(couriers, orders, inRange).stream()
             .map(courier -> best(courier, orders, now))
             .filter(Objects::nonNull)
             .sorted(Comparator.comparingLong(Route::meters).thenComparingInt(Route::courier))
@@ -94,8 +103,10 @@ final class BarcelonaRoutes {
             });
   }
 
-  private static List<Available> nearest(List<Available> couriers, List<Order> orders) {
+  private static List<Available> nearest(
+      List<Available> couriers, List<Order> orders, BiPredicate<Available, Order> inRange) {
     return couriers.stream()
+        .filter(courier -> orders.stream().allMatch(order -> inRange.test(courier, order)))
         .sorted(
             Comparator.<Available>comparingLong(
                     courier ->
@@ -156,7 +167,7 @@ final class BarcelonaRoutes {
         int pickup = 2 * i + 1;
         latest[i] =
             Math.max(now + travel(distances[0][pickup]), orders.get(i).ready())
-                + 35
+                + PICKUP_HANDOFF_SECONDS
                 + travel(distances[pickup][pickup + 1])
                 + MAX_EXTRA_SECONDS;
       }
@@ -190,7 +201,8 @@ final class BarcelonaRoutes {
         long meters = distances[from][target];
         int arrival = at + travel(meters);
         if (!pickup && arrival > latest[i]) continue;
-        int departure = pickup ? Math.max(arrival, order.ready()) + 35 : arrival + 45;
+        int departure =
+            pickup ? Math.max(arrival, order.ready()) + PICKUP_HANDOFF_SECONDS : arrival + 45;
         path[depth] =
             new Stop(
                 order.id(),

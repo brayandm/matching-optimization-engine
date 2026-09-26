@@ -1189,13 +1189,13 @@ documents the ETA formula and how to reproduce the measurements.
 The [Barcelona delivery replay](https://brayandm.github.io/matching-optimization-engine/benchmarks/replay/)
 simulates one day with 12,000 order arrivals, 500 courier shifts, and eight
 workers. Each worker visits its seven H3 cells in a fixed clockwise cycle
-starting at the center. Dispatch responds to order arrivals and courier
-availability. The solver gives older orders a node priority bonus when
-comparing solutions with equal coverage. The recorded day assigned all
-12,000 orders. Median times were 1 minute 34 seconds to assignment and
-20 minutes 53 seconds to completed delivery. After one minute in queue,
+starting at the center. Each dispatch round lasts at least 500 simulated
+milliseconds, including visits to empty cells. The solver gives older orders a node priority bonus when
+comparing solutions with equal coverage. The recorded day assigned 11,899
+of 12,000 orders. Median times were 6 min 33.4 s
+to assignment and 35 min 23 s to completed delivery. After one minute in queue,
 the courier search expands to two H3 rings. Pickup preparation takes
-three to eight simulated minutes.
+five to thirty simulated minutes.
 The replay shows fleet and timing metrics by worker zone.
 
 ## Try a local development build

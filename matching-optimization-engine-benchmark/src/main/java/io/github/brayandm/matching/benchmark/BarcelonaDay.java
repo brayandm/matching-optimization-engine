@@ -45,13 +45,14 @@ import java.util.stream.IntStream;
 final class BarcelonaDay {
   static final int DAY = 24 * 3600;
   static final int DEFAULT_WORKERS = 8;
+  static final int MIN_ROUND_MILLIS = 500;
   private static final int[] DEMAND = {
     9, 6, 3, 2, 1, 1, 4, 9, 16, 20, 26, 34, 58, 95, 106, 75, 43, 35, 44, 60, 111, 130, 99, 50
   };
   private static final NodeOptions UNIT_CAPACITY = new NodeOptions();
   private static final int PRIORITY_PER_SECOND = 5;
-  private static final int MIN_PREPARATION_SECONDS = 180;
-  private static final int MAX_PREPARATION_SECONDS = 480;
+  private static final int MIN_PREPARATION_SECONDS = 5 * 60;
+  private static final int MAX_PREPARATION_SECONDS = 30 * 60;
   private final BarcelonaMap map;
   private final Config config;
   private final BarcelonaRoutes planner;
@@ -64,10 +65,10 @@ final class BarcelonaDay {
   private final Set<Integer> busy = new HashSet<>();
   private final PriorityQueue<Route> finishing =
       new PriorityQueue<>(
-          Comparator.comparingInt(Route::finished).thenComparingInt(Route::courier));
+          Comparator.comparingDouble(Route::finished).thenComparingInt(Route::courier));
   private final List<Route> routes = new ArrayList<>();
   private final List<Dispatch> dispatches = new ArrayList<>();
-  private final List<CellScan> cellScans = new ArrayList<>();
+  private final List<RoundOverrun> roundOverruns = new ArrayList<>();
   private final Set<Integer> claimedOrders = new HashSet<>();
 
   BarcelonaDay(Config config) throws IOException {
@@ -110,7 +111,6 @@ final class BarcelonaDay {
         new ArrayDeque<>(fleet.stream().sorted(Comparator.comparingInt(Profile::end)).toList());
     var arrivals =
         new ArrayDeque<>(demand.stream().sorted(Comparator.comparingInt(Order::appears)).toList());
-    var expansions = new ArrayDeque<Order>();
     var workers =
         IntStream.range(0, config.workers())
             .mapToObj(
@@ -119,48 +119,43 @@ final class BarcelonaDay {
             .toList();
     long started = System.nanoTime();
     try {
-      long round = 0;
-      while (true) {
-        int now = DAY;
-        if (!arrivals.isEmpty()) now = Math.min(now, arrivals.peek().appears());
-        if (!logins.isEmpty()) now = Math.min(now, logins.peek().start());
-        if (!logouts.isEmpty()) now = Math.min(now, logouts.peek().end());
-        if (!finishing.isEmpty()) now = Math.min(now, finishing.peek().finished());
-        while (!expansions.isEmpty() && claimedOrders.contains(expansions.peek().id())) {
-          expansions.remove();
-        }
-        if (!expansions.isEmpty()) now = (int) Math.min(now, expansionAt(expansions.peek()));
-        if (now == DAY) break;
-
-        boolean workChanged = releaseCouriers(now);
+      long nowMillis = 0;
+      for (long round = 0; nowMillis < DAY * 1_000L; round++) {
+        double now = nowMillis / 1_000.0;
+        releaseCouriers(now);
         while (!logouts.isEmpty() && logouts.peek().end() <= now) logout(logouts.remove().id());
         while (!logins.isEmpty() && logins.peek().start() <= now) {
           var profile = logins.remove();
-          if (profile.end() > now) {
-            login(profile, profile.startCell(), profile.origin());
-            workChanged = true;
-          }
+          if (profile.end() > now) login(profile, profile.startCell(), profile.origin());
         }
         while (!arrivals.isEmpty() && arrivals.peek().appears() <= now) {
           var order = arrivals.remove();
           engine.addRightNode(order.id(), order, orderNodeOptions(order.appears()));
           enqueue(order);
-          expansions.add(order);
-          workChanged = true;
         }
-        while (!expansions.isEmpty() && expansionAt(expansions.peek()) <= now) {
-          workChanged |= !claimedOrders.contains(expansions.remove().id());
+
+        long delay = MIN_ROUND_MILLIS;
+        if (!pending.isEmpty() && !free.isEmpty()) {
+          long start = System.nanoTime();
+          dispatch(workers, now, round);
+          delay = roundDurationMillis(System.nanoTime() - start);
         }
-        if (workChanged) round = dispatchUntilIdle(workers, now, round);
+        long nextMillis = nowMillis + delay;
+        if (delay > MIN_ROUND_MILLIS) {
+          roundOverruns.add(new RoundOverrun(nowMillis, nextMillis, round));
+        }
+        nowMillis = nextMillis;
       }
     } finally {
       workers.forEach(ExecutorService::close);
     }
+    // Include orders arriving between the last inspection and closing time.
+    arrivals.forEach(this::enqueue);
     int pendingOrders = pending.values().stream().mapToInt(ArrayDeque::size).sum();
     if (claimedOrders.size() + pendingOrders != demand.size()) {
       throw new IllegalStateException("Orders must be either claimed or pending");
     }
-    int duration = routes.stream().mapToInt(Route::finished).max().orElse(DAY);
+    double duration = routes.stream().mapToDouble(Route::finished).max().orElse(DAY);
     var cells =
         map.cells().stream()
             .map(
@@ -169,8 +164,9 @@ final class BarcelonaDay {
                         Long.toHexString(cell.id()), cell.zone(), cell.point(), cell.boundary()))
             .toList();
     return new Recording(
-        5,
+        6,
         config.solver().name(),
+        MIN_ROUND_MILLIS,
         config.maxOrders(),
         config.expandAfterSeconds(),
         Long.toString(config.seed()),
@@ -188,27 +184,14 @@ final class BarcelonaDay {
         demand,
         routes,
         dispatches,
-        cellScans);
+        roundOverruns);
   }
 
-  private long dispatchUntilIdle(List<ExecutorService> workers, int now, long round)
-      throws Exception {
-    if (pending.isEmpty() || free.isEmpty()) return round;
-    int cellsPerWorker = map.rotation(0).size();
-    int withoutClaims = 0;
-    long firstRound = round;
-    var endsUs = new ArrayList<Long>();
-    long start = System.nanoTime();
-    while (!pending.isEmpty() && !free.isEmpty() && withoutClaims < cellsPerWorker) {
-      withoutClaims = dispatch(workers, now, round++) ? 0 : withoutClaims + 1;
-      long elapsedUs = (System.nanoTime() - start + 999) / 1_000;
-      endsUs.add(elapsedUs);
-    }
-    cellScans.add(new CellScan(now, firstRound, List.copyOf(endsUs)));
-    return round;
+  static long roundDurationMillis(long elapsedNanos) {
+    return Math.max(MIN_ROUND_MILLIS, Math.ceilDiv(elapsedNanos, 1_000_000));
   }
 
-  private boolean dispatch(List<ExecutorService> workers, int now, long round) throws Exception {
+  private void dispatch(List<ExecutorService> workers, double now, long round) throws Exception {
     var availableCells = new HashSet<Long>();
     free.values().forEach(courier -> availableCells.add(courier.cell()));
     var opened =
@@ -230,13 +213,7 @@ final class BarcelonaDay {
       for (var proposal : plans) {
         attempts.add(workers.get(proposal.cell().zone()).submit(() -> claim(proposal)));
       }
-      boolean claimed = false;
-      for (var attempt : attempts) {
-        var outcome = attempt.get();
-        apply(outcome, now, round);
-        claimed |= !outcome.accepted().isEmpty();
-      }
-      return claimed;
+      for (var attempt : attempts) apply(attempt.get(), now, round);
     } finally {
       opened.forEach(MatchingSession::close);
     }
@@ -255,14 +232,14 @@ final class BarcelonaDay {
     return (long) order.appears() + config.expandAfterSeconds();
   }
 
-  private List<Long> courierCells(Order order, int now) {
+  private List<Long> courierCells(Order order, double now) {
     var cell = map.cell(order.cell());
     return now >= expansionAt(order) ? cell.expandedNeighbors() : cell.neighbors();
   }
 
   private Proposal propose(
       Cell cell,
-      int now,
+      double now,
       ConcurrentLinkedQueue<MatchingSession<Integer, Available, Integer, Order, Integer>> opened) {
     var orders = ordersFor(cell);
     var cellsByOrder = new HashMap<Integer, Set<Long>>();
@@ -353,7 +330,7 @@ final class BarcelonaDay {
     return new Outcome(proposal, accepted, conflicts);
   }
 
-  private void apply(Outcome outcome, int now, long round) {
+  private void apply(Outcome outcome, double now, long round) {
     var proposal = outcome.proposal();
     var references = new ArrayList<Integer>();
     for (var route : outcome.accepted()) {
@@ -388,8 +365,7 @@ final class BarcelonaDay {
             outcome.conflicts()));
   }
 
-  private boolean releaseCouriers(int now) {
-    boolean released = false;
+  private void releaseCouriers(double now) {
     while (!finishing.isEmpty() && finishing.peek().finished() <= now) {
       var route = finishing.remove();
       var profile = fleet.get(route.courier());
@@ -397,10 +373,8 @@ final class BarcelonaDay {
       if (profile.end() > now) {
         var last = route.stops().getLast();
         login(profile, demand.get(last.order()).dropOffCell(), last.point());
-        released = true;
       }
     }
-    return released;
   }
 
   private void login(Profile profile, long cell, Point position) {
@@ -550,7 +524,7 @@ final class BarcelonaDay {
   private record RecordedCell(String id, int zone, Point point, List<Point> boundary) {}
 
   record Dispatch(
-      int at,
+      double at,
       long round,
       int worker,
       String cell,
@@ -563,15 +537,16 @@ final class BarcelonaDay {
       List<Integer> routes,
       int conflicts) {}
 
-  record CellScan(int at, long firstRound, List<Long> endsUs) {}
+  record RoundOverrun(long atMillis, long endsAtMillis, long round) {}
 
   record Recording(
       int version,
       String solver,
+      int minRoundMillis,
       int maxOrders,
       int expandAfterSeconds,
       String seed,
-      int duration,
+      double duration,
       int acceptedOrders,
       int pendingOrders,
       int territoryResolution,
@@ -585,5 +560,5 @@ final class BarcelonaDay {
       List<Order> orders,
       List<Route> routes,
       List<Dispatch> dispatches,
-      List<CellScan> cellScans) {}
+      List<RoundOverrun> roundOverruns) {}
 }

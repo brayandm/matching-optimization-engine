@@ -27,27 +27,34 @@
     <section class="workspace" id="workspace" hidden>
       <aside class="inspector" aria-label="Replay analytics and dispatch">
         <section class="analytics" aria-labelledby="latency-title">
-          <dl class="counters" aria-label="Selected area totals at the current time">
-            <div><dt>Waiting</dt><dd id="pending-count">—</dd></div>
+          <dl class="counters" aria-label="Order and courier statuses in the selected area">
+            <div><dt>Preparing</dt><dd id="preparing-count">—</dd></div>
+            <div><dt>Waiting pickup</dt><dd id="pending-count">—</dd></div>
+            <div><dt>On delivery</dt><dd id="on-delivery-count">—</dd></div>
+            <div><dt>Delivered</dt><dd id="delivered-count">—</dd></div>
             <div><dt>Free couriers</dt><dd id="free-count">—</dd></div>
             <div><dt>Couriers on route</dt><dd id="on-route-count">—</dd></div>
-            <div><dt>Delivered</dt><dd id="delivered-count">—</dd></div>
           </dl>
           <h2 id="latency-title">Order timings · All workers</h2>
           <table class="timings" aria-describedby="timing-note">
             <thead>
-              <tr><th scope="col">Metric</th><th scope="col">Assigned</th><th scope="col">Delivered</th></tr>
+              <tr>
+                <th scope="col">Metric</th>
+                <th scope="col">Arrival to assigned</th>
+                <th scope="col">Ready to assigned</th>
+                <th scope="col">Arrival to delivered</th>
+              </tr>
             </thead>
             <tbody>
-              <tr><th scope="row">Orders</th><td data-timing="assigned">—</td><td data-timing="delivered">—</td></tr>
-              <tr><th scope="row">Mean</th><td data-timing="assigned">—</td><td data-timing="delivered">—</td></tr>
-              <tr><th scope="row">P50</th><td data-timing="assigned">—</td><td data-timing="delivered">—</td></tr>
-              <tr><th scope="row">P95</th><td data-timing="assigned">—</td><td data-timing="delivered">—</td></tr>
-              <tr><th scope="row">P99</th><td data-timing="assigned">—</td><td data-timing="delivered">—</td></tr>
-              <tr><th scope="row">Max</th><td data-timing="assigned">—</td><td data-timing="delivered">—</td></tr>
+              <tr><th scope="row">Orders</th><td data-timing="assigned">—</td><td data-timing="ready-to-assigned">—</td><td data-timing="delivered">—</td></tr>
+              <tr><th scope="row">Mean</th><td data-timing="assigned">—</td><td data-timing="ready-to-assigned">—</td><td data-timing="delivered">—</td></tr>
+              <tr><th scope="row">P50</th><td data-timing="assigned">—</td><td data-timing="ready-to-assigned">—</td><td data-timing="delivered">—</td></tr>
+              <tr><th scope="row">P95</th><td data-timing="assigned">—</td><td data-timing="ready-to-assigned">—</td><td data-timing="delivered">—</td></tr>
+              <tr><th scope="row">P99</th><td data-timing="assigned">—</td><td data-timing="ready-to-assigned">—</td><td data-timing="delivered">—</td></tr>
+              <tr><th scope="row">Max</th><td data-timing="assigned">—</td><td data-timing="ready-to-assigned">—</td><td data-timing="delivered">—</td></tr>
             </tbody>
           </table>
-          <p id="timing-note">Time from order arrival to each milestone, up to the replay time.</p>
+          <p id="timing-note">Ready-to-assigned counts 0 s when the order already had a courier when it became ready.</p>
         </section>
         <section>
           <h2>Dispatch workers</h2>
@@ -75,6 +82,7 @@
         </div>
         <div class="map-legend" aria-label="Map symbols">
           <span><i class="swatch courier"></i> Available courier</span>
+          <span><i class="swatch preparing"></i> Preparing</span>
           <span><i class="swatch pickup"></i> Waiting pickup</span>
           <span><i class="swatch accepted"></i> Courier on route</span>
           <span><i class="swatch zone"></i> Cell being checked</span>
@@ -89,18 +97,18 @@
               <button type="button" class="secondary" data-hour="21">21:00</button>
             </div>
             <label>Speed <select id="speed">
-              <option value="1">1× · Real time</option>
+              <option value="1" selected>1× · Real time</option>
               <option value="3">3×</option><option value="5">5×</option>
               <option value="10">10×</option><option value="15">15×</option>
               <option value="30">30×</option><option value="50">50×</option>
-              <option value="100">100×</option><option value="500" selected>500×</option>
+              <option value="100">100×</option><option value="500">500×</option>
               <option value="1000">1,000×</option><option value="2000">2,000×</option>
               <option value="4000">4,000×</option>
             </select></label>
             <output id="clock" for="timeline">00:00</output>
           </div>
           <div class="scrubber">
-            <input id="timeline" type="range" min="0" max="86400" step="1" value="0" aria-label="Barcelona day timeline">
+            <input id="timeline" type="range" min="0" max="86400" step="0.001" value="0" aria-label="Barcelona day timeline">
           </div>
           <div class="timeline-caption"><span>Barcelona local time</span><span id="speed-scale"></span></div>
         </div>

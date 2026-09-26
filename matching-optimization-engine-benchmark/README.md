@@ -124,18 +124,19 @@ has time remaining.
 
 Each worker owns an H3 resolution 7 macro hex with seven resolution 8
 children. The worker visits the center first, then the surrounding children
-clockwise from north. An order arrival, shift start, courier release, or
-search expansion wakes the dispatchers. Workers advance to the next cell
-as rounds finish. After a full cycle without a successful claim, they wait
-for the next event.
+clockwise from north, including empty cells. Parallel rounds start at least
+500 simulated milliseconds apart. A round whose measured processing time
+exceeds 500 ms delays the next round until it finishes. The replay shows
+this cadence at 1×. The generator represents that schedule in the recording
+and runs offline without sleeping between rounds.
 
 Each order starts with the first H3 ring around its pickup. At 60 seconds
-in the queue, the search expands to two rings and wakes the dispatchers.
-The search stays inside the active service area and can cross worker
+in the queue, the search expands to two rings on the next visit to its
+cell. The search stays inside the active service area and can cross worker
 boundaries. Grouped routes respect each order's own search radius.
 Orders leave the queue when an atomic manual claim succeeds.
 
-The simulator models 3–8 minutes of preparation from order arrival. An
+The simulator models 5–30 minutes of preparation from order arrival. An
 early courier waits at the pickup until the order is ready, then spends
 35 seconds collecting it. The route inspector shows the ready time and
 any resulting wait for each pickup.
@@ -156,27 +157,27 @@ map traces modeled paths, independent of the street network in the basemap.
 
 Choose **1× · Real time** to play one simulated second per real second, or
 choose a faster rate up to 4,000× to review the whole day. Replay speed
-scales the recorded clock. Dispatch and route timestamps have one-second
+scales the recorded clock. Dispatch and route timestamps have millisecond
 resolution. Each dispatch records its measured solve time in milliseconds.
-The map highlights the cell being checked using measured scan round
-durations, including rounds that skip the solver. Highlights clear when
-workers wait for work. Rounds shorter than a browser frame can pass
-between screen updates. The timing table uses the
-recorded arrival, assignment, and completed handoff timestamps up to the
-current replay time. It shows the mean, nearest-rank P50/P95/P99, maximum, and
+The timing table uses the recorded arrival, pickup readiness, assignment,
+and completed handoff timestamps up to the current replay time. Ready-to-assigned
+counts zero if a courier was already assigned when the pickup became ready. It shows the mean, nearest-rank P50/P95/P99, maximum, and
 sample size for each milestone. The worker selector scopes orders by pickup
-hex. Couriers on a route count toward its dispatch hex. Free couriers count
+hex. Orders count as preparing until ready, waiting for pickup until they
+leave the pickup stop, and on delivery until the handoff is complete.
+Couriers on a route count toward its dispatch hex. Free couriers count
 where they are available at shift start or as soon as their last route ends.
 
-| Time from order arrival | Orders | Mean | P50 | P95 | P99 | Max |
+| Time interval | Orders | Mean | P50 | P95 | P99 | Max |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Assignment | 12,000 | 4 min 1.5 s | 1 min 34 s | 15 min 47 s | 33 min 34 s | 3 h 11 min 35 s |
-| Completed delivery | 12,000 | 22 min 54.4 s | 20 min 53 s | 41 min 22 s | 59 min 58 s | 3 h 48 min 17 s |
+| Arrival to assignment | 11,899 | 12 min 9.1 s | 6 min 33.4 s | 41 min 53.4 s | 1 h 15 min 31.4 s | 3 h 17 min 3.4 s |
+| Ready to assignment | 11,899 | 4 min 15.8 s | 0 s | 25 min 32.4 s | 59 min 1.4 s | 3 h 0 min 41.4 s |
+| Arrival to completed delivery | 11,899 | 37 min 51 s | 35 min 23 s | 1 h 6 min 48.4 s | 1 h 39 min 43.4 s | 3 h 53 min 45.4 s |
 
-The queue peaked at 219 waiting orders at 21:54:26. All orders had been
-assigned by midnight. The second ring supplied couriers for 3,782 orders.
-Couriers arrived before preparation finished at 4,286 pickups, with a
-median wait of 2 minutes 51 seconds among those pickups.
+The queue peaked at 554 waiting orders at 22:30:07. At midnight,
+101 orders were still waiting for assignment. The second ring supplied
+couriers for 5,115 orders. Couriers arrived before preparation finished
+at 5,189 pickups, with a median wait of 6 min 39.6 s among those pickups.
 
 Set `--workers=12` to activate twelve macro hexes. The default is eight
 and the maximum is sixteen. Increasing the count adds adjoining hexes,

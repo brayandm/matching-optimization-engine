@@ -26,12 +26,13 @@
   min-width: 0; margin-bottom: .95rem;
 }
 .counters div { min-width: 0; padding: .42rem .65rem; }
-.counters div:nth-child(3) { border-left: 0; }
+.counters div:nth-child(odd) { border-left: 0; }
 .counters div:nth-child(n + 3) { border-top: 1px solid var(--hairline); }
-.timings { width: 100%; border-collapse: collapse; font-size: .79rem; font-variant-numeric: tabular-nums; }
+.swatch.preparing { background: #8051a8; }
+.timings { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: .79rem; font-variant-numeric: tabular-nums; }
 .timings th, .timings td { text-align: right; padding: .32rem .25rem; border-bottom: 1px solid var(--hairline); }
 .timings thead th { color: var(--muted); font-weight: 600; }
-.timings th:first-child { text-align: left; }
+.timings th:first-child { width: 17%; text-align: left; }
 .timings tbody tr:last-child > * { border-bottom: 0; }
 #timing-note { font-size: .72rem; }
 .map-panel { grid-area: map; height: var(--panel-height); }

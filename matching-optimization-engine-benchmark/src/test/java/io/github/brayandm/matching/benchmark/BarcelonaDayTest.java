@@ -29,6 +29,14 @@ import org.junit.jupiter.api.Test;
 
 class BarcelonaDayTest {
   @Test
+  void waitsAtLeastHalfASecondAndHonorsSlowerRounds() {
+    assertEquals(500, BarcelonaDay.roundDurationMillis(4_000_000));
+    assertEquals(500, BarcelonaDay.roundDurationMillis(500_000_000));
+    assertEquals(501, BarcelonaDay.roundDurationMillis(500_000_001));
+    assertEquals(735, BarcelonaDay.roundDurationMillis(735_000_000));
+  }
+
+  @Test
   void legDistanceAddsSeededDetoursToTheGeographicGrid() {
     var from = new Point(41.38, 2.171);
     var to = new Point(41.395, 2.188);
@@ -211,59 +219,36 @@ class BarcelonaDayTest {
               .get((int) (dispatch.round() % 7)),
           dispatch.cell());
     }
-    var eventTimes = new HashSet<Integer>();
     for (var order : recording.orders()) {
-      eventTimes.add(order.appears());
-      eventTimes.add(order.appears() + config.expandAfterSeconds());
+      int preparation = order.ready() - order.appears();
+      assertTrue(preparation >= 5 * 60 && preparation <= 30 * 60);
     }
-    recording.couriers().forEach(courier -> eventTimes.add(courier.start()));
-    recording.routes().forEach(route -> eventTimes.add(route.finished()));
-    assertTrue(
-        recording.dispatches().stream().allMatch(dispatch -> eventTimes.contains(dispatch.at())));
-    assertTrue(
-        recording.routes().stream()
-            .anyMatch(
-                route ->
-                    route.orders().stream()
-                        .anyMatch(id -> recording.orders().get(id).appears() == route.started())));
-    long previousRound = -1;
-    int previousTime = -1;
-    boolean sameTimeDifferentRounds = false;
-    for (var dispatch : recording.dispatches()) {
-      if (dispatch.at() == previousTime && dispatch.round() > previousRound) {
-        sameTimeDifferentRounds = true;
-      }
-      previousRound = dispatch.round();
-      previousTime = dispatch.at();
-    }
-    assertTrue(sameTimeDifferentRounds);
-    long nextRound = 0;
-    var scansByTime = new HashMap<Integer, BarcelonaDay.CellScan>();
-    for (var scan : recording.cellScans()) {
-      assertEquals(nextRound, scan.firstRound());
-      assertTrue(!scan.endsUs().isEmpty());
-      assertTrue(scansByTime.put(scan.at(), scan) == null);
-      long previousEnd = 0;
-      for (long end : scan.endsUs()) {
-        assertTrue(end >= previousEnd && end > 0);
-        previousEnd = end;
-      }
-      nextRound += scan.endsUs().size();
+    assertEquals(500, recording.minRoundMillis());
+    long elapsedOverrun = 0;
+    long firstRound = 0;
+    for (var overrun : recording.roundOverruns()) {
+      assertTrue(overrun.round() >= firstRound);
+      assertEquals(overrun.round() * 500 + elapsedOverrun, overrun.atMillis());
+      assertTrue(overrun.endsAtMillis() - overrun.atMillis() > 500);
+      elapsedOverrun += overrun.endsAtMillis() - overrun.atMillis() - 500;
+      firstRound = overrun.round() + 1;
     }
     for (var dispatch : recording.dispatches()) {
-      var scan = scansByTime.get(dispatch.at());
-      assertNotNull(scan);
-      assertTrue(dispatch.round() >= scan.firstRound());
-      assertTrue(dispatch.round() < scan.firstRound() + scan.endsUs().size());
+      long delay =
+          recording.roundOverruns().stream()
+              .filter(overrun -> overrun.round() < dispatch.round())
+              .mapToLong(overrun -> overrun.endsAtMillis() - overrun.atMillis() - 500)
+              .sum();
+      assertEquals(dispatch.round() * 500 + delay, Math.round(dispatch.at() * 1_000));
     }
 
     var orders = new HashSet<Integer>();
-    var finishByCourier = new HashMap<Integer, Integer>();
+    var finishByCourier = new HashMap<Integer, Double>();
     var h3 = H3Core.newInstance();
     for (var route : recording.routes()) {
       var courier = recording.couriers().get(route.courier());
       assertTrue(courier.start() <= route.started() && route.started() < courier.end());
-      assertTrue(finishByCourier.getOrDefault(route.courier(), 0) <= route.started());
+      assertTrue(finishByCourier.getOrDefault(route.courier(), 0.0) <= route.started());
       finishByCourier.put(route.courier(), route.finished());
       long origin =
           h3.latLngToCell(route.origin().lat(), route.origin().lng(), BarcelonaMap.RESOLUTION);
@@ -287,7 +272,7 @@ class BarcelonaDayTest {
   private static void checkStops(Route route) {
     var picked = new HashSet<Integer>();
     var delivered = new HashSet<Integer>();
-    int previous = route.started();
+    double previous = route.started();
     for (var stop : route.stops()) {
       assertTrue(previous <= stop.arrival() && stop.arrival() <= stop.departure());
       previous = stop.departure();

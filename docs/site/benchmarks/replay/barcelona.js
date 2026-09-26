@@ -15,11 +15,12 @@ function setText(node, value) {
   if (node.textContent !== String(value)) node.textContent = value;
 }
 
-function clock(seconds) {
+function clock(seconds, showTenths = false) {
   const hour = String(Math.floor(seconds / 3600) % 24).padStart(2, "0");
   const minute = String(Math.floor(seconds / 60) % 60).padStart(2, "0");
   const second = String(Math.floor(seconds) % 60).padStart(2, "0");
-  return `${hour}:${minute}:${second}${seconds >= 86400 ? " +1d" : ""}`;
+  const tenth = showTenths ? `.${Math.floor(seconds * 10) % 10}` : "";
+  return `${hour}:${minute}:${second}${tenth}${seconds >= 86400 ? " +1d" : ""}`;
 }
 
 function unitPosition(route, now) {
@@ -85,7 +86,7 @@ function orderTimings(events, count) {
 }
 
 function startDay(data) {
-  if (data.version !== 5 || !data.territories.length ||
+  if (data.version !== 6 || !data.territories.length ||
       data.territories.some(({children}) => children?.length !== 7)) {
     throw new Error("Unsupported or empty Barcelona recording");
   }
@@ -112,12 +113,15 @@ function startDay(data) {
   const perWorker = Array.from({length: workerCount}, () => []);
   const perCourier = Array.from({length: data.couriers.length}, () => []);
   const assignment = new Map();
+  const pickedUpAt = new Map();
   const deliveredAt = new Map();
-  const timings = Array.from({length: workerCount + 1}, () => ({assigned: [], delivered: []}));
+  const timingMetrics = ["assigned", "ready-to-assigned", "delivered"];
+  const timings = Array.from({length: workerCount + 1}, () =>
+    Object.fromEntries(timingMetrics.map((metric) => [metric, []])));
   const allTimings = timings.at(-1);
-  function addTiming(metric, id, at) {
+  function addTiming(metric, id, at, seconds) {
     const order = data.orders[id];
-    const event = { at, seconds: at - order.appears };
+    const event = { at, seconds };
     allTimings[metric].push(event);
     timings[order.zone][metric].push(event);
   }
@@ -127,18 +131,23 @@ function startDay(data) {
     perCourier[route.courier].push(route);
     for (const order of route.orders) {
       assignment.set(order, route.started);
-      addTiming("assigned", order, route.started);
+      const {appears, ready} = data.orders[order];
+      addTiming("assigned", order, route.started, route.started - appears);
+      const at = Math.max(route.started, ready);
+      addTiming("ready-to-assigned", order, at, at - ready);
     }
     for (const stop of route.stops) {
-      if (stop.kind !== "DROP_OFF") continue;
+      if (stop.kind === "PICKUP") {
+        pickedUpAt.set(stop.order, stop.departure);
+        continue;
+      }
       deliveredAt.set(stop.order, stop.departure);
-      addTiming("delivered", stop.order, stop.departure);
+      addTiming("delivered", stop.order, stop.departure, stop.departure - data.orders[stop.order].appears);
     }
   });
 
-  for (const {assigned, delivered} of timings) {
-    assigned.sort((a, b) => a.at - b.at);
-    delivered.sort((a, b) => a.at - b.at);
+  for (const scope of timings) {
+    for (const metric of timingMetrics) scope[metric].sort((a, b) => a.at - b.at);
   }
 
   const state = { time: 13 * 3600, territory: null, route: null, speed: Number($("speed").value), playing: false };
@@ -147,10 +156,8 @@ function startDay(data) {
   let logKey = "";
   let timingKey = "";
   let dispatchFrame = "";
-  const timingCells = {
-    assigned: document.querySelectorAll('[data-timing="assigned"]'),
-    delivered: document.querySelectorAll('[data-timing="delivered"]'),
-  };
+  const timingCells = Object.fromEntries(timingMetrics.map((metric) =>
+    [metric, document.querySelectorAll(`[data-timing="${metric}"]`)]));
   let framedRoute = null;
   let frame = 0;
   let drawn = 0;
@@ -223,22 +230,35 @@ function startDay(data) {
   function renderMap() {
     const time = state.time;
     const next = new Map();
-    const counts = { pending: 0, free: 0, onRoute: 0, delivered: 0 };
-    const pendingByZone = new Array(workerCount).fill(0);
+    const counts = { preparing: 0, pending: 0, onDelivery: 0, free: 0, onRoute: 0, delivered: 0 };
+    const unassignedByZone = new Array(workerCount).fill(0);
     const mapBounds = map.getBounds().pad(.09);
-    let waitingDrawn = 0;
+    let pickupsDrawn = 0;
     for (const order of data.orders) {
       if (order.appears > time) continue;
-      const departed = assignment.get(order.id);
-      if (selectedTerritory(order.zone) && deliveredAt.get(order.id) <= time) counts.delivered++;
-      if (departed <= time) continue;
-      if (selectedTerritory(order.zone)) counts.pending++;
-      pendingByZone[order.zone]++;
-      if (waitingDrawn >= 1000 || !selectedTerritory(order.zone) || !mapBounds.contains(latLng(order.pickup))) continue;
-      const style = { radius: 3, weight: 1, color: "#fff", fillColor: "#cf7810", fillOpacity: .8 };
-      syncMarker(next, `o${order.id}`, order.pickup, style,
-        `Order ${order.id + 1} · Arrived ${clock(order.appears)} · Pickup ready ${clock(order.ready)}`);
-      waitingDrawn++;
+      if (!(assignment.get(order.id) <= time)) unassignedByZone[order.zone]++;
+      if (!selectedTerritory(order.zone)) continue;
+      if (deliveredAt.get(order.id) <= time) {
+        counts.delivered++;
+        continue;
+      }
+      if (pickedUpAt.get(order.id) <= time) {
+        counts.onDelivery++;
+        continue;
+      }
+
+      const preparing = time < order.ready;
+      if (preparing) counts.preparing++;
+      else counts.pending++;
+      if (pickupsDrawn >= 1000 || !mapBounds.contains(latLng(order.pickup))) continue;
+      const style = {
+        radius: 3, weight: 1, color: "#fff",
+        fillColor: preparing ? "#8051a8" : "#cf7810", fillOpacity: .8,
+      };
+      const phase = preparing ? "Preparing" : "Waiting pickup";
+      syncMarker(next, `o${order.id}:${phase}`, order.pickup, style,
+        `Order ${order.id + 1} · ${phase} · Arrived ${clock(order.appears)} · Pickup ready ${clock(order.ready)}`);
+      pickupsDrawn++;
     }
 
     for (const courier of data.couriers) {
@@ -266,36 +286,40 @@ function startDay(data) {
     }
     for (const marker of markers.values()) pointLayers.removeLayer(marker);
     markers = next;
+    setText($("preparing-count"), formatNumber.format(counts.preparing));
     setText($("pending-count"), formatNumber.format(counts.pending));
+    setText($("on-delivery-count"), formatNumber.format(counts.onDelivery));
     setText($("free-count"), formatNumber.format(counts.free));
     setText($("on-route-count"), formatNumber.format(counts.onRoute));
     setText($("delivered-count"), formatNumber.format(counts.delivered));
     for (const [id, {button, detail}] of buttons) {
       button.setAttribute("aria-pressed", String(state.territory === id));
-      setText(detail, `W${id + 1} · ${pendingByZone[id]} waiting`);
+      setText(detail, `W${id + 1} · ${unassignedByZone[id]} unassigned`);
     }
   }
 
   function renderTimings() {
-    const {assigned, delivered} = state.territory === null ? allTimings : timings[state.territory];
-    const assignedCount = lastAt(assigned, state.time, "at") + 1;
-    const deliveredCount = lastAt(delivered, state.time, "at") + 1;
-    const key = `${state.territory}:${assignedCount}:${deliveredCount}`;
+    const scope = state.territory === null ? allTimings : timings[state.territory];
+    const counts = timingMetrics.map((metric) => lastAt(scope[metric], state.time, "at") + 1);
+    const key = `${state.territory}:${counts.join(":")}`;
     if (key === timingKey) return;
     timingKey = key;
     setText($("latency-title"), `Order timings · ${state.territory === null ? "All workers" : data.territories[state.territory].name}`);
-    for (const [metric, events, count] of [["assigned", assigned, assignedCount],
-      ["delivered", delivered, deliveredCount]]) {
-      orderTimings(events, count).forEach((value, i) => setText(timingCells[metric][i], value));
-    }
+    timingMetrics.forEach((metric, index) => {
+      orderTimings(scope[metric], counts[index]).forEach((value, i) => setText(timingCells[metric][i], value));
+    });
+  }
+
+  function dispatchRoundAt(time) {
+    const millis = Math.floor(time * 1_000 + 1e-6);
+    const overrun = data.roundOverruns[lastAt(data.roundOverruns, millis, "atMillis")];
+    if (!overrun) return Math.floor(millis / data.minRoundMillis);
+    if (millis < overrun.endsAtMillis) return overrun.round;
+    return overrun.round + 1 + Math.floor((millis - overrun.endsAtMillis) / data.minRoundMillis);
   }
 
   function renderDispatch() {
-    const closed = state.time >= 86400;
-    const scan = data.cellScans[lastAt(data.cellScans, state.time, "at")];
-    const elapsedUs = scan ? (state.time - scan.at) * 1_000_000 : 0;
-    const index = closed ? -1 : scan?.endsUs.findIndex((end) => end > elapsedUs) ?? -1;
-    const round = index < 0 ? null : scan.firstRound + index;
+    const round = state.time >= 86400 ? null : dispatchRoundAt(state.time);
     const position = round === null ? null : round % 7;
     const key = `${state.territory}:${round}`;
     if (dispatchFrame !== key) {
@@ -308,24 +332,23 @@ function startDay(data) {
           const color = workerColor(territory.id);
           L.polygon(cell.boundary.map(latLng), { pane: "cells", color, weight: 3,
             opacity: .9, fillColor: color, fillOpacity: .32 })
-            .bindTooltip(`Worker ${territory.id + 1} · Checking cell ${position + 1}/7`)
+            .bindTooltip(`Worker ${territory.id + 1} · Dispatch cell ${position + 1}/7`)
             .on("click", () => selectTerritory(territory.id)).addTo(cellLayers);
         }
       }
     }
 
-    if (closed) {
+    if (round === null) {
       setText($("worker-info"), "Dispatch closed at midnight.");
       return;
     }
-    const activity = position === null ? "Waiting for work" : `Checking cell ${position + 1}/7`;
+    const activity = `Checking cell ${position + 1}/7`;
     if (state.territory === null) {
       setText($("worker-info"), `${activity} · Select a worker for dispatch details.`);
       return;
     }
     const history = perWorker[state.territory];
-    const recentIndex = round === null ? lastAt(history, state.time, "at") : lastAt(history, round - 1, "round");
-    const recent = history[recentIndex];
+    const recent = history[lastAt(history, round - 1, "round")];
     if (!recent) {
       setText($("worker-info"), activity);
       return;
@@ -472,15 +495,16 @@ function startDay(data) {
   function chooseRoute(route) {
     setPlaying(false);
     state.route = route;
-    if (state.time < route.started || state.time > route.finished) state.time = route.started;
     fit(route);
-    render();
+    if (state.time < route.started || state.time > route.finished) seek(route.started);
+    else render();
   }
 
   function render() {
     $("timeline").value = state.time;
-    $("timeline").setAttribute("aria-valuetext", clock(state.time));
-    setText($("clock"), clock(state.time));
+    const timestamp = clock(state.time, state.speed === 1);
+    $("timeline").setAttribute("aria-valuetext", timestamp);
+    setText($("clock"), timestamp);
     renderMap();
     renderTimings();
     renderDispatch();
@@ -507,7 +531,7 @@ function startDay(data) {
       if (now - drawn > 120 || state.time === data.duration) {
         render();
         drawn = now;
-      } else {
+      } else if (state.speed <= 10) {
         renderDispatch();
       }
       if (state.time >= data.duration) setPlaying(false);
@@ -517,7 +541,7 @@ function startDay(data) {
 
   data.routes.forEach((route, id) => { route.id = id; });
   $("timeline").max = data.duration;
-  setText($("dispatch-cadence"), `Courier search expands from one H3 ring to two after ${durationLabel(data.expandAfterSeconds)} in the queue.`);
+  setText($("dispatch-cadence"), `Workers advance every ${data.minRoundMillis} ms or after a longer solve. Courier search expands to two H3 rings after ${durationLabel(data.expandAfterSeconds)} in the queue.`);
   setText($("recording"), `${data.solver.replaceAll("_", " ")} · ${formatNumber.format(data.orders.length)} arrivals · ${formatNumber.format(data.acceptedOrders)} assigned · ${formatNumber.format(data.pendingOrders)} waiting at midnight · ${formatNumber.format(data.couriers.length)} courier shifts`);
   $("play").addEventListener("click", () => setPlaying(!state.playing));
   $("restart").addEventListener("click", () => {
@@ -535,6 +559,7 @@ function startDay(data) {
   function updateSpeed() {
     state.speed = Number($("speed").value);
     frame = 0;
+    setText($("clock"), clock(state.time, state.speed === 1));
     setText($("speed-scale"), state.speed === 1
       ? "Real time · 1 simulated second per real second"
       : `${durationLabel(state.speed)} simulated per real second`);

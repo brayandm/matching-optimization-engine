@@ -24,7 +24,7 @@ final class BarcelonaRoutes {
   List<Route> candidates(
       List<Order> orders,
       List<Available> couriers,
-      int now,
+      double now,
       int maxOrders,
       BiPredicate<Available, Order> inRange) {
     if (orders.size() > ORDER_LIMIT)
@@ -77,7 +77,7 @@ final class BarcelonaRoutes {
       List<Order> orders,
       List<Available> couriers,
       Set<List<Integer>> seen,
-      int now,
+      double now,
       List<List<Route>> alternatives,
       BiPredicate<Available, Order> inRange) {
     var ids = orders.stream().map(Order::id).sorted().toList();
@@ -119,7 +119,7 @@ final class BarcelonaRoutes {
         .toList();
   }
 
-  Route best(Available courier, List<Order> orders, int now) {
+  Route best(Available courier, List<Order> orders, double now) {
     return new Search(courier, orders, now).best;
   }
 
@@ -137,20 +137,20 @@ final class BarcelonaRoutes {
   private final class Search {
     private final Available courier;
     private final List<Order> orders;
-    private final int now;
+    private final double now;
     private final int complete;
-    private final int[] latest;
+    private final double[] latest;
     private final long[][] distances;
     private final Stop[] path;
     private Route best;
 
-    Search(Available courier, List<Order> orders, int now) {
+    Search(Available courier, List<Order> orders, double now) {
       this.courier = courier;
       this.orders = orders;
       this.now = now;
       complete = (1 << orders.size()) - 1;
       path = new Stop[orders.size() * 2];
-      latest = new int[orders.size()];
+      latest = new double[orders.size()];
       var points = new ArrayList<Point>();
       points.add(courier.point());
       for (var order : orders) {
@@ -178,7 +178,7 @@ final class BarcelonaRoutes {
       return (int) Math.ceil(meters * 3.6 / courier.speedKmh());
     }
 
-    private void visit(int picked, int dropped, int depth, int from, int at, long distance) {
+    private void visit(int picked, int dropped, int depth, int from, double at, long distance) {
       if (best != null && distance >= best.meters()) return;
       if (dropped == complete) {
         best =
@@ -199,9 +199,9 @@ final class BarcelonaRoutes {
         boolean pickup = (picked & bit) == 0;
         int target = 2 * i + (pickup ? 1 : 2);
         long meters = distances[from][target];
-        int arrival = at + travel(meters);
+        double arrival = at + travel(meters);
         if (!pickup && arrival > latest[i]) continue;
-        int departure =
+        double departure =
             pickup ? Math.max(arrival, order.ready()) + PICKUP_HANDOFF_SECONDS : arrival + 45;
         path[depth] =
             new Stop(
@@ -235,13 +235,14 @@ final class BarcelonaRoutes {
 
   record Available(int id, long cell, Point point, int speedKmh) {}
 
-  record Stop(int order, String kind, Point point, int arrival, int departure, long legMeters) {}
+  record Stop(
+      int order, String kind, Point point, double arrival, double departure, long legMeters) {}
 
   record Route(
       int courier,
       Point origin,
-      int started,
-      int finished,
+      double started,
+      double finished,
       long meters,
       List<Integer> orders,
       List<Stop> stops) {}

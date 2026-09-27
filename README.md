@@ -1196,7 +1196,9 @@ of 12,000 orders. Median times were 7 min 0 s
 to assignment and 35 min 1 s to completed delivery. After one minute in queue,
 the courier search expands to two H3 rings. Pickup preparation takes
 five to thirty simulated minutes.
-The replay shows fleet and timing metrics by worker zone.
+The replay shows fleet and timing metrics by worker zone. The
+[delivery model](https://brayandm.github.io/matching-optimization-engine/benchmarks/replay/model.html)
+describes the synthetic workload, node and index design, and route filters.
 
 ## Try a local development build
 

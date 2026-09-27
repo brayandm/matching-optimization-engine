@@ -110,7 +110,9 @@ also available in [docs/site/benchmarks](../docs/site/benchmarks).
 python3 -m http.server 8001 --bind 127.0.0.1 --directory build/site
 ```
 
-Open `/benchmarks/replay/`. The shipped replay simulates a weekday with
+Open `/benchmarks/replay/`. The [delivery model](../docs/site/benchmarks/replay/model.html)
+describes the synthetic inputs, node and candidate definitions, indexes,
+and route filters used in the replay. The shipped replay simulates a weekday with
 12,000 synthetic orders and 500 courier shifts, with more staffing for
 dinner and demand peaks at lunch and dinner. The defaults are benchmark
 inputs. The [UOC study on Barcelona's delivery market](https://www.uoc.edu/es/news/2021/160-comida-domicilio-riders)

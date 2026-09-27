@@ -263,6 +263,17 @@ final class BarcelonaDay {
             now,
             config.maxOrders(),
             (courier, order) -> cellsByOrder.get(order.id()).contains(courier.cell()));
+    if (candidates.isEmpty()) {
+      return new Proposal(
+          cell,
+          orders.size(),
+          expandedOrders,
+          couriers.size(),
+          candidates,
+          "NO_FEASIBLE_ROUTE",
+          0,
+          null);
+    }
     var preparation =
         new MatchPreparationOptions<Integer, Integer>()
             .setNodeConsumptionPolicy(NodeConsumptionPolicy.MANUAL_CONSUME)
@@ -281,7 +292,7 @@ final class BarcelonaDay {
       var route = candidates.get(id);
       session.addAssignmentCandidate(
           new AssignmentCandidate<>(
-              id, Set.of(route.courier()), Set.copyOf(route.orders()), route.meters()));
+              id, Set.of(route.courier()), Set.copyOf(route.orders()), route.cost()));
     }
     var options =
         new SolveOptions()

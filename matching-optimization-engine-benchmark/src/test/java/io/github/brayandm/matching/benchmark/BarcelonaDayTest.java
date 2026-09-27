@@ -2,6 +2,7 @@ package io.github.brayandm.matching.benchmark;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -101,6 +102,42 @@ class BarcelonaDayTest {
     var pickupStop = routes.getFirst().stops().getFirst();
     assertEquals(120, pickupStop.arrival());
     assertEquals(395, pickupStop.departure());
+  }
+
+  @Test
+  void rejectsOnlyPickupWaitsOverTenMinutesAndConsidersAnotherCourier() {
+    var planner = new BarcelonaRoutes(9);
+    var pickup = new Point(41.38, 2.171);
+    var far = new Point(41.385, 2.171);
+    var order = new Order(1, 0, 900, 0, 0, pickup, 0, 0, pickup);
+    var couriers = new ArrayList<Available>();
+    for (int id = 0; id < 6; id++) couriers.add(new Available(id, 0, pickup, 19));
+    var other = new Available(6, 0, far, 19);
+    couriers.add(other);
+
+    assertNull(planner.best(couriers.getFirst(), List.of(order), 299.0));
+    var atLimit = planner.best(couriers.getFirst(), List.of(order), 300.0);
+    assertNotNull(atLimit);
+    assertEquals(600.0, atLimit.pickupWaitSeconds());
+    assertEquals(3_000, atLimit.cost());
+    var options = planner.candidates(List.of(order), couriers, 299.0, 1, (rider, item) -> true);
+    assertEquals(List.of(other.id()), options.stream().map(Route::courier).toList());
+  }
+
+  @Test
+  void canReorderPooledStopsToAvoidExcessivePreparationWait() {
+    var planner = new BarcelonaRoutes(9);
+    var point = new Point(41.38, 2.171);
+    var courier = new Available(1, 0, point, 19);
+    var early = new Order(1, 0, 300, 0, 0, point, 0, 0, point);
+    var late = new Order(2, 0, 920, 0, 0, point, 0, 0, point);
+
+    assertNull(planner.best(courier, List.of(late), 300.0));
+    var pooled = planner.best(courier, List.of(late, early), 300.0);
+    assertNotNull(pooled);
+    assertEquals(early.id(), pooled.stops().getFirst().order());
+    assertEquals(List.of(early.id(), late.id()), pooled.orders());
+    assertTrue(pooled.pickupWaitSeconds() <= 600);
   }
 
   @Test
@@ -258,12 +295,17 @@ class BarcelonaDayTest {
         int radius = route.started() - order.appears() >= config.expandAfterSeconds() ? 2 : 1;
         assertTrue(h3.gridDisk(order.cell(), radius).contains(origin));
       }
+      double totalPickupWait = 0;
       for (var stop : route.stops()) {
         if (stop.kind().equals("PICKUP")) {
           int ready = recording.orders().get(stop.order()).ready();
           assertEquals(Math.max(ready, stop.arrival()) + 35, stop.departure());
+          double wait = Math.max(0, ready - stop.arrival());
+          assertTrue(wait <= 600);
+          totalPickupWait += wait;
         }
       }
+      assertEquals(totalPickupWait, route.pickupWaitSeconds());
       checkStops(route);
     }
     assertEquals(orders.size(), recording.acceptedOrders());

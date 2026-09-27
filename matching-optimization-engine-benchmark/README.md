@@ -139,17 +139,21 @@ Orders leave the queue when an atomic manual claim succeeds.
 The simulator models 5–30 minutes of preparation from order arrival. An
 early courier waits at the pickup until the order is ready, then spends
 35 seconds collecting it. The route inspector shows the ready time and
-any resulting wait for each pickup.
+any resulting wait for each pickup. A route is excluded from the solver
+if any stop would require more than 10 minutes of preparation wait after
+the courier arrives. Each pickup is checked separately, including on pooled
+routes. Orders without a feasible route remain queued for later rounds.
 
-Route generation considers up to 12 orders and six nearby couriers per
-order. It retains individual deliveries plus up to two double groups and
+Route generation considers up to 12 orders and keeps up to six nearby
+couriers with feasible routes per order or group. It retains individual deliveries plus up to two double groups and
 one triple group per anchor, with up to two candidate couriers per group.
 It enumerates the compliant pickup/drop-off sequences for each candidate,
 rejects group routes that delay a delivery by more than eight minutes versus
 the courier's individual route, and submits the cheapest complying sequence.
 The solver maximizes orders covered, then minimizes priority-adjusted
-route cost. Right-node priority gives five extra bonus points per second
-of relative waiting time, with route costs expressed in metres.
+route cost. Route cost adds five points per second of pickup wait to the
+driven metres. Right-node priority gives five bonus points per second of
+relative queue time.
 The model computes Manhattan distance in metres from the Barcelona
 coordinates on a rotated grid, then adds a seeded 4–16% detour to each driven
 leg. Route cost and scheduled travel time use the same leg distances. The
@@ -170,14 +174,14 @@ where they are available at shift start or as soon as their last route ends.
 
 | Time interval | Orders | Mean | P50 | P95 | P99 | Max |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Arrival to assignment | 11,899 | 12 min 9.1 s | 6 min 33.4 s | 41 min 53.4 s | 1 h 15 min 31.4 s | 3 h 17 min 3.4 s |
-| Ready to assignment | 11,899 | 4 min 15.8 s | 0 s | 25 min 32.4 s | 59 min 1.4 s | 3 h 0 min 41.4 s |
-| Arrival to completed delivery | 11,899 | 37 min 51 s | 35 min 23 s | 1 h 6 min 48.4 s | 1 h 39 min 43.4 s | 3 h 53 min 45.4 s |
+| Arrival to assignment | 11,958 | 11 min 56.7 s | 7 min 0 s | 39 min 24 s | 1 h 15 min 12.5 s | 2 h 58 min 32.5 s |
+| Ready to assignment | 11,958 | 3 min 46.4 s | 0 s | 23 min 14 s | 57 min 30 s | 2 h 38 min 58.5 s |
+| Arrival to completed delivery | 11,958 | 37 min 4.9 s | 35 min 1 s | 1 h 3 min 50 s | 1 h 38 min 49 s | 3 h 23 min 0.5 s |
 
-The queue peaked at 554 waiting orders at 22:30:07. At midnight,
-101 orders were still waiting for assignment. The second ring supplied
-couriers for 5,115 orders. Couriers arrived before preparation finished
-at 5,189 pickups, with a median wait of 6 min 39.6 s among those pickups.
+The queue peaked at 530 waiting orders at 22:15:14. At midnight,
+42 orders were still waiting for assignment. The second ring supplied
+couriers for 5,890 orders. Couriers arrived before preparation finished
+at 5,292 pickups, with a median wait of 5 min 10.2 s among those pickups.
 
 Set `--workers=12` to activate twelve macro hexes. The default is eight
 and the maximum is sixteen. Increasing the count adds adjoining hexes,

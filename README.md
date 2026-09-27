@@ -1191,9 +1191,9 @@ simulates one day with 12,000 order arrivals, 500 courier shifts, and eight
 workers. Each worker visits its seven H3 cells in a fixed clockwise cycle
 starting at the center. Each dispatch round lasts at least 500 simulated
 milliseconds, including visits to empty cells. The solver gives older orders a node priority bonus when
-comparing solutions with equal coverage. The recorded day assigned 11,899
-of 12,000 orders. Median times were 6 min 33.4 s
-to assignment and 35 min 23 s to completed delivery. After one minute in queue,
+comparing solutions with equal coverage. The recorded day assigned 11,958
+of 12,000 orders. Median times were 7 min 0 s
+to assignment and 35 min 1 s to completed delivery. After one minute in queue,
 the courier search expands to two H3 rings. Pickup preparation takes
 five to thirty simulated minutes.
 The replay shows fleet and timing metrics by worker zone.

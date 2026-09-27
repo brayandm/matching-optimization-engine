@@ -354,7 +354,10 @@ function startDay(data) {
       return;
     }
     const lastCell = data.territories[state.territory].children.indexOf(recent.cell) + 1;
-    setText($("worker-info"), `${activity} · Last dispatch in cell ${lastCell}/7 at ${clock(recent.at)} · ${recent.candidates} candidate routes · ${recent.expandedOrders} orders searched up to 2 rings · ${recent.solveMs.toFixed(1)} ms solver · ${recent.conflicts} conflicts`);
+    const result = recent.status === "NO_FEASIBLE_ROUTE"
+      ? "No route within the pickup wait limit"
+      : `${recent.candidates} candidate routes · ${recent.solveMs.toFixed(1)} ms solver · ${recent.conflicts} conflicts`;
+    setText($("worker-info"), `${activity} · Last dispatch in cell ${lastCell}/7 at ${clock(recent.at)} · ${recent.expandedOrders} orders searched up to 2 rings · ${result}`);
   }
 
   function arrow(from, to, color) {

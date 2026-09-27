@@ -51,6 +51,7 @@ final class BarcelonaDay {
   };
   private static final NodeOptions UNIT_CAPACITY = new NodeOptions();
   private static final int PRIORITY_PER_SECOND = 5;
+  private static final int READY_PRIORITY_BONUS = 25_000;
   private static final int MIN_PREPARATION_SECONDS = 5 * 60;
   private static final int MAX_PREPARATION_SECONDS = 30 * 60;
   private final BarcelonaMap map;
@@ -111,6 +112,8 @@ final class BarcelonaDay {
         new ArrayDeque<>(fleet.stream().sorted(Comparator.comparingInt(Profile::end)).toList());
     var arrivals =
         new ArrayDeque<>(demand.stream().sorted(Comparator.comparingInt(Order::appears)).toList());
+    var preparing =
+        new PriorityQueue<Order>(Comparator.comparingInt(Order::ready).thenComparingInt(Order::id));
     var workers =
         IntStream.range(0, config.workers())
             .mapToObj(
@@ -130,8 +133,19 @@ final class BarcelonaDay {
         }
         while (!arrivals.isEmpty() && arrivals.peek().appears() <= now) {
           var order = arrivals.remove();
-          engine.addRightNode(order.id(), order, orderNodeOptions(order.appears()));
+          boolean ready = order.ready() <= now;
+          engine.addRightNode(order.id(), order, orderNodeOptions(order.appears(), ready));
+          if (!ready) preparing.add(order);
           enqueue(order);
+        }
+
+        while (!preparing.isEmpty() && preparing.peek().ready() <= now) {
+          var order = preparing.remove();
+          if (!claimedOrders.contains(order.id())) {
+            // Previous round sessions are closed, so the node can be refreshed safely.
+            engine.deleteRightNode(order.id());
+            engine.addRightNode(order.id(), order, orderNodeOptions(order.appears(), true));
+          }
         }
 
         long delay = MIN_ROUND_MILLIS;
@@ -164,11 +178,11 @@ final class BarcelonaDay {
                         Long.toHexString(cell.id()), cell.zone(), cell.point(), cell.boundary()))
             .toList();
     return new Recording(
-        6,
+        7,
         config.solver().name(),
         MIN_ROUND_MILLIS,
         config.maxOrders(),
-        config.expandAfterSeconds(),
+        config.expandBeforeReadySeconds(),
         Long.toString(config.seed()),
         Math.max(DAY, duration),
         claimedOrders.size(),
@@ -203,8 +217,12 @@ final class BarcelonaDay {
         var cell = rotation.get((int) (round % rotation.size()));
         var queue = pending.get(cell.id());
         if (queue != null
-            && courierCells(queue.getFirst(), now).stream().anyMatch(availableCells::contains)) {
-          proposed.add(workers.get(zone).submit(() -> propose(cell, now, opened)));
+            && queue.stream()
+                .anyMatch(
+                    order ->
+                        courierCells(order, now, availableCells).stream()
+                            .anyMatch(availableCells::contains))) {
+          proposed.add(workers.get(zone).submit(() -> propose(cell, now, availableCells, opened)));
         }
       }
       var plans = new ArrayList<Proposal>();
@@ -219,37 +237,59 @@ final class BarcelonaDay {
     }
   }
 
-  static NodeOptions orderNodeOptions(int arrival) {
+  static NodeOptions orderNodeOptions(int arrival, boolean ready) {
     // At equal coverage, the common offset cancels and the older order has the larger bonus.
-    return new NodeOptions().setPriority((long) (DAY - arrival) * PRIORITY_PER_SECOND);
+    long agePriority = (long) (DAY - arrival) * PRIORITY_PER_SECOND;
+    return new NodeOptions().setPriority(agePriority + (ready ? READY_PRIORITY_BONUS : 0));
   }
 
   private void enqueue(Order order) {
     pending.computeIfAbsent(order.cell(), ignored -> new ArrayDeque<>()).add(order);
   }
 
-  private long expansionAt(Order order) {
-    return (long) order.appears() + config.expandAfterSeconds();
+  static int searchRadius(Cell cell, int readyAt, double now, int lead, Set<Long> availableCells) {
+    if (readyAt - now > lead) return 1;
+    if (now >= readyAt && cell.expandedNeighbors().stream().noneMatch(availableCells::contains)) {
+      return 3;
+    }
+    return 2;
   }
 
-  private List<Long> courierCells(Order order, double now) {
+  private List<Long> courierCells(Order order, double now, Set<Long> availableCells) {
     var cell = map.cell(order.cell());
-    return now >= expansionAt(order) ? cell.expandedNeighbors() : cell.neighbors();
+    return cellsWithin(
+        cell,
+        searchRadius(cell, order.ready(), now, config.expandBeforeReadySeconds(), availableCells));
+  }
+
+  private static List<Long> cellsWithin(Cell cell, int radius) {
+    return switch (radius) {
+      case 1 -> cell.neighbors();
+      case 2 -> cell.expandedNeighbors();
+      default -> cell.outerNeighbors();
+    };
   }
 
   private Proposal propose(
       Cell cell,
       double now,
+      Set<Long> availableCells,
       ConcurrentLinkedQueue<MatchingSession<Integer, Available, Integer, Order, Integer>> opened) {
-    var orders = ordersFor(cell);
+    var orders = ordersFor(cell, now);
     var cellsByOrder = new HashMap<Integer, Set<Long>>();
     var lookupCells = new HashSet<Long>();
     int expandedOrders = 0;
+    int outerRingOrders = 0;
     for (var order : orders) {
-      var allowed = Set.copyOf(courierCells(order, now));
+      var pickup = map.cell(order.cell());
+      int radius =
+          searchRadius(
+              pickup, order.ready(), now, config.expandBeforeReadySeconds(), availableCells);
+      var allowed = Set.copyOf(cellsWithin(pickup, radius));
       cellsByOrder.put(order.id(), allowed);
       lookupCells.addAll(allowed);
-      if (now >= expansionAt(order)) expandedOrders++;
+      if (radius >= 2) expandedOrders++;
+      if (radius == 3) outerRingOrders++;
     }
     var couriers =
         engine.findLeftIdsByIndex("cell", lookupCells).stream()
@@ -268,6 +308,7 @@ final class BarcelonaDay {
           cell,
           orders.size(),
           expandedOrders,
+          outerRingOrders,
           couriers.size(),
           candidates,
           "NO_FEASIBLE_ROUTE",
@@ -305,6 +346,7 @@ final class BarcelonaDay {
         cell,
         orders.size(),
         expandedOrders,
+        outerRingOrders,
         couriers.size(),
         candidates,
         solved.status().name(),
@@ -312,16 +354,22 @@ final class BarcelonaDay {
         solved.result().orElse(null));
   }
 
-  private List<Order> ordersFor(Cell cell) {
+  private List<Order> ordersFor(Cell cell, double now) {
     int limit = BarcelonaRoutes.ORDER_LIMIT;
-    var selected = new ArrayList<>(pending.get(cell.id()).stream().limit(limit).toList());
+    var orderPriority =
+        Comparator.<Order, Boolean>comparing(order -> order.ready() > now)
+            .thenComparingInt(Order::appears)
+            .thenComparingInt(Order::id);
+    var selected =
+        new ArrayList<>(
+            pending.get(cell.id()).stream().sorted(orderPriority).limit(limit).toList());
     if (selected.size() < limit) {
       cell.neighbors().stream()
           .filter(id -> id != cell.id() && map.cell(id).zone() == cell.zone())
           .map(pending::get)
           .filter(java.util.Objects::nonNull)
           .flatMap(ArrayDeque::stream)
-          .sorted(Comparator.comparingInt(Order::appears).thenComparingInt(Order::id))
+          .sorted(orderPriority)
           .limit(limit - selected.size())
           .forEach(selected::add);
     }
@@ -368,6 +416,7 @@ final class BarcelonaDay {
             Long.toHexString(proposal.cell().id()),
             proposal.orders(),
             proposal.expandedOrders(),
+            proposal.outerRingOrders(),
             proposal.couriers(),
             proposal.candidates().size(),
             proposal.status(),
@@ -460,7 +509,7 @@ final class BarcelonaDay {
       int couriers,
       int workers,
       int maxOrders,
-      int expandAfterSeconds,
+      int expandBeforeReadySeconds,
       int limitMs,
       long seed,
       AlgorithmPolicy solver,
@@ -483,7 +532,7 @@ final class BarcelonaDay {
             "--workers must be between 1 and " + BarcelonaMap.MAX_WORKERS);
       }
       int max = positive(settings, "max-orders", 3);
-      int expandAfter = positive(settings, "expand-after-seconds", 60);
+      int expandBeforeReady = positive(settings, "expand-before-ready-seconds", 300);
       int limit = positive(settings, "limit-ms", 100);
       long seed = Long.parseLong(take(settings, "seed", "4271"));
       var solver =
@@ -502,7 +551,8 @@ final class BarcelonaDay {
           && !solver.bundledCapabilities().contains(Capability.ASSIGNMENT_CANDIDATE_NODE_GROUPS)) {
         throw new IllegalArgumentException("Pooled routes require SCIP, CP_SAT, or HIGHS");
       }
-      return new Config(orders, couriers, workers, max, expandAfter, limit, seed, solver, output);
+      return new Config(
+          orders, couriers, workers, max, expandBeforeReady, limit, seed, solver, output);
     }
 
     private static String take(Map<String, String> settings, String key, String fallback) {
@@ -524,6 +574,7 @@ final class BarcelonaDay {
       Cell cell,
       int orders,
       int expandedOrders,
+      int outerRingOrders,
       int couriers,
       List<Route> candidates,
       String status,
@@ -541,6 +592,7 @@ final class BarcelonaDay {
       String cell,
       int orders,
       int expandedOrders,
+      int outerRingOrders,
       int couriers,
       int candidates,
       String status,
@@ -555,7 +607,7 @@ final class BarcelonaDay {
       String solver,
       int minRoundMillis,
       int maxOrders,
-      int expandAfterSeconds,
+      int expandBeforeReadySeconds,
       String seed,
       double duration,
       int acceptedOrders,

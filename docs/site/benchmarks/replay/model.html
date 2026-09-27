@@ -39,7 +39,7 @@
         <dt>Left node · Available courier</dt>
         <dd>An integer courier ID, current H3 cell, coordinates, and speed. Capacity is one route at a time. Shift start and end are tracked in the courier profile.</dd>
         <dt>Right node · Order</dt>
-        <dd>An integer order ID, arrival and ready times, pickup and drop-off coordinates, and their cells and territories. Capacity is one assignment per order. Earlier arrival gives the node a greater priority bonus.</dd>
+        <dd>An integer order ID, arrival and ready times, pickup and drop-off coordinates, and their cells and territories. Capacity is one assignment per order. Earlier arrival gives the node a greater priority bonus. The node gains another 25,000 points when the order is ready.</dd>
         <dt>Assignment candidate · Complete route</dt>
         <dd>A session-local candidate ID, one courier ID, one to three order IDs, and a route cost. The simulator retains the ordered stops and their timestamps. Each candidate can be used once and claims all of its participants together.</dd>
       </dl>
@@ -49,7 +49,13 @@
     <section id="dispatch" aria-labelledby="dispatch-title">
       <h2 id="dispatch-title">Dispatch scope</h2>
       <p>Each worker visits the center cell first and then moves clockwise through the surrounding cells. Parallel rounds start at least 500 simulated milliseconds apart. A longer round delays the next one until it finishes. Workers still advance through empty cells.</p>
-      <p>For each visit, the simulator takes up to 12 pending orders, starting with the oldest in the active cell. If there is room, it adds the oldest orders from adjacent cells in the same worker territory. An order starts with its pickup cell and the first H3 ring. Once it has waited at least 60 seconds, its next visit can use two rings. The courier search can cross worker boundaries within the active service area. Every order in a grouped route must allow the courier’s starting cell.</p>
+      <p>For each visit, the simulator takes up to 12 pending orders, starting with ready orders in the active cell and using arrival order within each readiness group. If there is room, it adds orders from adjacent cells in the same worker territory using the same priority.</p>
+      <ul>
+        <li><strong>More than five minutes until ready.</strong> Search the pickup cell and ring 1 (six neighboring cells).</li>
+        <li><strong>Five minutes or less until ready.</strong> Include ring 2, which adds twelve cells.</li>
+        <li><strong>Ready with no free courier in range.</strong> If the pickup cell and the first two rings have no free couriers, include ring 3, which adds eighteen cells.</li>
+      </ul>
+      <p>Each search stays inside the active service area and can cross worker boundaries. Every order in a grouped route must allow the courier’s starting cell.</p>
     </section>
 
     <section id="routes" aria-labelledby="routes-title">
@@ -78,7 +84,7 @@
 
     <section id="selection" aria-labelledby="selection-title">
       <h2 id="selection-title">Selection and claims</h2>
-      <p><code>MAXIMIZE_RIGHT_COVERAGE_THEN_MINIMIZE_COST</code> first maximizes the number of assigned orders. At equal coverage, it minimizes candidate cost after right-node priority bonuses. Each order gets a bonus of five points per second relative to a later arrival. The default solver is SCIP with a 100 ms solve limit. If route generation yields no feasible candidates, the round skips the solver.</p>
+      <p><code>MAXIMIZE_RIGHT_COVERAGE_THEN_MINIMIZE_COST</code> first maximizes the number of assigned orders. At equal coverage, it minimizes candidate cost after right-node priority bonuses. Each order gets five priority points per second relative to a later arrival and an extra 25,000 points once ready. The default solver is SCIP with a 100 ms solve limit. If route generation yields no feasible candidates, the round skips the solver.</p>
       <p>Workers can propose routes for the same courier in parallel. Each worker attempts a manual claim for each selected route. A conflict leaves that route unclaimed and the worker continues with the remaining selections. A successful claim removes the orders from their queues and makes the courier busy. The courier re-enters the index at the last drop-off if the shift is still active, and can finish an already assigned route after shift end.</p>
     </section>
   </main>

@@ -30,6 +30,29 @@ import org.junit.jupiter.api.Test;
 
 class BarcelonaDayTest {
   @Test
+  void expandsSearchAsPickupBecomesReady() throws Exception {
+    var map = new BarcelonaMap(8);
+    var cell =
+        map.cells().stream()
+            .filter(item -> item.outerNeighbors().size() > item.expandedNeighbors().size())
+            .findFirst()
+            .orElseThrow();
+    long distant =
+        cell.outerNeighbors().stream()
+            .filter(id -> !cell.expandedNeighbors().contains(id))
+            .findFirst()
+            .orElseThrow();
+    assertEquals(1, BarcelonaDay.searchRadius(cell, 1_000, 699, 300, Set.of(distant)));
+    assertEquals(2, BarcelonaDay.searchRadius(cell, 1_000, 700, 300, Set.of(distant)));
+    assertEquals(2, BarcelonaDay.searchRadius(cell, 1_000, 999, 300, Set.of(distant)));
+    assertEquals(3, BarcelonaDay.searchRadius(cell, 1_000, 1_000, 300, Set.of(distant)));
+    assertEquals(2, BarcelonaDay.searchRadius(cell, 1_000, 1_000, 300, Set.of(cell.id(), distant)));
+    assertTrue(
+        BarcelonaDay.orderNodeOptions(600, true).getPriority()
+            > BarcelonaDay.orderNodeOptions(0, false).getPriority());
+  }
+
+  @Test
   void waitsAtLeastHalfASecondAndHonorsSlowerRounds() {
     assertEquals(500, BarcelonaDay.roundDurationMillis(4_000_000));
     assertEquals(500, BarcelonaDay.roundDurationMillis(500_000_000));
@@ -174,8 +197,8 @@ class BarcelonaDayTest {
   void prioritizesAnOlderOrderOverACloserNewerOrder() {
     var engine = new MatchingEngine<Integer, String, Integer, String, String>(v -> v, v -> v);
     engine.addLeftNode(1, "courier", new NodeOptions());
-    engine.addRightNode(2, "old", BarcelonaDay.orderNodeOptions(1_000));
-    engine.addRightNode(3, "new", BarcelonaDay.orderNodeOptions(1_600));
+    engine.addRightNode(2, "old", BarcelonaDay.orderNodeOptions(1_000, false));
+    engine.addRightNode(3, "new", BarcelonaDay.orderNodeOptions(1_600, false));
     try (var session = engine.createMatchingSession()) {
       session.addAssignmentCandidate(new AssignmentCandidate<>("old", Set.of(1), Set.of(2), 3_000));
       session.addAssignmentCandidate(new AssignmentCandidate<>("new", Set.of(1), Set.of(3), 500));
@@ -240,7 +263,7 @@ class BarcelonaDayTest {
   void runsExpandedTerritoriesWithoutOverlappingCourierRoutesOrDuplicateOrders() throws Exception {
     var config =
         new BarcelonaDay.Config(
-            700, 320, 12, 3, 60, 100, 4271, AlgorithmPolicy.SCIP, Path.of("unused"));
+            700, 320, 12, 3, 300, 100, 4271, AlgorithmPolicy.SCIP, Path.of("unused"));
     var recording = new BarcelonaDay(config).run();
     assertEquals(12, recording.territories().size());
     assertEquals(
@@ -292,7 +315,10 @@ class BarcelonaDayTest {
       for (int id : route.orders()) {
         assertTrue(orders.add(id));
         var order = recording.orders().get(id);
-        int radius = route.started() - order.appears() >= config.expandAfterSeconds() ? 2 : 1;
+        int radius =
+            order.ready() <= route.started()
+                ? 3
+                : order.ready() - route.started() <= config.expandBeforeReadySeconds() ? 2 : 1;
         assertTrue(h3.gridDisk(order.cell(), radius).contains(origin));
       }
       double totalPickupWait = 0;

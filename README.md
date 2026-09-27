@@ -1190,11 +1190,11 @@ The [Barcelona delivery replay](https://brayandm.github.io/matching-optimization
 simulates one day with 12,000 order arrivals, 500 courier shifts, and eight
 workers. Each worker visits its seven H3 cells in a fixed clockwise cycle
 starting at the center. Each dispatch round lasts at least 500 simulated
-milliseconds, including visits to empty cells. The solver gives older orders a node priority bonus when
-comparing solutions with equal coverage. The recorded day assigned 11,958
-of 12,000 orders. Median times were 7 min 0 s
-to assignment and 35 min 1 s to completed delivery. After one minute in queue,
-the courier search expands to two H3 rings. Pickup preparation takes
+milliseconds, including visits to empty cells. The solver gives ready orders an extra priority bonus when comparing
+solutions with equal coverage. The recorded day assigned 11,933
+of 12,000 orders. Median times were 10 min 45.5 s
+to assignment and 36 min 27 s to completed delivery. The courier search expands from one H3 ring to two within five minutes
+of readiness, and to three if the order is ready and nobody is free closer. Pickup preparation takes
 five to thirty simulated minutes.
 The replay shows fleet and timing metrics by worker zone. The
 [delivery model](https://brayandm.github.io/matching-optimization-engine/benchmarks/replay/model.html)

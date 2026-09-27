@@ -86,7 +86,7 @@ function orderTimings(events, count) {
 }
 
 function startDay(data) {
-  if (data.version !== 6 || !data.territories.length ||
+  if (data.version !== 7 || !data.territories.length ||
       data.territories.some(({children}) => children?.length !== 7)) {
     throw new Error("Unsupported or empty Barcelona recording");
   }
@@ -357,7 +357,7 @@ function startDay(data) {
     const result = recent.status === "NO_FEASIBLE_ROUTE"
       ? "No route within the pickup wait limit"
       : `${recent.candidates} candidate routes · ${recent.solveMs.toFixed(1)} ms solver · ${recent.conflicts} conflicts`;
-    setText($("worker-info"), `${activity} · Last dispatch in cell ${lastCell}/7 at ${clock(recent.at)} · ${recent.expandedOrders} orders searched up to 2 rings · ${result}`);
+    setText($("worker-info"), `${activity} · Last dispatch in cell ${lastCell}/7 at ${clock(recent.at)} · ${recent.expandedOrders} orders searched beyond ring 1 · ${recent.outerRingOrders} reached ring 3 · ${result}`);
   }
 
   function arrow(from, to, color) {
@@ -544,7 +544,7 @@ function startDay(data) {
 
   data.routes.forEach((route, id) => { route.id = id; });
   $("timeline").max = data.duration;
-  setText($("dispatch-cadence"), `Workers advance every ${data.minRoundMillis} ms or after a longer solve. Courier search expands to two H3 rings after ${durationLabel(data.expandAfterSeconds)} in the queue.`);
+  setText($("dispatch-cadence"), `Workers advance every ${data.minRoundMillis} ms or after a longer solve. Courier search expands to ring 2 within ${durationLabel(data.expandBeforeReadySeconds)} of readiness. A ready order can reach ring 3 if nobody is closer.`);
   setText($("recording"), `${data.solver.replaceAll("_", " ")} · ${formatNumber.format(data.orders.length)} arrivals · ${formatNumber.format(data.acceptedOrders)} assigned · ${formatNumber.format(data.pendingOrders)} waiting at midnight · ${formatNumber.format(data.couriers.length)} courier shifts`);
   $("play").addEventListener("click", () => setPlaying(!state.playing));
   $("restart").addEventListener("click", () => {

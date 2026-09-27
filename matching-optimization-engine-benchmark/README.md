@@ -132,9 +132,10 @@ exceeds 500 ms delays the next round until it finishes. The replay shows
 this cadence at 1×. The generator represents that schedule in the recording
 and runs offline without sleeping between rounds.
 
-Each order starts with the first H3 ring around its pickup. At 60 seconds
-in the queue, the search expands to two rings on the next visit to its
-cell. The search stays inside the active service area and can cross worker
+Each order starts with its pickup cell and the first H3 ring (6 neighbors).
+The second ring adds 12 cells when five minutes or less remain until pickup
+readiness. For ready orders, the third ring adds 18 cells if there is no
+free courier in the pickup cell or the first two rings. The search stays inside the active service area and can cross worker
 boundaries. Grouped routes respect each order's own search radius.
 Orders leave the queue when an atomic manual claim succeeds.
 
@@ -155,7 +156,7 @@ the courier's individual route, and submits the cheapest complying sequence.
 The solver maximizes orders covered, then minimizes priority-adjusted
 route cost. Route cost adds five points per second of pickup wait to the
 driven metres. Right-node priority gives five bonus points per second of
-relative queue time.
+relative queue time and an extra 25,000 points once the order is ready.
 The model computes Manhattan distance in metres from the Barcelona
 coordinates on a rotated grid, then adds a seeded 4–16% detour to each driven
 leg. Route cost and scheduled travel time use the same leg distances. The
@@ -176,14 +177,14 @@ where they are available at shift start or as soon as their last route ends.
 
 | Time interval | Orders | Mean | P50 | P95 | P99 | Max |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Arrival to assignment | 11,958 | 11 min 56.7 s | 7 min 0 s | 39 min 24 s | 1 h 15 min 12.5 s | 2 h 58 min 32.5 s |
-| Ready to assignment | 11,958 | 3 min 46.4 s | 0 s | 23 min 14 s | 57 min 30 s | 2 h 38 min 58.5 s |
-| Arrival to completed delivery | 11,958 | 37 min 4.9 s | 35 min 1 s | 1 h 3 min 50 s | 1 h 38 min 49 s | 3 h 23 min 0.5 s |
+| Arrival to assignment | 11,933 | 14 min 11.9 s | 10 min 45.5 s | 39 min 7 s | 59 min 29 s | 3 h 0 min 22.5 s |
+| Ready to assignment | 11,933 | 3 min 40.2 s | 0 s | 20 min 43 s | 44 min 26 s | 2 h 50 min 12.5 s |
+| Arrival to completed delivery | 11,933 | 38 min 19.4 s | 36 min 27 s | 1 h 5 min 22 s | 1 h 26 min 41 s | 3 h 19 min 44.5 s |
 
-The queue peaked at 530 waiting orders at 22:15:14. At midnight,
-42 orders were still waiting for assignment. The second ring supplied
-couriers for 5,890 orders. Couriers arrived before preparation finished
-at 5,292 pickups, with a median wait of 5 min 10.2 s among those pickups.
+The queue peaked at 613 waiting orders at 22:07:10. At midnight,
+67 orders were still waiting for assignment. The second ring supplied
+couriers for 2,487 orders and the third for 1,321 orders. Couriers arrived before preparation finished
+at 4,349 pickups, with a median wait of 5 min 27.5 s among those pickups.
 
 Set `--workers=12` to activate twelve macro hexes. The default is eight
 and the maximum is sixteen. Increasing the count adds adjoining hexes,
@@ -191,7 +192,7 @@ with one worker per hex and seven dispatch cells per worker. The replay is
 stored as plain UTF-8 JSON and the page loads it directly.
 
 Options are `--orders`, `--couriers`, `--workers`,
-`--max-orders`, `--expand-after-seconds`, `--limit-ms`, `--seed`, `--solver`,
+`--max-orders`, `--expand-before-ready-seconds`, `--limit-ms`, `--seed`, `--solver`,
 and `--output`.
 Default solver is SCIP. Use `--max-orders=1` for a single-order scenario, or
 choose CP-SAT or HiGHS for pooled routes. The Barcelona workload parameters

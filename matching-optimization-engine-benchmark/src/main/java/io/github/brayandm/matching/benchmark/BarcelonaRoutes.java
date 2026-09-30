@@ -17,7 +17,6 @@ final class BarcelonaRoutes {
   private static final int MAX_EXTRA_SECONDS = 480;
   private static final int PICKUP_HANDOFF_SECONDS = 35;
   private static final int MAX_PICKUP_WAIT_SECONDS = 10 * 60;
-  private static final int PICKUP_WAIT_COST_PER_SECOND = 5;
   private final long seed;
 
   BarcelonaRoutes(long seed) {
@@ -127,14 +126,21 @@ final class BarcelonaRoutes {
   }
 
   long distance(Point from, Point to) {
-    long gridMeters = from.manhattan(to);
-    if (gridMeters == 0) return 0;
-    // Keep an identical road leg reproducible across candidate routes.
-    long hash = seed ^ (long) from.hashCode() << 32 ^ Integer.toUnsignedLong(to.hashCode());
+    return from.manhattan(to);
+  }
+
+  int travelSeconds(long meters, int speedKmh, double departure, long legKey) {
+    int hour = (int) (departure / 3_600) % 24;
+    boolean peak =
+        (hour >= 8 && hour < 10) || (hour >= 13 && hour < 15) || (hour >= 19 && hour < 22);
+    long hash = seed ^ legKey ^ (hour * 0x9e3779b97f4a7c15L);
     hash = (hash ^ (hash >>> 33)) * 0xff51afd7ed558ccdL;
     hash = (hash ^ (hash >>> 33)) * 0xc4ceb9fe1a85ec53L;
-    int detourBasisPoints = 400 + Math.floorMod(hash ^ (hash >>> 33), 1_201);
-    return Math.round(gridMeters * (1 + detourBasisPoints / 10_000.0));
+    int delayBasisPoints =
+        peak
+            ? 1_500 + Math.floorMod(hash ^ (hash >>> 33), 2_501)
+            : Math.floorMod(hash ^ (hash >>> 33), 1_001);
+    return (int) Math.ceil(meters * 3.6 / speedKmh * (1 + delayBasisPoints / 10_000.0));
   }
 
   private final class Search {
@@ -144,6 +150,7 @@ final class BarcelonaRoutes {
     private final int complete;
     private final double[] latest;
     private final long[][] distances;
+    private final long[][] legKeys;
     private final Stop[] path;
     private Route best;
 
@@ -161,29 +168,33 @@ final class BarcelonaRoutes {
         points.add(order.dropOff());
       }
       distances = new long[points.size()][points.size()];
+      legKeys = new long[points.size()][points.size()];
       for (int from = 0; from < points.size(); from++) {
         for (int to = 0; to < points.size(); to++) {
-          distances[from][to] = distance(points.get(from), points.get(to));
+          var origin = points.get(from);
+          var destination = points.get(to);
+          distances[from][to] = distance(origin, destination);
+          legKeys[from][to] =
+              ((long) origin.hashCode() << 32) ^ Integer.toUnsignedLong(destination.hashCode());
         }
       }
       for (int i = 0; i < orders.size(); i++) {
         int pickup = 2 * i + 1;
+        double pickupDeparture =
+            Math.max(now + travel(0, pickup, now), orders.get(i).ready()) + PICKUP_HANDOFF_SECONDS;
         latest[i] =
-            Math.max(now + travel(distances[0][pickup]), orders.get(i).ready())
-                + PICKUP_HANDOFF_SECONDS
-                + travel(distances[pickup][pickup + 1])
-                + MAX_EXTRA_SECONDS;
+            pickupDeparture + travel(pickup, pickup + 1, pickupDeparture) + MAX_EXTRA_SECONDS;
       }
       visit(0, 0, 0, 0, now, 0, 0);
     }
 
-    private int travel(long meters) {
-      return (int) Math.ceil(meters * 3.6 / courier.speedKmh());
+    private int travel(int from, int to, double departure) {
+      return travelSeconds(distances[from][to], courier.speedKmh(), departure, legKeys[from][to]);
     }
 
     private void visit(
         int picked, int dropped, int depth, int from, double at, long distance, double pickupWait) {
-      if (best != null && routeCost(distance, pickupWait) >= best.cost()) return;
+      if (best != null && at >= best.finished()) return;
       if (dropped == complete) {
         best =
             new Route(
@@ -204,7 +215,7 @@ final class BarcelonaRoutes {
         boolean pickup = (picked & bit) == 0;
         int target = 2 * i + (pickup ? 1 : 2);
         long meters = distances[from][target];
-        double arrival = at + travel(meters);
+        double arrival = at + travel(from, target, at);
         if (!pickup && arrival > latest[i]) continue;
         double wait = pickup ? Math.max(0, order.ready() - arrival) : 0;
         if (wait > MAX_PICKUP_WAIT_SECONDS) continue;
@@ -246,10 +257,6 @@ final class BarcelonaRoutes {
   record Stop(
       int order, String kind, Point point, double arrival, double departure, long legMeters) {}
 
-  private static long routeCost(long meters, double pickupWait) {
-    return meters + Math.round(pickupWait * PICKUP_WAIT_COST_PER_SECOND);
-  }
-
   record Route(
       int courier,
       Point origin,
@@ -260,7 +267,7 @@ final class BarcelonaRoutes {
       List<Integer> orders,
       List<Stop> stops) {
     long cost() {
-      return routeCost(meters, pickupWaitSeconds);
+      return Math.round(finished - started);
     }
   }
 }

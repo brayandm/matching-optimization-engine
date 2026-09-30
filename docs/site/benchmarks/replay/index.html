@@ -10,12 +10,10 @@
   <link rel="stylesheet" href="barcelona.css">
   <script defer src="vendor/leaflet.js"></script>
   <script defer src="barcelona.js"></script>
+  <link rel="stylesheet" href="../../site-nav.css">
 </head>
 <body>
-  <header class="masthead">
-    <a class="brand" href="../"><span class="brand-icon" aria-hidden="true">⌁</span> Matching Optimization Engine</a>
-    <nav aria-label="Documentation"><a href="model.html">Delivery model</a><a href="../">Benchmark results</a><a href="../../api/">Java API</a></nav>
-  </header>
+  <header class="product-header" data-site-page="replay"><div class="product-header__inner"><a class="product-header__brand" href="../../">Matching Optimization Engine</a><nav class="product-header__menu" aria-label="Documentation"><a href="../../">Home</a><a href="../../benchmarks/">Benchmarks</a><a href="../../benchmarks/replay/" aria-current="page">Barcelona replay</a><a href="../../benchmarks/replay/model.html">Delivery model</a><a href="../../api/">Java API</a><a href="https://github.com/brayandm/matching-optimization-engine">GitHub</a></nav></div></header>
   <main>
     <section class="intro">
       <div>
@@ -116,7 +114,7 @@
     </section>
     <footer id="run-notes" hidden>
       <span id="recording"></span>
-      <span>Distances use geographic coordinates and simulated street detours. Couriers finish active routes after shift end.</span>
+      <span>Distances use geographic coordinates. Travel times include simulated traffic. Couriers finish active routes after shift end.</span>
       <a href="barcelona.json" download>Recording JSON</a>
       <a href="https://esa-worldcover.org/en/data-access">Urban coverage · ESA WorldCover 2021</a>
       <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>

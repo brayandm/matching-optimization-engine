@@ -154,13 +154,14 @@ It enumerates the compliant pickup/drop-off sequences for each candidate,
 rejects group routes that delay a delivery by more than eight minutes versus
 the courier's individual route, and submits the cheapest complying sequence.
 The solver maximizes orders covered, then minimizes priority-adjusted
-route cost. Route cost adds five points per second of pickup wait to the
-driven metres. Right-node priority gives five bonus points per second of
-relative queue time and an extra 25,000 points once the order is ready.
-The model computes Manhattan distance in metres from the Barcelona
-coordinates on a rotated grid, then adds a seeded 4–16% detour to each driven
-leg. Route cost and scheduled travel time use the same leg distances. The
-map traces modeled paths, independent of the street network in the basemap.
+route cost. The cost is the duration of the entire route in seconds,
+including pickup preparation waits and handoffs. Priority reduces that cost
+by one point per second of relative queue time and 5,000 points once ready.
+The model computes Manhattan distance in metres on a rotated grid.
+It then converts distance to travel time using the courier’s speed and adds
+a seeded delay of 0–10% outside rush hour or 15–40% during simulated rush
+hours (08:00–10:00, 13:00–15:00, and 19:00–22:00). The map traces the
+modeled paths.
 
 Choose **1× · Real time** to play one simulated second per real second, or
 choose a faster rate up to 4,000× to review the whole day. Replay speed
@@ -177,14 +178,14 @@ where they are available at shift start or as soon as their last route ends.
 
 | Time interval | Orders | Mean | P50 | P95 | P99 | Max |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Arrival to assignment | 11,933 | 14 min 11.9 s | 10 min 45.5 s | 39 min 7 s | 59 min 29 s | 3 h 0 min 22.5 s |
-| Ready to assignment | 11,933 | 3 min 40.2 s | 0 s | 20 min 43 s | 44 min 26 s | 2 h 50 min 12.5 s |
-| Arrival to completed delivery | 11,933 | 38 min 19.4 s | 36 min 27 s | 1 h 5 min 22 s | 1 h 26 min 41 s | 3 h 19 min 44.5 s |
+| Arrival to assignment | 11,912 | 16 min 40.8 s | 12 min 5.1 s | 49 min 49.1 s | 1 h 23 min 17.1 s | 2 h 53 min 24.1 s |
+| Ready to assignment | 11,912 | 5 min 34 s | 0 s | 32 min 51.1 s | 1 h 6 min 28.6 s | 2 h 30 min 22.6 s |
+| Arrival to completed delivery | 11,912 | 40 min 57.4 s | 37 min 54.1 s | 1 h 15 min 7.1 s | 1 h 47 min 11.6 s | 3 h 21 min 43.1 s |
 
-The queue peaked at 613 waiting orders at 22:07:10. At midnight,
-67 orders were still waiting for assignment. The second ring supplied
-couriers for 2,487 orders and the third for 1,321 orders. Couriers arrived before preparation finished
-at 4,349 pickups, with a median wait of 5 min 27.5 s among those pickups.
+The queue peaked at 730 waiting orders at 22:06:05. At midnight,
+88 orders were still waiting for assignment. The second ring supplied
+couriers for 2,771 orders and the third for 1,456 orders. Couriers arrived before preparation finished
+at 3,957 pickups, with a median wait of 5 min 37 s among those pickups.
 
 Set `--workers=12` to activate twelve macro hexes. The default is eight
 and the maximum is sixteen. Increasing the count adds adjoining hexes,
@@ -217,25 +218,15 @@ python3 matching-optimization-engine-benchmark/report/barcelona_urban_mask.py \
   matching-optimization-engine-benchmark/src/main/resources/barcelona-urban-hexes.json
 ```
 
-### Replay the multicity benchmark workload
+### Record benchmark events locally
 
 Run a second pass to capture requests, solver timings and claim outcomes.
 Workers start in short waves on a smaller scenario, making overlapping
 requests easier to inspect without adding recording work to the timed run.
 
 ```sh
-./gradlew :matching-optimization-engine-benchmark:courierReplay \
-  --args='--output=../docs/site/benchmarks/replay/replay.json'
-./gradlew documentationSite
-python3 -m http.server 8001 --bind 127.0.0.1 --directory build/site
+./gradlew :matching-optimization-engine-benchmark:courierReplay
 ```
-
-Open `/benchmarks/replay/multicity.html`. Playback supports speed control, scrubbing,
-request stepping, city selection, zoom, and full-screen mode. Requests and
-claims use the recorded event order. Movement after an accepted claim uses
-estimated straight-line paths through pickup and drop-off. It represents the
-ETA model. The replay clock advances by 60 simulated seconds per recorded
-second, and playback at 1× displays 20 simulated seconds per real second.
 
 The recording task accepts `--population`, `--workers`, `--requests`,
 `--capacity`, `--radius`, `--interval-ms`, `--seed`, `--solver`, `--cities`,
@@ -245,9 +236,6 @@ and one delivery per courier. The defaults are 3,000 nodes per side, 4
 workers, 100 requests, capacity 3, H3 radius 7, a 360 ms wave interval,
 seed 4271, all six cities, and min-cost max-flow. The JSON is written to
 `build/reports/replay/replay.json` inside the module unless an output is given.
-
-Street tiles require network access. The H3 cells, positions, paths, and
-playback remain available with the Street map option turned off.
 
 ## Solver complexity calibration
 

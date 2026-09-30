@@ -5,8 +5,7 @@
   --blue: #1663ac;
   background: #edf4f8;
 }
-.masthead { background: #102a40; }
-.brand-icon, .primary { background: #1668a9; border-color: #1668a9; }
+.primary { background: #1668a9; border-color: #1668a9; }
 .workspace {
   --panel-height: clamp(34rem, calc(100dvh - 13rem), 64rem);
   grid-template-columns: minmax(18rem, 27%) minmax(0, 1fr);
@@ -87,7 +86,6 @@
   .workspace:fullscreen .map-panel { height: auto; }
 }
 @media (max-width: 620px) {
-  .masthead nav { flex-wrap: wrap; }
   .map-area { height: clamp(16rem, 46dvh, 28rem); }
   .workspace:fullscreen { padding: .45rem; }
 }

@@ -61,17 +61,21 @@ class BarcelonaDayTest {
   }
 
   @Test
-  void legDistanceAddsSeededDetoursToTheGeographicGrid() {
+  void keepsDistancesInMetresAndAddsLargerTravelDelaysAtPeakHours() {
     var from = new Point(41.38, 2.171);
     var to = new Point(41.395, 2.188);
-    long baseline = from.manhattan(to);
     var planner = new BarcelonaRoutes(9);
-    long distance = planner.distance(from, to);
+    assertEquals(from.manhattan(to), planner.distance(from, to));
+    assertEquals(planner.distance(from, to), new BarcelonaRoutes(10).distance(from, to));
     assertEquals(0, planner.distance(from, from));
-    assertEquals(distance, new BarcelonaRoutes(9).distance(from, to));
-    assertTrue(distance >= Math.round(baseline * 1.04));
-    assertTrue(distance <= Math.round(baseline * 1.16));
-    assertTrue(new BarcelonaRoutes(10).distance(from, to) != distance);
+
+    // At 18 km/h, the base duration for 1 km is 200 seconds.
+    int offPeak = planner.travelSeconds(1_000, 18, 12 * 3_600, 42);
+    int peak = planner.travelSeconds(1_000, 18, 13 * 3_600, 42);
+    assertTrue(offPeak >= 200 && offPeak <= 220);
+    assertTrue(peak >= 230 && peak <= 280);
+    assertEquals(peak, new BarcelonaRoutes(9).travelSeconds(1_000, 18, 13 * 3_600, 42));
+    assertTrue(planner.travelSeconds(1_000, 24, 13 * 3_600, 42) < peak);
   }
 
   @Test
@@ -142,7 +146,7 @@ class BarcelonaDayTest {
     var atLimit = planner.best(couriers.getFirst(), List.of(order), 300.0);
     assertNotNull(atLimit);
     assertEquals(600.0, atLimit.pickupWaitSeconds());
-    assertEquals(3_000, atLimit.cost());
+    assertEquals(680, atLimit.cost());
     var options = planner.candidates(List.of(order), couriers, 299.0, 1, (rider, item) -> true);
     assertEquals(List.of(other.id()), options.stream().map(Route::courier).toList());
   }
@@ -200,7 +204,7 @@ class BarcelonaDayTest {
     engine.addRightNode(2, "old", BarcelonaDay.orderNodeOptions(1_000, false));
     engine.addRightNode(3, "new", BarcelonaDay.orderNodeOptions(1_600, false));
     try (var session = engine.createMatchingSession()) {
-      session.addAssignmentCandidate(new AssignmentCandidate<>("old", Set.of(1), Set.of(2), 3_000));
+      session.addAssignmentCandidate(new AssignmentCandidate<>("old", Set.of(1), Set.of(2), 1_000));
       session.addAssignmentCandidate(new AssignmentCandidate<>("new", Set.of(1), Set.of(3), 500));
       var solution =
           session.solve(
@@ -332,6 +336,7 @@ class BarcelonaDayTest {
         }
       }
       assertEquals(totalPickupWait, route.pickupWaitSeconds());
+      assertEquals(Math.round(route.finished() - route.started()), route.cost());
       checkStops(route);
     }
     assertEquals(orders.size(), recording.acceptedOrders());

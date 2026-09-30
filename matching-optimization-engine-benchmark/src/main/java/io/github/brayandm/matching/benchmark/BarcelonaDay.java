@@ -50,8 +50,8 @@ final class BarcelonaDay {
     9, 6, 3, 2, 1, 1, 4, 9, 16, 20, 26, 34, 58, 95, 106, 75, 43, 35, 44, 60, 111, 130, 99, 50
   };
   private static final NodeOptions UNIT_CAPACITY = new NodeOptions();
-  private static final int PRIORITY_PER_SECOND = 5;
-  private static final int READY_PRIORITY_BONUS = 25_000;
+  private static final int PRIORITY_PER_SECOND = 1;
+  private static final int READY_PRIORITY_BONUS = 5_000;
   private static final int MIN_PREPARATION_SECONDS = 5 * 60;
   private static final int MAX_PREPARATION_SECONDS = 30 * 60;
   private final BarcelonaMap map;

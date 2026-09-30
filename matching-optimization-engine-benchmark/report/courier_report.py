@@ -172,15 +172,15 @@ def write_report(output, source, rows, cases, meta):
     (output / "summary.md").write_text("\n".join(markdown), encoding="utf-8")
     best_rows = "".join(f"<tr>{''.join(f'<td>{escape(cell.strip())}</td>' for cell in item.split(' | '))}</tr>" for item in summaries)
     has_replay = (output / "replay/index.html").is_file()
-    replay_nav = '<a href="replay/">Barcelona replay</a>' if has_replay else ""
-    if (output / "replay/model.html").is_file():
-        replay_nav += '<a href="replay/model.html">Delivery model</a>'
     replay_intro = (
         '<p><a href="replay/">Open the Barcelona delivery replay</a> to inspect eight territories, '
         'courier shifts, and timed delivery routes.</p>'
         if has_replay
         else ""
     )
+    site_source = Path(__file__).resolve().parents[2] / "docs/site/benchmarks/index.html"
+    site_header = next(line for line in site_source.read_text(encoding="utf-8").splitlines()
+                       if 'data-site-page="benchmarks"' in line)
     (output / "index.html").write_text(
         f"""<!doctype html>
 <html lang="en">
@@ -188,6 +188,7 @@ def write_report(output, source, rows, cases, meta):
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="../site-nav.css">
 <title>Delivery dispatch benchmark · Matching Optimization Engine</title>
 <style>
 main {{ padding-block: 3rem 5rem; }}
@@ -205,16 +206,13 @@ th {{ background: #e7eef8; }}
 </style>
 </head>
 <body>
-<header class="top"><div class="container site-header">
-  <a class="wordmark" href="../">Matching Optimization Engine</a>
-  <nav aria-label="Resources">{replay_nav}<a href="../api/">Java API</a><a href="results.csv">CSV</a></nav>
-</div></header>
+{site_header}
 <main class="container">
 <h1>Delivery dispatch benchmark</h1>
 {replay_intro}
 <p>{escape(meta["cpu"])} · {escape(meta["processors"])} logical CPUs · {escape(meta["os"])} · {escape(meta["date"][:10])}</p>
 <p>{len(rows)} measured trials. Java {escape(meta["java"])}, up to {escape(meta["heap_mib"])} MiB Java heap.
-<a href="metadata.txt">Run metadata</a> · <a href="summary.md">Markdown summary</a></p>
+<a href="results.csv">CSV results</a> · <a href="metadata.txt">Run metadata</a> · <a href="summary.md">Markdown summary</a></p>
 <p><a href="sample-couriers.csv">Synthetic couriers</a> · <a href="sample-deliveries.csv">Synthetic delivery orders</a></p>
 <p>Service cells by city · {escape(meta["city_cells"].strip("{}").replace("=", " "))}</p>
 <h2>Highest claim throughput at the largest worker count</h2>

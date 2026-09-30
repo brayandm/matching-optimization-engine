@@ -18,18 +18,6 @@ a { color: #124e9e; }
 button, select { font: inherit; }
 button, select, input[type="range"] { cursor: pointer; }
 :focus-visible { outline: 3px solid #2c77de; outline-offset: 3px; }
-.masthead {
-  display: flex; align-items: center; justify-content: space-between; gap: .75rem;
-  padding: .8rem max(1.3rem, calc((100% - 1300px) / 2)); background: #14243c;
-}
-.masthead a { color: #f3f7ff; text-decoration: none; white-space: nowrap; }
-.masthead a:hover { text-decoration: underline; }
-.brand { display: inline-flex; align-items: center; gap: .7rem; font-weight: 720; }
-.brand-icon {
-  display: grid; place-items: center; width: 2rem; height: 2rem; background: #326bc2;
-  border-radius: .55rem; font-size: 1.6rem; line-height: 1;
-}
-.masthead nav { display: flex; gap: 1.1rem; font-size: .85rem; }
 main { width: min(100% - 2.4rem, 1300px); margin-inline: auto; }
 .intro { display: flex; justify-content: space-between; align-items: end; gap: 1rem; margin: 1.55rem 0 1.25rem; }
 h1 { margin: 0; line-height: 1.05; letter-spacing: -.055em; font-size: clamp(2.2rem, 5vw, 3.75rem); }
@@ -112,8 +100,7 @@ footer { display: flex; flex-wrap: wrap; gap: .45rem .95rem; justify-content: sp
 }
 @media (max-width: 620px) {
   main { width: calc(100% - 1.15rem); }
-  .masthead, .intro { flex-wrap: wrap; align-items: start; }
-  .masthead { padding-inline: .75rem; }
+  .intro { flex-wrap: wrap; align-items: start; }
   .intro { margin-block: 1rem; }
   .map-area { height: clamp(16rem, 38vh, 23rem); }
   .inspector { display: block; max-height: none; }

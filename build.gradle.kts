@@ -19,12 +19,54 @@ val apiDocumentation = tasks.register<Javadoc>("apiDocumentation") {
     (options as StandardJavadocDocletOptions).addBooleanOption("Werror", true)
 }
 
+fun productHeader(root: String, current: String, tag: String): String {
+    val links = listOf(
+        Triple("home", "", "Home"),
+        Triple("benchmarks", "benchmarks/", "Benchmarks"),
+        Triple("replay", "benchmarks/replay/", "Barcelona replay"),
+        Triple("model", "benchmarks/replay/model.html", "Delivery model"),
+        Triple("api", "api/", "Java API"),
+        Triple("github", "https://github.com/brayandm/matching-optimization-engine", "GitHub")
+    )
+    val menu = links.joinToString("") { (id, path, title) ->
+        val href = if (id == "github") path else "$root$path"
+        val active = if (current == id) " aria-current=\"page\"" else ""
+        "<a href=\"$href\"$active>$title</a>"
+    }
+    return "<$tag class=\"product-header\"><div class=\"product-header__inner\">" +
+        "<a class=\"product-header__brand\" href=\"$root\">Matching Optimization Engine</a>" +
+        "<nav class=\"product-header__menu\" aria-label=\"Documentation\">$menu</nav></div></$tag>"
+}
+
 tasks.register<Sync>("documentationSite") {
     group = "documentation"
     description = "Builds the GitHub Pages site with the generated API reference."
-    from(layout.projectDirectory.dir("docs/site"))
+    val site = layout.projectDirectory.dir("docs/site").asFile
+    val headerMarker = Regex("""<header class="product-header" data-site-page="(\w+)">.*</header>""")
+    from(site) {
+        filesMatching("**/*.html") {
+            val root = "../".repeat(file.relativeTo(site).invariantSeparatorsPath.count { it == '/' })
+                .ifEmpty { "./" }
+            filter { line: String ->
+                val marker = headerMarker.matchEntire(line.trim())
+                if (marker == null) line else productHeader(root, marker.groupValues[1], "header")
+            }
+        }
+    }
     from(apiDocumentation) {
         into("api")
+        filesMatching("**/*.html") {
+            val apiRoot = apiDocumentation.get().destinationDir!!
+            val root = "../".repeat(file.relativeTo(apiRoot).invariantSeparatorsPath.count { it == '/' } + 1)
+            val apiBanner = """<header role="banner" class="flex-header">"""
+            filter { line: String ->
+                when (line.trim()) {
+                    apiBanner -> "$line\n${productHeader(root, "api", "div")}"
+                    "</head>" -> "<link rel=\"stylesheet\" href=\"${root}site-nav.css\">\n$line"
+                    else -> line
+                }
+            }
+        }
         filesMatching("stylesheet.css") {
             // Some JDK distributions omit the optional DejaVu font assets.
             if (!file.resolveSibling("resources/fonts/dejavu.css").isFile) {

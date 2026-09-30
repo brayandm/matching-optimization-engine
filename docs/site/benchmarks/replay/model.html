@@ -7,12 +7,10 @@
   <title>Barcelona delivery model · Matching Optimization Engine</title>
   <link rel="stylesheet" href="replay.css">
   <link rel="stylesheet" href="barcelona.css">
+  <link rel="stylesheet" href="../../site-nav.css">
 </head>
 <body>
-  <header class="masthead">
-    <a class="brand" href="../../">Matching Optimization Engine</a>
-    <nav aria-label="Documentation"><a href="../">Benchmark results</a><a href="./">Barcelona replay</a></nav>
-  </header>
+  <header class="product-header" data-site-page="model"><div class="product-header__inner"><a class="product-header__brand" href="../../">Matching Optimization Engine</a><nav class="product-header__menu" aria-label="Documentation"><a href="../../">Home</a><a href="../../benchmarks/">Benchmarks</a><a href="../../benchmarks/replay/">Barcelona replay</a><a href="../../benchmarks/replay/model.html" aria-current="page">Delivery model</a><a href="../../api/">Java API</a><a href="https://github.com/brayandm/matching-optimization-engine">GitHub</a></nav></div></header>
   <main class="model">
     <h1>Barcelona delivery model</h1>
     <p>Each dispatch round turns a small set of available couriers and waiting orders into a matching problem. An assignment candidate represents a complete route that one courier can carry out for up to three orders.</p>
@@ -39,7 +37,7 @@
         <dt>Left node · Available courier</dt>
         <dd>An integer courier ID, current H3 cell, coordinates, and speed. Capacity is one route at a time. Shift start and end are tracked in the courier profile.</dd>
         <dt>Right node · Order</dt>
-        <dd>An integer order ID, arrival and ready times, pickup and drop-off coordinates, and their cells and territories. Capacity is one assignment per order. Earlier arrival gives the node a greater priority bonus. The node gains another 25,000 points when the order is ready.</dd>
+        <dd>An integer order ID, arrival and ready times, pickup and drop-off coordinates, and their cells and territories. Capacity is one assignment per order. Earlier arrival gives the node a greater priority bonus. The node gains another 5,000 seconds of priority when the order is ready.</dd>
         <dt>Assignment candidate · Complete route</dt>
         <dd>A session-local candidate ID, one courier ID, one to three order IDs, and a route cost. The simulator retains the ordered stops and their timestamps. Each candidate can be used once and claims all of its participants together.</dd>
       </dl>
@@ -71,20 +69,20 @@
 
     <section id="cost" aria-labelledby="cost-title">
       <h2 id="cost-title">Distance, timing, and cost</h2>
-      <p>The simulator converts coordinate differences into local east and north distances and projects them onto a rotated Manhattan grid. The base distance in metres is <code>|0.8 × east + 0.6 × north| + |0.8 × north − 0.6 × east|</code>, rounded to the nearest metre. Each nonzero leg adds a seeded detour of 4–16%, so the same directed pair of points and seed produce the same distance. The map shows this modeled path. Travel time is the leg distance divided by courier speed, rounded up to a second.</p>
+      <p>The simulator converts coordinate differences into local east and north distances and projects them onto a rotated Manhattan grid. The base distance in metres is <code>|0.8 × east + 0.6 × north| + |0.8 × north − 0.6 × east|</code>, rounded to the nearest metre. A separate function divides the leg distance by the courier’s speed, applies a seeded traffic delay, and rounds the travel time up to a second. The delay adds 0–10% outside rush hour and 15–40% for legs departing during simulated rush hours (08:00–10:00, 13:00–15:00, and 19:00–22:00). The route direction, departure hour, and simulation seed determine the draw.</p>
       <dl class="model-entities">
         <dt>Pickup preparation wait</dt>
         <dd><code>max(0, ready time − courier arrival)</code>, checked separately at each pickup.</dd>
         <dt>Stop departures</dt>
         <dd>A courier leaves the pickup 35 seconds after both arrival and readiness. A drop-off takes 45 seconds after arrival.</dd>
         <dt>Candidate cost</dt>
-        <dd>Total driven metres plus five cost points per second of pickup preparation wait, rounded to integer points.</dd>
+        <dd>Total seconds from route start to the last drop-off handoff, rounded to whole seconds. This includes travel, preparation wait, pickups, and drop-offs.</dd>
       </dl>
     </section>
 
     <section id="selection" aria-labelledby="selection-title">
       <h2 id="selection-title">Selection and claims</h2>
-      <p><code>MAXIMIZE_RIGHT_COVERAGE_THEN_MINIMIZE_COST</code> first maximizes the number of assigned orders. At equal coverage, it minimizes candidate cost after right-node priority bonuses. Each order gets five priority points per second relative to a later arrival and an extra 25,000 points once ready. The default solver is SCIP with a 100 ms solve limit. If route generation yields no feasible candidates, the round skips the solver.</p>
+      <p><code>MAXIMIZE_RIGHT_COVERAGE_THEN_MINIMIZE_COST</code> first maximizes the number of assigned orders. At equal coverage, it minimizes candidate cost after right-node priority bonuses. Each order gets one second of priority per second relative to a later arrival and an extra 5,000 seconds once ready. The default solver is SCIP with a 100 ms solve limit. If route generation yields no feasible candidates, the round skips the solver.</p>
       <p>Workers can propose routes for the same courier in parallel. Each worker attempts a manual claim for each selected route. A conflict leaves that route unclaimed and the worker continues with the remaining selections. A successful claim removes the orders from their queues and makes the courier busy. The courier re-enters the index at the last drop-off if the shift is still active, and can finish an already assigned route after shift end.</p>
     </section>
   </main>

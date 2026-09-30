@@ -19,18 +19,16 @@ caption { text-align: left; padding: .65rem 0; font-weight: 650; }
 th, td { padding: .55rem .75rem; border-bottom: 1px solid #d8e0ec; text-align: left; white-space: nowrap; }
 th { background: #e7eef8; }
 </style>
+  <link rel="stylesheet" href="../site-nav.css">
 </head>
 <body>
-<header class="top"><div class="container site-header">
-  <a class="wordmark" href="../">Matching Optimization Engine</a>
-  <nav aria-label="Resources"><a href="replay/">Barcelona replay</a><a href="replay/model.html">Delivery model</a><a href="../api/">Java API</a><a href="results.csv">CSV</a></nav>
-</div></header>
+  <header class="product-header" data-site-page="benchmarks"><div class="product-header__inner"><a class="product-header__brand" href="../">Matching Optimization Engine</a><nav class="product-header__menu" aria-label="Documentation"><a href="../">Home</a><a href="../benchmarks/" aria-current="page">Benchmarks</a><a href="../benchmarks/replay/">Barcelona replay</a><a href="../benchmarks/replay/model.html">Delivery model</a><a href="../api/">Java API</a><a href="https://github.com/brayandm/matching-optimization-engine">GitHub</a></nav></div></header>
 <main class="container">
 <h1>Delivery dispatch benchmark</h1>
 <p><a href="replay/">Open the Barcelona delivery replay</a> to inspect eight H3 worker zones, their seven dispatch cells, and timed delivery routes.</p>
 <p>Intel(R) Core(TM) Ultra 7 258V · 8 logical CPUs · Linux amd64 · 2026-11-30</p>
 <p>54 measured trials. Java 21.0.13.1+2-LTS, up to 3072 MiB Java heap.
-<a href="metadata.txt">Run metadata</a> · <a href="summary.md">Markdown summary</a></p>
+<a href="results.csv">CSV results</a> · <a href="metadata.txt">Run metadata</a> · <a href="summary.md">Markdown summary</a></p>
 <p><a href="sample-couriers.csv">Synthetic couriers</a> · <a href="sample-deliveries.csv">Synthetic delivery orders</a></p>
 <p>Service cells by city · MADRID 2611, BARCELONA 1211, VALENCIA 1120, SEVILLA 1027, ZARAGOZA 817, BILBAO 721</p>
 <h2>Highest claim throughput at the largest worker count</h2>

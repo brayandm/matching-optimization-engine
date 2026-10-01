@@ -91,10 +91,6 @@ function startDay(data) {
     throw new Error("Unsupported or empty Barcelona recording");
   }
   const workerCount = data.territories.length;
-  setText($("replay-intro"), `Follow a synthetic day across ${workerCount} H3 worker ${workerCount === 1 ? "zone" : "zones"}, each with seven dispatch cells. Select a route to see its pickups and drop-offs in order.`);
-  $("workspace").hidden = false;
-  $("run-notes").hidden = false;
-  $("load-status").hidden = true;
   const map = L.map("map", { preferCanvas: true, minZoom: 9, maxZoom: 19, zoomSnap: .25, zoomControl: false, trackResize: false });
   L.control.zoom({ position: "topright" }).addTo(map);
   const tiles = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
@@ -610,6 +606,9 @@ function startDay(data) {
   }).observe($("map"));
   renderSelected();
   render();
+  $("workspace").querySelectorAll("[inert]").forEach((panel) => { panel.inert = false; });
+  $("workspace").setAttribute("aria-busy", "false");
+  $("load-status").hidden = true;
   requestAnimationFrame(animate);
 }
 
@@ -620,9 +619,7 @@ fetch("barcelona.json")
   })
   .then(startDay)
   .catch((error) => {
-    $("workspace").hidden = true;
-    $("run-notes").hidden = true;
-    $("load-status").hidden = false;
+    $("workspace").setAttribute("aria-busy", "false");
     setText($("load-status"), "Could not load the recording. Serve the documentation directory over HTTP in a recent browser.");
     console.error(error);
   });

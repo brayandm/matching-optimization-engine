@@ -18,12 +18,11 @@
     <section class="intro">
       <div>
         <h1>Barcelona delivery replay</h1>
-        <p id="replay-intro">Follow a synthetic day across H3 worker zones, each with seven dispatch cells. Select a route to see its pickups and drop-offs in order.</p>
+        <p>Follow a synthetic day across H3 worker zones, each with seven dispatch cells. Select a route to see its pickups and drop-offs in order.</p>
       </div>
     </section>
-    <p id="load-status" role="status">Loading the Barcelona day…</p>
-    <section class="workspace" id="workspace" hidden>
-      <aside class="inspector" aria-label="Replay analytics and dispatch">
+    <section class="workspace" id="workspace" aria-busy="true">
+      <aside class="inspector" aria-label="Replay analytics and dispatch" inert>
         <section class="analytics" aria-labelledby="latency-title">
           <dl class="counters" aria-label="Order and courier statuses in the selected area">
             <div><dt>Preparing</dt><dd id="preparing-count">—</dd></div>
@@ -67,7 +66,7 @@
         </section>
       </aside>
       <div class="map-panel" id="map-panel">
-        <div class="map-toolbar">
+        <div class="map-toolbar" inert>
           <label>Territory <select id="territory"><option value="all">All workers</option></select></label>
           <div class="map-actions">
             <label class="checkbox"><input type="checkbox" id="basemap" checked> Street map</label>
@@ -76,7 +75,8 @@
           </div>
         </div>
         <div class="map-area">
-          <div id="map" aria-label="Barcelona dispatch territories and courier routes"></div>
+          <div id="map" aria-label="Barcelona dispatch territories and courier routes" inert></div>
+          <div id="load-status" role="status">Loading the Barcelona day…</div>
         </div>
         <div class="map-legend" aria-label="Map symbols">
           <span><i class="swatch courier"></i> Available courier</span>
@@ -85,7 +85,7 @@
           <span><i class="swatch accepted"></i> Courier on route</span>
           <span><i class="swatch zone"></i> Cell being checked</span>
         </div>
-        <div class="playback" aria-label="Playback controls">
+        <div class="playback" aria-label="Playback controls" inert>
           <div class="transport">
             <button type="button" id="play" class="primary">▶ Play</button>
             <button type="button" id="restart" class="secondary">Restart</button>
@@ -103,16 +103,16 @@
               <option value="1000">1,000×</option><option value="2000">2,000×</option>
               <option value="4000">4,000×</option>
             </select></label>
-            <output id="clock" for="timeline">00:00</output>
+            <output id="clock" for="timeline">13:00:00.0</output>
           </div>
           <div class="scrubber">
-            <input id="timeline" type="range" min="0" max="86400" step="0.001" value="0" aria-label="Barcelona day timeline">
+            <input id="timeline" type="range" min="0" max="86400" step="0.001" value="46800" aria-label="Barcelona day timeline">
           </div>
-          <div class="timeline-caption"><span>Barcelona local time</span><span id="speed-scale"></span></div>
+          <div class="timeline-caption"><span>Barcelona local time</span><span id="speed-scale">Real time · 1 simulated second per real second</span></div>
         </div>
       </div>
     </section>
-    <footer id="run-notes" hidden>
+    <footer id="run-notes">
       <span id="recording"></span>
       <span>Distances use geographic coordinates. Travel times include simulated traffic. Couriers finish active routes after shift end.</span>
       <a href="barcelona.json" download>Recording JSON</a>

@@ -18,7 +18,7 @@ final class BarcelonaScaleBenchmark {
     Files.createDirectories(output.getParent());
     try (var csv = Files.newBufferedWriter(output)) {
       csv.write(
-          "solver,couriers,orders,workers,load_s,heap_mib,dispatch_s,assigned,pending,pooled_routes,round_p95_ms\n");
+          "solver,couriers,orders,workers,load_s,heap_mib,dispatch_s,assigned,pending,pooled_routes,unsolved_batches,cell_p95_ms,inventory_cells,index_p95_ms\n");
       for (var solver : suite.solvers) {
         var row = trial(suite, solver, perSide);
         csv.write(row);
@@ -43,27 +43,30 @@ final class BarcelonaScaleBenchmark {
             defaults.output());
     var day = new BarcelonaDay(config);
     long start = System.nanoTime();
-    day.loadRegionalInventory(perSide);
+    var cells = day.loadRegionalInventory(perSide);
     double loadSeconds = (System.nanoTime() - start) / 1e9;
     System.gc();
     var runtime = Runtime.getRuntime();
     double heap = (runtime.totalMemory() - runtime.freeMemory()) / 1_048_576.0;
-    var replay = day.run();
-    long pooled = replay.routes().stream().filter(route -> route.orders().size() > 1).count();
+    double indexP95 = day.regionalLookupP95Millis(cells, perSide);
+    var dispatch = day.dispatchRegionalInventory(cells);
     return String.format(
         Locale.ROOT,
-        "%s,%d,%d,%d,%.3f,%.1f,%.3f,%d,%d,%d,%.3f%n",
+        "%s,%d,%d,%d,%.3f,%.1f,%.3f,%d,%d,%d,%d,%.3f,%d,%.4f%n",
         solver,
         perSide,
         perSide,
         config.workers(),
         loadSeconds,
         heap,
-        replay.wallSeconds(),
-        replay.acceptedOrders(),
-        replay.pendingOrders(),
-        pooled,
-        day.roundP95Millis());
+        dispatch.wallSeconds(),
+        dispatch.assigned(),
+        perSide - dispatch.assigned(),
+        dispatch.pooled(),
+        dispatch.unsolved(),
+        dispatch.cellP95Millis(),
+        cells.size(),
+        indexP95);
   }
 
   private enum Suite {

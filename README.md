@@ -1187,9 +1187,10 @@ CSV samples. The [benchmark module](matching-optimization-engine-benchmark/READM
 documents the ETA formula and how to reproduce the measurements.
 
 The [Barcelona scale benchmark](https://brayandm.github.io/matching-optimization-engine/benchmarks/scale.html)
-keeps one million regional nodes indexed while eight workers process a
-Barcelona delivery day. Results for simple pairs and grouped MIP routes
-are reported separately.
+measures indexed lookups and dispatch for one million nodes spread evenly
+across a single H3 region. Eight workers match couriers and orders within
+each cell. Results for simple pairs and grouped MIP routes are reported
+separately.
 
 The [Barcelona delivery replay](https://brayandm.github.io/matching-optimization-engine/benchmarks/replay/)
 simulates one day with 12,000 order arrivals, 500 courier shifts, and eight

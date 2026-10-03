@@ -95,7 +95,7 @@ tasks.register<JavaExec>("barcelonaDay") {
 mapOf("Pairs" to "pairs", "Mip" to "mip").forEach { (suffix, suite) ->
     tasks.register<JavaExec>("barcelonaScale$suffix") {
         group = "verification"
-        description = "Benchmarks the Barcelona $suite workload on a shared regional inventory."
+        description = "Benchmarks $suite matching on a uniform regional inventory."
         dependsOn(tasks.classes)
         javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
         classpath = sourceSets.main.get().runtimeClasspath

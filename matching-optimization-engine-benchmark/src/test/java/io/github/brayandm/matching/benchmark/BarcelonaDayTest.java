@@ -264,18 +264,36 @@ class BarcelonaDayTest {
   }
 
   @Test
+  void matchesRegionalInventoryAcrossOccupiedCells() throws Exception {
+    var config =
+        new BarcelonaDay.Config(
+            1, 1, 4, 1, 300, 1000, 4271, AlgorithmPolicy.HOPCROFT_KARP, Path.of("unused"));
+    var day = new BarcelonaDay(config);
+    var cells = day.loadRegionalInventory(100);
+
+    assertTrue(day.regionalLookupP95Millis(cells, 100) > 0);
+    var dispatch = day.dispatchRegionalInventory(cells);
+
+    assertEquals(100, dispatch.assigned());
+    assertEquals(0, dispatch.pooled());
+    assertEquals(0, dispatch.unsolved());
+    assertTrue(dispatch.cellP95Millis() > 0);
+  }
+
+  @Test
   void runsExpandedTerritoriesWithoutOverlappingCourierRoutesOrDuplicateOrders() throws Exception {
     var config =
         new BarcelonaDay.Config(
             700, 320, 12, 3, 300, 100, 4271, AlgorithmPolicy.SCIP, Path.of("unused"));
     var day = new BarcelonaDay(config);
-    day.loadRegionalInventory(100);
+    var inventory = day.loadRegionalInventory(6_212);
+    assertEquals(6_211, inventory.size());
+    assertTrue(day.regionalLookupP95Millis(inventory, 6_212) > 0);
     var recording = day.run();
     assertEquals(12, recording.territories().size());
     assertEquals(
         12, recording.dispatches().stream().map(BarcelonaDay.Dispatch::worker).distinct().count());
     assertTrue(recording.acceptedOrders() > 0);
-    assertTrue(day.roundP95Millis() > 0);
     assertEquals(recording.orders().size(), recording.acceptedOrders() + recording.pendingOrders());
     for (var dispatch : recording.dispatches()) {
       assertEquals(

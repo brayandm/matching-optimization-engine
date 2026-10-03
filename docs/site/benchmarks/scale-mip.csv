@@ -1,4 +1,4 @@
-solver,couriers,orders,workers,load_s,heap_mib,dispatch_s,assigned,pending,pooled_routes,round_p95_ms
-SCIP,500000,500000,8,2.334,352.8,49.905,11864,136,3651,4.614
-CP_SAT,500000,500000,8,2.103,352.3,21.345,11906,94,3657,1.596
-HIGHS,500000,500000,8,1.861,353.6,43.046,11921,79,3682,2.041
+solver,couriers,orders,workers,load_s,heap_mib,dispatch_s,assigned,pending,pooled_routes,unsolved_batches,cell_p95_ms,inventory_cells,index_p95_ms
+SCIP,500000,500000,8,2.543,356.9,201.636,499904,96,164046,8,318.681,6211,0.2377
+CP_SAT,500000,500000,8,2.374,356.5,178.923,500000,0,164110,0,307.381,6211,0.0246
+HIGHS,500000,500000,8,2.035,356.8,340.544,500000,0,163965,0,590.105,6211,0.0233

@@ -30,21 +30,23 @@ def render_suite(file_name, title, description):
         solver = escape(SOLVER_NAMES[row["solver"]])
         assigned = int(row["assigned"])
         pending = int(row["pending"])
-        if assigned + pending != 12_000:
+        if assigned + pending != int(row["orders"]):
             raise ValueError(f"Unaccounted orders for {solver}")
         inventory = int(row["couriers"]) + int(row["orders"])
-        p95 = float(row["round_p95_ms"])
+        p95 = float(row["cell_p95_ms"])
         result_rows.append(
             f'<tr><th scope="row">{solver}</th><td>{inventory:,}</td>'
             f'<td>{assigned:,}</td><td>{pending:,}</td><td>{int(row["pooled_routes"]):,}</td>'
+            f'<td>{int(row["unsolved_batches"]):,}</td>'
             f'<td>{float(row["load_s"]):.2f}</td><td>{float(row["heap_mib"]):.1f}</td>'
-            f'<td>{float(row["dispatch_s"]):.2f}</td><td>{p95:.2f}</td></tr>'
+            f'<td>{float(row["dispatch_s"]):.2f}</td><td>{p95:.2f}</td>'
+            f'<td>{int(row["inventory_cells"]):,}</td><td>{float(row["index_p95_ms"]):.4f}</td></tr>'
         )
         latency.append((solver, p95))
     maximum = max(value for _, value in latency) or 1
     bars = "".join(
         f"<li><span>{solver}</span><meter min=\"0\" max=\"{maximum}\" value=\"{value}\" "
-        f'aria-label="{solver} P95 round latency"></meter><span>{value:.2f} ms</span></li>'
+        f'aria-label="{solver} P95 cell latency"></meter><span>{value:.2f} ms</span></li>'
         for solver, value in latency
     )
     shutil.copyfile(REPORTS / file_name, SITE / f"scale-{file_name}")
@@ -57,12 +59,13 @@ def render_suite(file_name, title, description):
         <table>
           <thead><tr><th scope="col">Solver</th><th scope="col">Indexed nodes</th>
             <th scope="col">Assigned</th><th scope="col">Pending</th><th scope="col">Pooled routes</th>
-            <th scope="col">Load (s)</th><th scope="col">Heap (MiB)</th>
-            <th scope="col">Full day (s)</th><th scope="col">P95 round (ms)</th></tr></thead>
+            <th scope="col">Unsolved batches</th><th scope="col">Load (s)</th><th scope="col">Heap (MiB)</th>
+            <th scope="col">Regional dispatch (s)</th><th scope="col">P95 cell (ms)</th>
+            <th scope="col">Inventory cells</th><th scope="col">P95 index (ms)</th></tr></thead>
           <tbody>{''.join(result_rows)}</tbody>
         </table>
       </div>
-      <h3>P95 round latency</h3>
+      <h3>P95 cell latency</h3>
       <ul class="latency-bars">{bars}</ul>
     </section>
 """
@@ -74,12 +77,12 @@ def main():
     pairs = render_suite(
         "pairs.csv", "Simple pair assignments",
         "One courier serves one order per route. Hopcroft–Karp optimizes coverage. "
-        "Hungarian and min-cost max-flow also minimize priority-adjusted duration.",
+        "Hungarian and min-cost max-flow also minimize total route duration.",
     )
     mip = render_suite(
         "mip.csv", "Grouped MIP assignments",
         "SCIP, CP-SAT, and HiGHS receive routes with up to three orders per courier. "
-        "All three maximize order coverage, then minimize priority-adjusted duration.",
+        "All three maximize order coverage, then minimize total route duration.",
     )
     html = f"""<!doctype html>
 <html lang="en">
@@ -104,16 +107,19 @@ def main():
 {header}
   <main class="container">
     <h1>Barcelona scale benchmarks</h1>
-    <p>Each trial starts with a shared engine indexed across five cities outside the simulated Barcelona service area.
-      Half of the indexed nodes are couriers and half are orders. Eight workers dispatch a seeded Barcelona day
-      with 12,000 order arrivals and 500 courier shifts.</p>
+    <p>Each trial loads a single contiguous H3 region of 6,211 cells (about 4,406 km²), with an even number of couriers and orders per cell.
+      Each position is sampled independently inside its cell. Workers query both indexes in every cell to verify the distribution and measure lookup latency.
+      Eight workers dispatch the indexed inventory. Each worker handles whole cells and considers their orders
+      once in batches of at most 12, with a 100 ms solve budget per batch. All orders are ready when dispatch starts.
+      Routes stay within a cell, and each courier can be assigned once.</p>
     <p><a href="#pairs">Simple pairs</a> · <a href="#mip">Grouped MIP</a> ·
       <a href="replay/model.html">Delivery model</a></p>
     {pairs}
     {mip}
-    <p>Heap is sampled after inventory load and garbage collection, before dispatch. Full-day time measures
-      the wall time to replay the dispatch day. Round P95 includes candidate generation, solves, and claims
-      for rounds with pending orders and available couriers. Each row represents one trial.</p>
+    <p>Heap is sampled after inventory load and garbage collection, before dispatch. Dispatch time measures the full regional run.
+      Cell P95 includes lookups, candidate generation, solves, and claims for each occupied cell. Index P95 measures both spatial lookups for one
+      inventory cell, with eight workers running in parallel. Unsolved batches are those for which the solver
+      returned no feasible selection or proof. Each row represents one trial.</p>
   </main>
 </body>
 </html>

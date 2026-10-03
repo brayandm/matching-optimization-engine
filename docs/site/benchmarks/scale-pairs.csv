@@ -1,4 +1,4 @@
-solver,couriers,orders,workers,load_s,heap_mib,dispatch_s,assigned,pending,pooled_routes,round_p95_ms
-HOPCROFT_KARP,500000,500000,8,3.048,352.7,6.882,10074,1926,0,0.547
-HUNGARIAN,500000,500000,8,2.096,351.8,4.493,10340,1660,0,0.338
-MIN_COST_MAX_FLOW,500000,500000,8,1.940,351.8,8.971,10334,1666,0,0.636
+solver,couriers,orders,workers,load_s,heap_mib,dispatch_s,assigned,pending,pooled_routes,unsolved_batches,cell_p95_ms,inventory_cells,index_p95_ms
+HOPCROFT_KARP,500000,500000,8,3.316,356.5,10.980,499769,231,0,0,30.980,6211,0.3184
+HUNGARIAN,500000,500000,8,2.549,356.1,8.893,499638,362,0,0,21.032,6211,0.0274
+MIN_COST_MAX_FLOW,500000,500000,8,2.594,355.9,9.775,499647,353,0,0,19.704,6211,0.0304

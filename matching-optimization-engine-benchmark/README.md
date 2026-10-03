@@ -3,18 +3,21 @@
 ## Barcelona scale benchmark
 
 Each trial indexes 500,000 synthetic couriers and 500,000 synthetic orders
-across five other cities in the same engine used by the Barcelona simulation.
-Eight workers then run the saved replay's seeded 12,000-order workload and
-500 courier shifts, using the same H3 searches, pickup rules, traffic model,
-and atomic claims. The million nodes stay indexed. The measured dispatches
-come from Barcelona; the other cities represent resident inventory.
+in one contiguous H3 resolution 8 disk of radius 45. Its 6,211 cells cover
+about 4,406 km². Node counts are
+uniform by cell, with at most one node of difference per side between
+cells. Coordinates are sampled separately inside each cell. Eight workers
+query both indexes for every cell and verify the counts before dispatch.
+They then match the indexed couriers and orders in each occupied cell,
+processing ready orders once in batches of up to 12 with the same route
+planner as the Barcelona replay. Each batch has a 100 ms solve budget.
+Routes stay within their cell and each courier can be assigned once.
 
 ### Simple pair assignments
 
 One courier serves one order per route. Hopcroft–Karp maximizes coverage.
 Hungarian and min-cost max-flow maximize coverage and minimize the
-priority-adjusted route duration. Their assignment counts and route choices
-reflect those objectives.
+total route duration.
 
 ```sh
 ./gradlew :matching-optimization-engine-benchmark:barcelonaScalePairs
@@ -34,8 +37,8 @@ The two tasks produce `pairs.csv` and `mip.csv` in
 `-PscalePopulationPerSide=1000` for a smaller run, or
 `-PcourierHeap=4g` to change the heap limit. Heap usage is sampled after
 loading the inventory and requesting garbage collection, before dispatch.
-Round P95 covers the time of dispatch rounds with both pending orders and
-free couriers, including candidate generation, solves, and claims.
+Cell P95 covers the dispatch time of an occupied cell, including index
+lookups, candidate generation, solves, and claims.
 Generate the two sections, charts, and downloadable CSV files for the site
 with `python3 matching-optimization-engine-benchmark/report/barcelona_scale_report.py`
 from the repository root. See the [published scale results](../docs/site/benchmarks/scale.html).
@@ -115,7 +118,7 @@ Report comparisons should include accepted claims, conflicts, empty queries,
 solver outcomes, and p95 latency. Higher populations increase the number
 of couriers and orders in the same service areas.
 
-### Generate and publish the report
+### Generate a local multicity report
 
 Install Matplotlib in your Python environment and render the static report:
 
@@ -126,20 +129,9 @@ python3 matching-optimization-engine-benchmark/report/courier_report.py
 
 The script writes the HTML, two PNG charts, a Markdown summary, underlying
 CSV, synthetic courier and delivery samples, and run metadata to `matching-optimization-engine-benchmark/build/reports/courier-site`.
-Pass `--input` to read a different run or `--output docs/site/benchmarks` to
-refresh the version included in GitHub Pages. The documentation build copies
+Pass `--input` to read a different run and `--output` to write the report
+to a separate directory. The documentation build copies
 the measured snapshot without rerunning the benchmark on CI.
-
-View the site locally:
-
-```sh
-./gradlew documentationSite
-python3 -m http.server 8001 --bind 127.0.0.1 --directory build/site
-```
-
-Open `/benchmarks/` on the local server. The Markdown summary is ready to
-copy into the root README. The published snapshot and the original data are
-also available in [docs/site/benchmarks](../docs/site/benchmarks).
 
 ### Replay a Barcelona delivery day
 
@@ -257,25 +249,6 @@ python3 matching-optimization-engine-benchmark/report/barcelona_urban_mask.py \
   ESA_WorldCover_10m_2021_v200_N39E000_Map.tif \
   matching-optimization-engine-benchmark/src/main/resources/barcelona-urban-hexes.json
 ```
-
-### Record benchmark events locally
-
-Run a second pass to capture requests, solver timings and claim outcomes.
-Workers start in short waves on a smaller scenario, making overlapping
-requests easier to inspect without adding recording work to the timed run.
-
-```sh
-./gradlew :matching-optimization-engine-benchmark:courierReplay
-```
-
-The recording task accepts `--population`, `--workers`, `--requests`,
-`--capacity`, `--radius`, `--interval-ms`, `--seed`, `--solver`, `--cities`,
-and `--output` as `--key=value`. For example, use
-`--cities=MADRID,BARCELONA --solver=HUNGARIAN --capacity=1` for two cities
-and one delivery per courier. The defaults are 3,000 nodes per side, 4
-workers, 100 requests, capacity 3, H3 radius 7, a 360 ms wave interval,
-seed 4271, all six cities, and min-cost max-flow. The JSON is written to
-`build/reports/replay/replay.json` inside the module unless an output is given.
 
 ## Solver complexity calibration
 

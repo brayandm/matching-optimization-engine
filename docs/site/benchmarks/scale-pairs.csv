@@ -1,0 +1,4 @@
+solver,couriers,orders,workers,load_s,heap_mib,dispatch_s,assigned,pending,pooled_routes,round_p95_ms
+HOPCROFT_KARP,500000,500000,8,3.048,352.7,6.882,10074,1926,0,0.547
+HUNGARIAN,500000,500000,8,2.096,351.8,4.493,10340,1660,0,0.338
+MIN_COST_MAX_FLOW,500000,500000,8,1.940,351.8,8.971,10334,1666,0,0.636

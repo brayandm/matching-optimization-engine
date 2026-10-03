@@ -91,3 +91,17 @@ tasks.register<JavaExec>("barcelonaDay") {
     maxHeapSize = "2g"
     workingDir = projectDir
 }
+
+mapOf("Pairs" to "pairs", "Mip" to "mip").forEach { (suffix, suite) ->
+    tasks.register<JavaExec>("barcelonaScale$suffix") {
+        group = "verification"
+        description = "Benchmarks the Barcelona $suite workload on a shared regional inventory."
+        dependsOn(tasks.classes)
+        javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
+        classpath = sourceSets.main.get().runtimeClasspath
+        mainClass.set("io.github.brayandm.matching.benchmark.BarcelonaScaleBenchmark")
+        args(suite, providers.gradleProperty("scalePopulationPerSide").orElse("500000").get())
+        maxHeapSize = providers.gradleProperty("courierHeap").orElse("3g").get()
+        workingDir = projectDir
+    }
+}

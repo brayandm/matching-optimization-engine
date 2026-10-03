@@ -1,6 +1,7 @@
 package io.github.brayandm.matching.benchmark;
 
 import com.google.gson.GsonBuilder;
+import com.uber.h3core.H3Core;
 import io.github.brayandm.matching.benchmark.BarcelonaMap.Cell;
 import io.github.brayandm.matching.benchmark.BarcelonaMap.Point;
 import io.github.brayandm.matching.benchmark.BarcelonaRoutes.Available;
@@ -60,6 +61,7 @@ final class BarcelonaDay {
   private final MatchingEngine<Integer, Available, Integer, Order, Integer> engine =
       new MatchingEngine<>(v -> v, v -> v);
   private final List<Profile> fleet;
+  private List<Long> measuredRounds;
   private final List<Order> demand;
   private final Map<Integer, Available> free = new HashMap<>();
   private final Map<Long, ArrayDeque<Order>> pending = new HashMap<>();
@@ -83,6 +85,48 @@ final class BarcelonaDay {
     fleet =
         IntStream.range(0, config.couriers()).mapToObj(id -> profile(id, courierRandom)).toList();
     demand = IntStream.range(0, config.orders()).mapToObj(id -> order(id, random)).toList();
+  }
+
+  void loadRegionalInventory(int perSide) throws IOException {
+    measuredRounds = new ArrayList<>();
+    var h3 = H3Core.newInstance();
+    var cities =
+        java.util.Arrays.stream(CourierWorkload.City.values())
+            .filter(city -> city != CourierWorkload.City.BARCELONA)
+            .toList();
+    var workload = new CourierWorkload(h3, cities, Integer.MAX_VALUE);
+    var random = new SplittableRandom(config.seed());
+    for (int id = 1; id <= perSide; id++) {
+      var courier = workload.courier(random);
+      var position = courier.position();
+      long cell = h3.cellToParent(position.cell(), BarcelonaMap.RESOLUTION);
+      engine.addLeftNode(
+          -id,
+          new Available(-id, cell, new Point(position.lat(), position.lng()), courier.speedKmh()),
+          UNIT_CAPACITY);
+      var delivery = workload.delivery(random);
+      var pickup = delivery.pickup();
+      var dropOff = delivery.dropOff();
+      engine.addRightNode(
+          -id,
+          new Order(
+              -id,
+              0,
+              delivery.readyInSeconds(),
+              h3.cellToParent(pickup.cell(), BarcelonaMap.RESOLUTION),
+              -1,
+              new Point(pickup.lat(), pickup.lng()),
+              h3.cellToParent(dropOff.cell(), BarcelonaMap.RESOLUTION),
+              -1,
+              new Point(dropOff.lat(), dropOff.lng())),
+          UNIT_CAPACITY);
+    }
+  }
+
+  double roundP95Millis() {
+    if (measuredRounds.isEmpty()) return 0;
+    var ordered = measuredRounds.stream().sorted().toList();
+    return ordered.get((int) Math.ceil(ordered.size() * .95) - 1) / 1e6;
   }
 
   public static void main(String[] args) throws Exception {
@@ -152,7 +196,9 @@ final class BarcelonaDay {
         if (!pending.isEmpty() && !free.isEmpty()) {
           long start = System.nanoTime();
           dispatch(workers, now, round);
-          delay = roundDurationMillis(System.nanoTime() - start);
+          long elapsed = System.nanoTime() - start;
+          if (measuredRounds != null) measuredRounds.add(elapsed);
+          delay = roundDurationMillis(elapsed);
         }
         long nextMillis = nowMillis + delay;
         if (delay > MIN_ROUND_MILLIS) {
@@ -338,7 +384,10 @@ final class BarcelonaDay {
     var options =
         new SolveOptions()
             .setAlgorithm(config.solver())
-            .setObjective(ObjectivePolicy.MAXIMIZE_RIGHT_COVERAGE_THEN_MINIMIZE_COST)
+            .setObjective(
+                config.solver() == AlgorithmPolicy.HOPCROFT_KARP
+                    ? ObjectivePolicy.MAXIMIZE_RIGHT_COVERAGE
+                    : ObjectivePolicy.MAXIMIZE_RIGHT_COVERAGE_THEN_MINIMIZE_COST)
             .setTimeLimit(Duration.ofMillis(config.limitMs()));
     long start = System.nanoTime();
     var solved = session.solve(options);

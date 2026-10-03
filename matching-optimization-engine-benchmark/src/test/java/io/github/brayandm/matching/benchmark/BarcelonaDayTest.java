@@ -268,11 +268,14 @@ class BarcelonaDayTest {
     var config =
         new BarcelonaDay.Config(
             700, 320, 12, 3, 300, 100, 4271, AlgorithmPolicy.SCIP, Path.of("unused"));
-    var recording = new BarcelonaDay(config).run();
+    var day = new BarcelonaDay(config);
+    day.loadRegionalInventory(100);
+    var recording = day.run();
     assertEquals(12, recording.territories().size());
     assertEquals(
         12, recording.dispatches().stream().map(BarcelonaDay.Dispatch::worker).distinct().count());
     assertTrue(recording.acceptedOrders() > 0);
+    assertTrue(day.roundP95Millis() > 0);
     assertEquals(recording.orders().size(), recording.acceptedOrders() + recording.pendingOrders());
     for (var dispatch : recording.dispatches()) {
       assertEquals(

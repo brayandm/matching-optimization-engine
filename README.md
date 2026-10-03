@@ -1186,6 +1186,11 @@ includes all worker counts, solver statuses, latency charts, and the synthetic
 CSV samples. The [benchmark module](matching-optimization-engine-benchmark/README.md#delivery-dispatch)
 documents the ETA formula and how to reproduce the measurements.
 
+The [Barcelona scale benchmark](https://brayandm.github.io/matching-optimization-engine/benchmarks/scale.html)
+keeps one million regional nodes indexed while eight workers process a
+Barcelona delivery day. Results for simple pairs and grouped MIP routes
+are reported separately.
+
 The [Barcelona delivery replay](https://brayandm.github.io/matching-optimization-engine/benchmarks/replay/)
 simulates one day with 12,000 order arrivals, 500 courier shifts, and eight
 workers. Each worker visits its seven H3 cells in a fixed clockwise cycle

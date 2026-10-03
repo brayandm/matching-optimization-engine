@@ -1,0 +1,4 @@
+solver,couriers,orders,workers,load_s,heap_mib,dispatch_s,assigned,pending,pooled_routes,round_p95_ms
+SCIP,500000,500000,8,2.334,352.8,49.905,11864,136,3651,4.614
+CP_SAT,500000,500000,8,2.103,352.3,21.345,11906,94,3657,1.596
+HIGHS,500000,500000,8,1.861,353.6,43.046,11921,79,3682,2.041

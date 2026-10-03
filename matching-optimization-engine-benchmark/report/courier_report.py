@@ -181,6 +181,13 @@ def write_report(output, source, rows, cases, meta):
     site_source = Path(__file__).resolve().parents[2] / "docs/site/benchmarks/index.html"
     site_header = next(line for line in site_source.read_text(encoding="utf-8").splitlines()
                        if 'data-site-page="benchmarks"' in line)
+    scale_intro = (
+        '<p><a href="scale.html">Barcelona benchmark at one million indexed nodes</a>'
+        ' · Separate results for simple pairs and grouped MIP routes.</p>'
+        '<h2>Multicity benchmark</h2>'
+        if (output / "scale.html").is_file()
+        else ""
+    )
     (output / "index.html").write_text(
         f"""<!doctype html>
 <html lang="en">
@@ -209,6 +216,7 @@ th {{ background: #e7eef8; }}
 {site_header}
 <main class="container">
 <h1>Delivery dispatch benchmark</h1>
+{scale_intro}
 {replay_intro}
 <p>{escape(meta["cpu"])} · {escape(meta["processors"])} logical CPUs · {escape(meta["os"])} · {escape(meta["date"][:10])}</p>
 <p>{len(rows)} measured trials. Java {escape(meta["java"])}, up to {escape(meta["heap_mib"])} MiB Java heap.

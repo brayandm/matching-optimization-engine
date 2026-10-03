@@ -1,5 +1,45 @@
 # Matching Optimization Engine benchmarks
 
+## Barcelona scale benchmark
+
+Each trial indexes 500,000 synthetic couriers and 500,000 synthetic orders
+across five other cities in the same engine used by the Barcelona simulation.
+Eight workers then run the saved replay's seeded 12,000-order workload and
+500 courier shifts, using the same H3 searches, pickup rules, traffic model,
+and atomic claims. The million nodes stay indexed. The measured dispatches
+come from Barcelona; the other cities represent resident inventory.
+
+### Simple pair assignments
+
+One courier serves one order per route. Hopcroft–Karp maximizes coverage.
+Hungarian and min-cost max-flow maximize coverage and minimize the
+priority-adjusted route duration. Their assignment counts and route choices
+reflect those objectives.
+
+```sh
+./gradlew :matching-optimization-engine-benchmark:barcelonaScalePairs
+```
+
+### Grouped MIP assignments
+
+SCIP, CP-SAT, and HiGHS receive routes carrying one to three orders. Each
+uses the coverage-then-cost objective and the same wait and detour rules.
+
+```sh
+./gradlew :matching-optimization-engine-benchmark:barcelonaScaleMip
+```
+
+The two tasks produce `pairs.csv` and `mip.csv` in
+`build/reports/barcelona-scale/` in this module. Use
+`-PscalePopulationPerSide=1000` for a smaller run, or
+`-PcourierHeap=4g` to change the heap limit. Heap usage is sampled after
+loading the inventory and requesting garbage collection, before dispatch.
+Round P95 covers the time of dispatch rounds with both pending orders and
+free couriers, including candidate generation, solves, and claims.
+Generate the two sections, charts, and downloadable CSV files for the site
+with `python3 matching-optimization-engine-benchmark/report/barcelona_scale_report.py`
+from the repository root. See the [published scale results](../docs/site/benchmarks/scale.html).
+
 ## Delivery dispatch
 
 Each trial creates one engine for a synthetic delivery platform covering

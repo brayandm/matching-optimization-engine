@@ -161,7 +161,7 @@ final class CourierWorkload {
     return weightedRegions.get(random.nextInt(weightedRegions.size()));
   }
 
-  private Courier courier(SplittableRandom random) {
+  Courier courier(SplittableRandom random) {
     var region = region(random);
     var cell = region.cells().get(random.nextInt(region.cells().size()));
     var position = samplePosition(cell.id(), cell.center(), cell.boundary(), random);
@@ -170,7 +170,7 @@ final class CourierWorkload {
     return new Courier(region.city(), position, vehicle);
   }
 
-  private Delivery delivery(SplittableRandom random) {
+  Delivery delivery(SplittableRandom random) {
     var region = region(random);
     var demand = random.nextInt(100) < 4 ? region.hotspots() : region.cells();
     var cell = demand.get(random.nextInt(demand.size()));
@@ -256,6 +256,10 @@ final class CourierWorkload {
   }
 
   record Courier(City city, Position position, Vehicle vehicle) {
+    int speedKmh() {
+      return vehicle.kmh;
+    }
+
     long deliveryEta(Delivery delivery) {
       return Math.round(
           pickupDepartureSeconds(delivery)

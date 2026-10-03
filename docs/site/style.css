@@ -1,23 +1,20 @@
 :root {
   color-scheme: light;
-  font-family: system-ui, -apple-system, sans-serif;
-  background: #f5f7fb;
-  color: #162439;
-  --muted: #43546b;
-  --accent: #1a438b;
-  --border: #d8e0ec;
+  font-family: var(--site-font);
+  background: var(--site-background);
+  color: var(--site-ink);
 }
 * { box-sizing: border-box; }
 body { margin: 0; }
-a { color: var(--accent); }
+a { color: var(--site-accent); }
 a:focus-visible { outline: 3px solid #3370cf; outline-offset: 5px; }
-.container { width: min(100% - 3rem, 72rem); margin-inline: auto; }
+.container { width: var(--site-content-width); margin-inline: auto; }
 .actions { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; }
 .intro { display: grid; grid-template-columns: 1fr minmax(0, 1fr); gap: 3rem; align-items: center; padding-block: clamp(3rem, 8vw, 7rem); }
-h1 { font-size: clamp(2.75rem, 6vw, 4.5rem); letter-spacing: -.065em; line-height: 1.02; margin: 0; }
-.intro p { color: var(--muted); line-height: 1.65; max-width: 34rem; }
+.intro h1 { font-size: clamp(2.75rem, 6vw, 4.5rem); letter-spacing: -.065em; line-height: 1.02; margin: 0; }
+.intro p { color: var(--site-muted); line-height: 1.65; max-width: 34rem; }
 .actions { margin-top: 1.75rem; }
-.actions .primary { display: inline-block; padding: .75rem 1rem; border-radius: .4rem; background: var(--accent); color: white; text-decoration: none; font-weight: 650; }
+.actions .primary { display: inline-block; padding: .75rem 1rem; border-radius: .4rem; background: var(--site-accent); color: white; text-decoration: none; font-weight: 650; }
 .actions .primary:hover { background: #12346f; }
 .sample { min-width: 0; border-radius: .75rem; overflow: hidden; background: #17263e; color: #f1f5fd; }
 .sample p { margin: 0; padding: .75rem 1.25rem; border-bottom: 1px solid #3b4a61; color: #dce7f7; font-weight: 650; }
@@ -25,15 +22,45 @@ pre { overflow-x: auto; margin: 0; padding: 1.25rem; line-height: 1.65; }
 code { font: .84rem ui-monospace, SFMono-Regular, Consolas, monospace; }
 code span { color: #9bcaff; }
 .guides { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; padding-bottom: 4rem; }
-.guides a { display: block; padding: 1.35rem; border: 1px solid var(--border); border-radius: .6rem; background: white; text-decoration: none; }
-.guides a:hover { border-color: var(--accent); }
+.guides a { display: block; padding: 1.35rem; border: 1px solid var(--site-border); border-radius: .6rem; background: var(--site-surface); text-decoration: none; }
+.guides a:hover { border-color: var(--site-accent); }
 .guides h2 { margin: 0; font-size: 1.15rem; }
-.guides p { margin: .55rem 0 0; color: var(--muted); line-height: 1.5; }
+.guides p { margin: .55rem 0 0; color: var(--site-muted); line-height: 1.5; }
 @media (max-width: 760px) {
   .intro { grid-template-columns: 1fr; gap: 2rem; }
   .guides { grid-template-columns: 1fr; }
   pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 }
-@media (max-width: 420px) {
-  .container { width: calc(100% - 2rem); }
+.benchmark-results { padding-block: var(--site-section-space) 4rem; }
+.benchmark-results p { max-width: 76ch; color: var(--site-muted); line-height: 1.6; }
+.benchmark-results section { margin-block: 2rem; }
+.benchmark-results h2 { margin: 0; }
+.benchmark-results .table-scroll {
+  overflow-x: auto;
+  border: 1px solid var(--site-border);
+  border-radius: .6rem;
 }
+.benchmark-results table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--site-surface);
+  font-size: .9rem;
+  font-variant-numeric: tabular-nums;
+}
+.benchmark-results th, .benchmark-results td {
+  text-align: left;
+  padding: .65rem;
+  white-space: nowrap;
+}
+.benchmark-results tbody tr { border-top: 1px solid var(--site-border); }
+.benchmark-results thead { background: #e7eef8; }
+.benchmark-results .latency-bars { padding: 0; list-style: none; max-width: 34rem; }
+.benchmark-results .latency-bars li {
+  display: grid;
+  grid-template-columns: minmax(7rem, 1fr) 1fr auto;
+  align-items: center;
+  gap: .5rem;
+}
+.benchmark-results meter { width: 100%; }
+.benchmark-results meter::-webkit-meter-optimum-value { background: var(--site-accent); }
+.benchmark-results meter::-moz-meter-bar { background: var(--site-accent); }

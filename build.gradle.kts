@@ -22,9 +22,9 @@ val apiDocumentation = tasks.register<Javadoc>("apiDocumentation") {
 fun productHeader(root: String, current: String, tag: String): String {
     val links = listOf(
         Triple("home", "", "Home"),
-        Triple("benchmarks", "benchmarks/", "Benchmarks"),
-        Triple("replay", "benchmarks/replay/", "Barcelona replay"),
         Triple("model", "benchmarks/replay/model.html", "Delivery model"),
+        Triple("replay", "benchmarks/replay/", "Barcelona example"),
+        Triple("benchmarks", "benchmarks/", "Benchmarks"),
         Triple("api", "api/", "Java API"),
         Triple("github", "https://github.com/brayandm/matching-optimization-engine", "GitHub")
     )

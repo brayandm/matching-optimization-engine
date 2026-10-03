@@ -1163,36 +1163,9 @@ class DispatchExample {
 }
 ```
 
-## Delivery dispatch benchmark
+## Barcelona example
 
-The synthetic delivery platform covers Madrid, Barcelona, Valencia, Sevilla,
-Zaragoza, and Bilbao at a single H3 resolution. Couriers and orders use
-seeded positions, with merchant pickups and customer drop-offs. Each worker
-maximizes deliveries and minimizes estimated time to drop-off, then claims
-assignments one by one.
-
-This run measured 54 trials of 64 requests on an Intel Core Ultra 7 258V,
-with 1, 4, or 8 workers.
-
-| Scenario at largest tested worker count | Most accepted claims/s | Claims/s | p95 request (ms) |
-| --- | --- | ---: | ---: |
-| 30,000/side · capacity 1 · 8 workers | Hungarian | 11,609 | 15.85 |
-| 30,000/side · capacity 3 · 8 workers | Min-cost max-flow | 13,458 | 9.80 |
-| 100,000/side · capacity 1 · 8 workers | Hungarian | 10,659 | 38.89 |
-| 100,000/side · capacity 3 · 8 workers | Min-cost max-flow | 4,731 | 139.00 |
-
-The [full report](https://brayandm.github.io/matching-optimization-engine/benchmarks/)
-includes all worker counts, solver statuses, latency charts, and the synthetic
-CSV samples. The [benchmark module](matching-optimization-engine-benchmark/README.md#delivery-dispatch)
-documents the ETA formula and how to reproduce the measurements.
-
-The [Barcelona scale benchmark](https://brayandm.github.io/matching-optimization-engine/benchmarks/scale.html)
-measures indexed lookups and dispatch for one million nodes spread evenly
-across a single H3 region. Eight workers match couriers and orders within
-each cell. Results for simple pairs and grouped MIP routes are reported
-separately.
-
-The [Barcelona delivery replay](https://brayandm.github.io/matching-optimization-engine/benchmarks/replay/)
+The [Barcelona example](https://brayandm.github.io/matching-optimization-engine/benchmarks/replay/)
 simulates one day with 12,000 order arrivals, 500 courier shifts, and eight
 workers. Each worker visits its seven H3 cells in a fixed clockwise cycle
 starting at the center. Each dispatch round lasts at least 500 simulated
@@ -1205,6 +1178,15 @@ five to thirty simulated minutes.
 The replay shows fleet and timing metrics by worker zone. The
 [delivery model](https://brayandm.github.io/matching-optimization-engine/benchmarks/replay/model.html)
 describes the synthetic workload, node and index design, and route filters.
+
+## Regional matching benchmarks
+
+The [benchmark results](https://brayandm.github.io/matching-optimization-engine/benchmarks/)
+measure indexed lookups and dispatch for one million nodes spread evenly
+across a single H3 region. Eight workers match couriers and orders within
+each cell. Increase the population to test higher density in the same region.
+The [benchmark module](matching-optimization-engine-benchmark/README.md#regional-matching-benchmarks)
+documents the commands for pairs and grouped MIP routes.
 
 ## Try a local development build
 

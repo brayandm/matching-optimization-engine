@@ -1,4 +1,4 @@
-"""Publish the separate Barcelona pair and MIP scale results."""
+"""Publish the separate regional pair and MIP scale results."""
 
 import csv
 import shutil
@@ -6,7 +6,7 @@ from html import escape
 from pathlib import Path
 
 MODULE = Path(__file__).resolve().parents[1]
-REPORTS = MODULE / "build/reports/barcelona-scale"
+REPORTS = MODULE / "build/reports/regional-scale"
 SITE = MODULE.parent / "docs/site/benchmarks"
 
 SOLVER_NAMES = {
@@ -57,11 +57,11 @@ def render_suite(file_name, title, description):
       <p><a href="scale-{file_name}">Download CSV</a></p>
       <div class="table-scroll" tabindex="0" role="region" aria-label="{title} results">
         <table>
-          <thead><tr><th scope="col">Solver</th><th scope="col">Indexed nodes</th>
-            <th scope="col">Assigned</th><th scope="col">Pending</th><th scope="col">Pooled routes</th>
+          <thead><tr><th scope="col">Solver</th><th scope="col">Nodes</th>
+            <th scope="col">Assigned</th><th scope="col">Unassigned</th><th scope="col">Pooled routes</th>
             <th scope="col">Unsolved batches</th><th scope="col">Load (s)</th><th scope="col">Heap (MiB)</th>
-            <th scope="col">Regional dispatch (s)</th><th scope="col">P95 cell (ms)</th>
-            <th scope="col">Inventory cells</th><th scope="col">P95 index (ms)</th></tr></thead>
+            <th scope="col">Dispatch (s)</th><th scope="col">P95 cell (ms)</th>
+            <th scope="col">Cells</th><th scope="col">P95 index (ms)</th></tr></thead>
           <tbody>{''.join(result_rows)}</tbody>
         </table>
       </div>
@@ -89,42 +89,34 @@ def main():
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Barcelona scale benchmarks · Matching Optimization Engine</title>
+  <title>Regional matching benchmarks · Matching Optimization Engine</title>
   <link rel="stylesheet" href="../style.css">
   <link rel="stylesheet" href="../site-nav.css">
-  <style>
-    main {{ padding-block: 2rem 4rem; }}
-    section {{ margin-block: 2rem; }}
-    .table-scroll {{ overflow-x: auto; }}
-    table {{ width: 100%; border-collapse: collapse; background: white; }}
-    th, td {{ text-align: left; padding: .6rem; border-bottom: 1px solid #d8e0ec; white-space: nowrap; }}
-    .latency-bars {{ padding: 0; list-style: none; max-width: 34rem; }}
-    .latency-bars li {{ display: grid; grid-template-columns: minmax(7rem, 1fr) 1fr auto; align-items: center; gap: .5rem; }}
-    .latency-bars meter {{ width: 100%; }}
-  </style>
 </head>
 <body>
 {header}
-  <main class="container">
-    <h1>Barcelona scale benchmarks</h1>
-    <p>Each trial loads a single contiguous H3 region of 6,211 cells (about 4,406 km²), with an even number of couriers and orders per cell.
-      Each position is sampled independently inside its cell. Workers query both indexes in every cell to verify the distribution and measure lookup latency.
-      Eight workers dispatch the indexed inventory. Each worker handles whole cells and considers their orders
-      once in batches of at most 12, with a 100 ms solve budget per batch. All orders are ready when dispatch starts.
-      Routes stay within a cell, and each courier can be assigned once.</p>
+  <main class="container benchmark-results">
+    <h1 class="page-title">Regional matching benchmarks</h1>
+    <p>Six solvers match 500,000 couriers and 500,000 orders spread evenly across 6,211 contiguous H3 cells
+      covering about 4,406 km². Increase the population per side to test higher density in the same region.</p>
     <p><a href="#pairs">Simple pairs</a> · <a href="#mip">Grouped MIP</a> ·
       <a href="replay/model.html">Delivery model</a></p>
-    {pairs}
-    {mip}
-    <p>Heap is sampled after inventory load and garbage collection, before dispatch. Dispatch time measures the full regional run.
-      Cell P95 includes lookups, candidate generation, solves, and claims for each occupied cell. Index P95 measures both spatial lookups for one
-      inventory cell, with eight workers running in parallel. Unsolved batches are those for which the solver
-      returned no feasible selection or proof. Each row represents one trial.</p>
+{pairs}{mip}
+    <section aria-labelledby="methodology">
+      <h2 id="methodology">Methodology</h2>
+      <p>Positions are sampled independently inside each cell. Eight workers verify counts through both indexes,
+        then match ready orders within each cell in batches of up to 12. Each courier can be assigned once.
+        Each batch has a 100 ms solve budget, and each row represents one trial.</p>
+      <p>Heap is sampled after loading the inventory and requesting garbage collection. Dispatch time covers the
+        full regional run. Cell P95 includes lookups, candidate generation, solves, and claims for each occupied
+        cell. Index P95 measures both spatial lookups for one cell during the parallel index pass.
+        An unsolved batch is one for which the solver returned neither a feasible selection nor proof.</p>
+    </section>
   </main>
 </body>
 </html>
 """
-    (SITE / "scale.html").write_text(html, encoding="utf-8")
+    (SITE / "index.html").write_text(html, encoding="utf-8")
 
 
 if __name__ == "__main__":

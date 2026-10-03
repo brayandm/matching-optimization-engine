@@ -3,33 +3,65 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Delivery dispatch benchmarks · Matching Optimization Engine</title>
+  <title>Regional matching benchmarks · Matching Optimization Engine</title>
   <link rel="stylesheet" href="../style.css">
   <link rel="stylesheet" href="../site-nav.css">
 </head>
 <body>
-  <header class="product-header" data-site-page="benchmarks"><div class="product-header__inner"><a class="product-header__brand" href="../">Matching Optimization Engine</a><nav class="product-header__menu" aria-label="Documentation"><a href="../">Home</a><a href="../benchmarks/" aria-current="page">Benchmarks</a><a href="../benchmarks/replay/">Barcelona replay</a><a href="../benchmarks/replay/model.html">Delivery model</a><a href="../api/">Java API</a><a href="https://github.com/brayandm/matching-optimization-engine">GitHub</a></nav></div></header>
-  <main class="container">
-    <section class="intro">
-      <div>
-        <h1>Delivery dispatch benchmarks</h1>
-        <p>Measure indexed lookups and dispatch over a uniform million-node inventory, or replay a Barcelona delivery day.</p>
+  <header class="product-header" data-site-page="benchmarks"><div class="product-header__inner"><a class="product-header__brand" href="../">Matching Optimization Engine</a><nav class="product-header__menu" aria-label="Documentation"><a href="../">Home</a><a href="../benchmarks/replay/model.html">Delivery model</a><a href="../benchmarks/replay/">Barcelona example</a><a href="../benchmarks/" aria-current="page">Benchmarks</a><a href="../api/">Java API</a><a href="https://github.com/brayandm/matching-optimization-engine">GitHub</a></nav></div></header>
+  <main class="container benchmark-results">
+    <h1 class="page-title">Regional matching benchmarks</h1>
+    <p>Six solvers match 500,000 couriers and 500,000 orders spread evenly across 6,211 contiguous H3 cells
+      covering about 4,406 km². Increase the population per side to test higher density in the same region.</p>
+    <p><a href="#pairs">Simple pairs</a> · <a href="#mip">Grouped MIP</a> ·
+      <a href="replay/model.html">Delivery model</a></p>
+
+    <section id="pairs">
+      <h2>Simple pair assignments</h2>
+      <p>One courier serves one order per route. Hopcroft–Karp optimizes coverage. Hungarian and min-cost max-flow also minimize total route duration.</p>
+      <p><a href="scale-pairs.csv">Download CSV</a></p>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Simple pair assignments results">
+        <table>
+          <thead><tr><th scope="col">Solver</th><th scope="col">Nodes</th>
+            <th scope="col">Assigned</th><th scope="col">Unassigned</th><th scope="col">Pooled routes</th>
+            <th scope="col">Unsolved batches</th><th scope="col">Load (s)</th><th scope="col">Heap (MiB)</th>
+            <th scope="col">Dispatch (s)</th><th scope="col">P95 cell (ms)</th>
+            <th scope="col">Cells</th><th scope="col">P95 index (ms)</th></tr></thead>
+          <tbody><tr><th scope="row">Hopcroft–Karp</th><td>1,000,000</td><td>499,769</td><td>231</td><td>0</td><td>0</td><td>3.32</td><td>356.5</td><td>10.98</td><td>30.98</td><td>6,211</td><td>0.3184</td></tr><tr><th scope="row">Hungarian</th><td>1,000,000</td><td>499,638</td><td>362</td><td>0</td><td>0</td><td>2.55</td><td>356.1</td><td>8.89</td><td>21.03</td><td>6,211</td><td>0.0274</td></tr><tr><th scope="row">Min-cost max-flow</th><td>1,000,000</td><td>499,647</td><td>353</td><td>0</td><td>0</td><td>2.59</td><td>355.9</td><td>9.78</td><td>19.70</td><td>6,211</td><td>0.0304</td></tr></tbody>
+        </table>
       </div>
+      <h3>P95 cell latency</h3>
+      <ul class="latency-bars"><li><span>Hopcroft–Karp</span><meter min="0" max="30.98" value="30.98" aria-label="Hopcroft–Karp P95 cell latency"></meter><span>30.98 ms</span></li><li><span>Hungarian</span><meter min="0" max="30.98" value="21.032" aria-label="Hungarian P95 cell latency"></meter><span>21.03 ms</span></li><li><span>Min-cost max-flow</span><meter min="0" max="30.98" value="19.704" aria-label="Min-cost max-flow P95 cell latency"></meter><span>19.70 ms</span></li></ul>
     </section>
-    <div class="guides">
-      <a href="scale.html#pairs">
-        <h2>Simple pair assignments</h2>
-        <p>Hopcroft–Karp, Hungarian, and Min-Cost Max-Flow.</p>
-      </a>
-      <a href="scale.html#mip">
-        <h2>Grouped MIP assignments</h2>
-        <p>SCIP, CP-SAT, and HiGHS with up to three orders per route.</p>
-      </a>
-      <a href="replay/">
-        <h2>Barcelona replay</h2>
-        <p>Explore the dispatch zones, order timings, and courier routes.</p>
-      </a>
-    </div>
+
+    <section id="mip">
+      <h2>Grouped MIP assignments</h2>
+      <p>SCIP, CP-SAT, and HiGHS receive routes with up to three orders per courier. All three maximize order coverage, then minimize total route duration.</p>
+      <p><a href="scale-mip.csv">Download CSV</a></p>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Grouped MIP assignments results">
+        <table>
+          <thead><tr><th scope="col">Solver</th><th scope="col">Nodes</th>
+            <th scope="col">Assigned</th><th scope="col">Unassigned</th><th scope="col">Pooled routes</th>
+            <th scope="col">Unsolved batches</th><th scope="col">Load (s)</th><th scope="col">Heap (MiB)</th>
+            <th scope="col">Dispatch (s)</th><th scope="col">P95 cell (ms)</th>
+            <th scope="col">Cells</th><th scope="col">P95 index (ms)</th></tr></thead>
+          <tbody><tr><th scope="row">SCIP</th><td>1,000,000</td><td>499,904</td><td>96</td><td>164,046</td><td>8</td><td>2.54</td><td>356.9</td><td>201.64</td><td>318.68</td><td>6,211</td><td>0.2377</td></tr><tr><th scope="row">CP-SAT</th><td>1,000,000</td><td>500,000</td><td>0</td><td>164,110</td><td>0</td><td>2.37</td><td>356.5</td><td>178.92</td><td>307.38</td><td>6,211</td><td>0.0246</td></tr><tr><th scope="row">HiGHS</th><td>1,000,000</td><td>500,000</td><td>0</td><td>163,965</td><td>0</td><td>2.04</td><td>356.8</td><td>340.54</td><td>590.11</td><td>6,211</td><td>0.0233</td></tr></tbody>
+        </table>
+      </div>
+      <h3>P95 cell latency</h3>
+      <ul class="latency-bars"><li><span>SCIP</span><meter min="0" max="590.105" value="318.681" aria-label="SCIP P95 cell latency"></meter><span>318.68 ms</span></li><li><span>CP-SAT</span><meter min="0" max="590.105" value="307.381" aria-label="CP-SAT P95 cell latency"></meter><span>307.38 ms</span></li><li><span>HiGHS</span><meter min="0" max="590.105" value="590.105" aria-label="HiGHS P95 cell latency"></meter><span>590.11 ms</span></li></ul>
+    </section>
+
+    <section aria-labelledby="methodology">
+      <h2 id="methodology">Methodology</h2>
+      <p>Positions are sampled independently inside each cell. Eight workers verify counts through both indexes,
+        then match ready orders within each cell in batches of up to 12. Each courier can be assigned once.
+        Each batch has a 100 ms solve budget, and each row represents one trial.</p>
+      <p>Heap is sampled after loading the inventory and requesting garbage collection. Dispatch time covers the
+        full regional run. Cell P95 includes lookups, candidate generation, solves, and claims for each occupied
+        cell. Index P95 measures both spatial lookups for one cell during the parallel index pass.
+        An unsolved batch is one for which the solver returned neither a feasible selection nor proof.</p>
+    </section>
   </main>
 </body>
 </html>

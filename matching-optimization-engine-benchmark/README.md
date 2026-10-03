@@ -1,6 +1,6 @@
 # Matching Optimization Engine benchmarks
 
-## Barcelona scale benchmark
+## Regional matching benchmarks
 
 Each trial indexes 500,000 synthetic couriers and 500,000 synthetic orders
 in one contiguous H3 resolution 8 disk of radius 45. Its 6,211 cells cover
@@ -20,7 +20,7 @@ Hungarian and min-cost max-flow maximize coverage and minimize the
 total route duration.
 
 ```sh
-./gradlew :matching-optimization-engine-benchmark:barcelonaScalePairs
+./gradlew :matching-optimization-engine-benchmark:regionalScalePairs
 ```
 
 ### Grouped MIP assignments
@@ -29,111 +29,22 @@ SCIP, CP-SAT, and HiGHS receive routes carrying one to three orders. Each
 uses the coverage-then-cost objective and the same wait and detour rules.
 
 ```sh
-./gradlew :matching-optimization-engine-benchmark:barcelonaScaleMip
+./gradlew :matching-optimization-engine-benchmark:regionalScaleMip
 ```
 
 The two tasks produce `pairs.csv` and `mip.csv` in
-`build/reports/barcelona-scale/` in this module. Use
-`-PscalePopulationPerSide=1000` for a smaller run, or
-`-PcourierHeap=4g` to change the heap limit. Heap usage is sampled after
+`build/reports/regional-scale/` in this module. Use
+`-PscalePopulationPerSide=1000` for a quick run. Increase `scalePopulationPerSide`
+to test higher density in the same region and use `-PcourierHeap=4g` to change
+the heap limit. Heap usage is sampled after
 loading the inventory and requesting garbage collection, before dispatch.
 Cell P95 covers the dispatch time of an occupied cell, including index
 lookups, candidate generation, solves, and claims.
 Generate the two sections, charts, and downloadable CSV files for the site
-with `python3 matching-optimization-engine-benchmark/report/barcelona_scale_report.py`
-from the repository root. See the [published scale results](../docs/site/benchmarks/scale.html).
+with `python3 matching-optimization-engine-benchmark/report/regional_scale_report.py`
+from the repository root. See the [published scale results](../docs/site/benchmarks/index.html).
 
-## Delivery dispatch
-
-Each trial creates one engine for a synthetic delivery platform covering
-Madrid, Barcelona, Valencia, Sevilla, Zaragoza, and Bilbao. Each city has a
-fixed service area around its center. Coastal areas use approximate inland
-cutoffs. All cells use H3 resolution 9, with a global mean area of about
-0.105 km². The same cells are used at every measured population size.
-
-A seeded generator places couriers with bikes, e-bikes, and scooters across
-those areas. It creates pickup points at recurring synthetic merchants and
-chooses a nearby drop-off in the same service area. The generator favors
-short delivery trips and assigns remaining prep times to some orders.
-City weights, speeds, service areas, and prep times are synthetic workload
-parameters.
-
-A worker draws a random cell and looks up orders by their pickup location.
-It looks up couriers in the center and its immediate neighbors, restricted
-to the service area. Some requests use central cells so concurrent workers
-can compete for the same orders.
-
-The worker uses indexed IDs with `PER_ELEMENT_LOCK` and creates pair candidates
-for the captured nodes. Every solver maximizes deliveries, then minimizes
-the sum of estimated seconds to drop-off.
-
-```text
-delivery ETA = max(courier-to-pickup travel, remaining merchant prep)
-             + 40 s at pickup + pickup-to-drop-off travel + 75 s at drop-off
-
-travel time = straight-line distance × city detour factor ÷ vehicle speed
-```
-
-Speeds are 14, 19, and 24 km/h for bikes, e-bikes, and scooters. City detour
-factors range from 1.20 to 1.32. These are dispatch estimates based on a
-synthetic model. Reported solver latency measures actual computation time.
-Pair-only runs compare Hungarian, min-cost max-flow, SCIP, CP-SAT, and HiGHS.
-The capacity scenario lets a courier claim several deliveries, each scored
-as a separate pair. Every order can be claimed once in either scenario.
-
-The engine uses `MANUAL_CONSUME`. Each worker tries
-`MatchingResult.consume(candidateId)` for each proposed pair and continues
-after a rejection. Accepted pairs consume capacity for the rest of the trial.
-The runner checks that no order was accepted twice and that no courier
-exceeded capacity.
-
-### Run on your machine
-
-```sh
-./gradlew :matching-optimization-engine-benchmark:courierBenchmark \
-  --args='--populations=30000,100000 --workers=1,4,8 --requests=64 --warmup=12 --time-limit-ms=750'
-```
-
-| Option | Default | Meaning |
-| --- | --- | --- |
-| `--populations` | `100000` | Comma-separated counts **per side** |
-| `--workers` | `1,4,8` | Comma-separated worker counts |
-| `--requests` | `160` | Total cell requests per trial across the workers |
-| `--repeats` | `1` | Independent trials per configuration |
-| `--courier-capacity` | `3` | Courier capacity for the multi-order scenario |
-| `--cities` | `all` | Comma-separated city names such as `MADRID,BARCELONA` |
-| `--sample-size` | `200` | Maximum number of example couriers and deliveries exported per side |
-| `--hotspot-percent` | `25` | Percentage of requests drawn from the shared hotspot |
-| `--time-limit-ms` | `1500` | Solver budget per request |
-| `--warmup` | `16` | Requests on a separate small engine before each measured trial |
-| `--seed` | `4271` | Base seed for positions and cell requests |
-| `--solvers` | `all` | Comma-separated `AlgorithmPolicy` names or all five |
-| `--output` | `build/reports/courier` | CSV and hardware metadata directory, relative to this module |
-
-Pass `-PcourierHeap=4g` to change the default 3 GiB maximum Java heap.
-Each repeat uses the same seed for every solver at a given configuration.
-Worker scheduling and which claim wins a conflict can vary. Initial population
-load is timed separately. Request throughput includes empty queries.
-Report comparisons should include accepted claims, conflicts, empty queries,
-solver outcomes, and p95 latency. Higher populations increase the number
-of couriers and orders in the same service areas.
-
-### Generate a local multicity report
-
-Install Matplotlib in your Python environment and render the static report:
-
-```sh
-python3 -m pip install matplotlib
-python3 matching-optimization-engine-benchmark/report/courier_report.py
-```
-
-The script writes the HTML, two PNG charts, a Markdown summary, underlying
-CSV, synthetic courier and delivery samples, and run metadata to `matching-optimization-engine-benchmark/build/reports/courier-site`.
-Pass `--input` to read a different run and `--output` to write the report
-to a separate directory. The documentation build copies
-the measured snapshot without rerunning the benchmark on CI.
-
-### Replay a Barcelona delivery day
+## Barcelona example
 
 ```sh
 ./gradlew :matching-optimization-engine-benchmark:barcelonaDay \

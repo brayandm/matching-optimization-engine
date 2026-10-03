@@ -6,15 +6,15 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
 
-final class BarcelonaScaleBenchmark {
-  private BarcelonaScaleBenchmark() {}
+final class RegionalScaleBenchmark {
+  private RegionalScaleBenchmark() {}
 
   public static void main(String[] args) throws Exception {
     var suite = Suite.valueOf(args[0].toUpperCase(Locale.ROOT));
     int perSide = args.length > 1 ? Integer.parseInt(args[1]) : 500_000;
     if (perSide < 1) throw new IllegalArgumentException("Expected a positive node count per side");
     var output =
-        Path.of("build/reports/barcelona-scale/" + suite.name().toLowerCase(Locale.ROOT) + ".csv");
+        Path.of("build/reports/regional-scale/" + suite.name().toLowerCase(Locale.ROOT) + ".csv");
     Files.createDirectories(output.getParent());
     try (var csv = Files.newBufferedWriter(output)) {
       csv.write(

@@ -3,16 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="How the Barcelona delivery benchmark generates orders and couriers, constructs routes, and builds each matching problem.">
-  <title>Barcelona delivery model · Matching Optimization Engine</title>
+  <meta name="description" content="How the Barcelona delivery example generates orders and couriers, constructs routes, and builds each matching problem.">
+  <title>Delivery model · Matching Optimization Engine</title>
   <link rel="stylesheet" href="replay.css">
   <link rel="stylesheet" href="barcelona.css">
   <link rel="stylesheet" href="../../site-nav.css">
 </head>
 <body>
-  <header class="product-header" data-site-page="model"><div class="product-header__inner"><a class="product-header__brand" href="../../">Matching Optimization Engine</a><nav class="product-header__menu" aria-label="Documentation"><a href="../../">Home</a><a href="../../benchmarks/">Benchmarks</a><a href="../../benchmarks/replay/">Barcelona replay</a><a href="../../benchmarks/replay/model.html" aria-current="page">Delivery model</a><a href="../../api/">Java API</a><a href="https://github.com/brayandm/matching-optimization-engine">GitHub</a></nav></div></header>
+  <header class="product-header" data-site-page="model"><div class="product-header__inner"><a class="product-header__brand" href="../../">Matching Optimization Engine</a><nav class="product-header__menu" aria-label="Documentation"><a href="../../">Home</a><a href="../../benchmarks/replay/model.html" aria-current="page">Delivery model</a><a href="../../benchmarks/replay/">Barcelona example</a><a href="../../benchmarks/">Benchmarks</a><a href="../../api/">Java API</a><a href="https://github.com/brayandm/matching-optimization-engine">GitHub</a></nav></div></header>
   <main class="model">
-    <h1>Barcelona delivery model</h1>
+    <h1 class="page-title">Delivery model</h1>
     <p>Each dispatch round turns a small set of available couriers and waiting orders into a matching problem. An assignment candidate represents a complete route that one courier can carry out for up to three orders.</p>
     <nav aria-label="On this page">
       <a href="#workload">Synthetic workload</a>
@@ -88,9 +88,8 @@
     </section>
     <section id="scaling" aria-labelledby="scaling-title">
       <h2 id="scaling-title">Scaling across zones</h2>
-      <p>The scale benchmark loads one million indexed nodes into a shared engine, with 500,000 couriers and 500,000 orders distributed evenly across one contiguous H3 region. The benchmark checks both indexes across the entire region, then runs the Barcelona dispatch scenario with that inventory still resident. Each worker thread handles a geographic zone and builds its matching problem from the orders in scope and the couriers found through the H3 index. Each solve therefore works with a local subset of the shared inventory.</p>
       <p>The engine supports concurrent access. Workers can solve overlapping batches in parallel, including where courier searches cross zone boundaries. An atomic claim confirms the courier and all orders in the route together. In this unit-capacity model, only one of two competing claims can succeed when they share a courier or an order.</p>
-      <p>Throughput at that scale depends on the density of each zone, the number of routes generated, and how often workers compete for the same capacity. The Barcelona replay illustrates the design. The <a href="../scale.html">separate pair and MIP benchmark results</a> report measured performance for the tested workloads.</p>
+      <p>Work per solve depends on local node density and the number of candidate routes. The <a href="../">benchmarks</a> measure matching directly on a controllable, uniformly distributed inventory. In the <a href="./">Barcelona example</a>, workers dispatch orders as they arrive over a simulated day.</p>
     </section>
   </main>
 </body>

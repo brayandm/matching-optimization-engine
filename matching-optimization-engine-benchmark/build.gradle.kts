@@ -93,13 +93,13 @@ tasks.register<JavaExec>("barcelonaDay") {
 }
 
 mapOf("Pairs" to "pairs", "Mip" to "mip").forEach { (suffix, suite) ->
-    tasks.register<JavaExec>("barcelonaScale$suffix") {
+    tasks.register<JavaExec>("regionalScale$suffix") {
         group = "verification"
         description = "Benchmarks $suite matching on a uniform regional inventory."
         dependsOn(tasks.classes)
         javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
         classpath = sourceSets.main.get().runtimeClasspath
-        mainClass.set("io.github.brayandm.matching.benchmark.BarcelonaScaleBenchmark")
+        mainClass.set("io.github.brayandm.matching.benchmark.RegionalScaleBenchmark")
         args(suite, providers.gradleProperty("scalePopulationPerSide").orElse("500000").get())
         maxHeapSize = providers.gradleProperty("courierHeap").orElse("3g").get()
         workingDir = projectDir

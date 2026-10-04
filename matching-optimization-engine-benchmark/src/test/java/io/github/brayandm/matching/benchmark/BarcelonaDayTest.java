@@ -264,20 +264,36 @@ class BarcelonaDayTest {
   }
 
   @Test
-  void matchesRegionalInventoryAcrossOccupiedCells() throws Exception {
-    var config =
+  void reusesRegionalDemandAndShiftsAcrossSolverFamilies() throws Exception {
+    var map = BarcelonaMap.regional(8);
+    var pairs =
         new BarcelonaDay.Config(
-            1, 1, 4, 1, 300, 1000, 4271, AlgorithmPolicy.HOPCROFT_KARP, Path.of("unused"));
-    var day = new BarcelonaDay(config);
-    var cells = day.loadRegionalInventory(100);
+            500, 140, 8, 1, 300, 100, 4271, AlgorithmPolicy.HOPCROFT_KARP, Path.of("unused"));
+    var grouped =
+        new BarcelonaDay.Config(
+            500, 140, 8, 3, 300, 100, 4271, AlgorithmPolicy.CP_SAT, Path.of("unused"));
+    var pairDay = new BarcelonaDay(pairs, map).run(1_000);
+    var groupedDay = new BarcelonaDay(grouped, map).run(1_000);
 
-    assertTrue(day.regionalLookupP95Millis(cells, 100) > 0);
-    var dispatch = day.dispatchRegionalInventory(cells);
-
-    assertEquals(100, dispatch.assigned());
-    assertEquals(0, dispatch.pooled());
-    assertEquals(0, dispatch.unsolved());
-    assertTrue(dispatch.cellP95Millis() > 0);
+    assertEquals(271, map.cells().size());
+    assertEquals(pairDay.orders(), groupedDay.orders());
+    assertEquals(pairDay.couriers(), groupedDay.couriers());
+    assertTrue(pairDay.orders().stream().allMatch(order -> order.appears() < order.ready()));
+    for (var day : List.of(pairDay, groupedDay)) {
+      assertEquals(1_000, day.minRoundMillis());
+      assertEquals(day.orders().size(), day.acceptedOrders() + day.pendingOrders());
+      assertTrue(day.acceptedOrders() > 0);
+      day.routes()
+          .forEach(
+              route -> {
+                var courier = day.couriers().get(route.courier());
+                assertTrue(courier.start() <= route.started() && route.started() < courier.end());
+                assertTrue(
+                    route.orders().stream()
+                        .allMatch(id -> day.orders().get(id).appears() <= route.started()));
+                assertTrue(route.cost() > 0);
+              });
+    }
   }
 
   @Test
@@ -286,9 +302,6 @@ class BarcelonaDayTest {
         new BarcelonaDay.Config(
             700, 320, 12, 3, 300, 100, 4271, AlgorithmPolicy.SCIP, Path.of("unused"));
     var day = new BarcelonaDay(config);
-    var inventory = day.loadRegionalInventory(6_212);
-    assertEquals(6_211, inventory.size());
-    assertTrue(day.regionalLookupP95Millis(inventory, 6_212) > 0);
     var recording = day.run();
     assertEquals(12, recording.territories().size());
     assertEquals(

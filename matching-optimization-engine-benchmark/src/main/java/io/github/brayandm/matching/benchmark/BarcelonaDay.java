@@ -1,7 +1,6 @@
 package io.github.brayandm.matching.benchmark;
 
 import com.google.gson.GsonBuilder;
-import com.uber.h3core.H3Core;
 import io.github.brayandm.matching.benchmark.BarcelonaMap.Cell;
 import io.github.brayandm.matching.benchmark.BarcelonaMap.Point;
 import io.github.brayandm.matching.benchmark.BarcelonaRoutes.Available;
@@ -13,7 +12,6 @@ import io.github.brayandm.matching.core.MatchingResult;
 import io.github.brayandm.matching.core.MatchingSession;
 import io.github.brayandm.matching.core.MatchingSolveResult;
 import io.github.brayandm.matching.core.interfaces.MatchingAlgorithm.Capability;
-import io.github.brayandm.matching.core.interfaces.MatchingAlgorithm.Status;
 import io.github.brayandm.matching.core.options.MatchPreparationOptions;
 import io.github.brayandm.matching.core.options.MatchPreparationOptions.NodeSelection;
 import io.github.brayandm.matching.core.options.NodeOptions;
@@ -63,8 +61,6 @@ final class BarcelonaDay {
   private final MatchingEngine<Integer, Available, Integer, Order, Integer> engine =
       new MatchingEngine<>(v -> v, v -> v);
   private final List<Profile> fleet;
-  private Available[] inventoryCouriers;
-  private Order[] inventoryOrders;
   private final List<Order> demand;
   private final Map<Integer, Available> free = new HashMap<>();
   private final Map<Long, ArrayDeque<Order>> pending = new HashMap<>();
@@ -78,7 +74,11 @@ final class BarcelonaDay {
   private final Set<Integer> claimedOrders = new HashSet<>();
 
   BarcelonaDay(Config config) throws IOException {
-    map = new BarcelonaMap(config.workers());
+    this(config, new BarcelonaMap(config.workers()));
+  }
+
+  BarcelonaDay(Config config, BarcelonaMap map) {
+    this.map = map;
     this.config = config;
     planner = new BarcelonaRoutes(config.seed());
     engine.createLeftHashIndex("cell", Available::cell);
@@ -89,164 +89,6 @@ final class BarcelonaDay {
         IntStream.range(0, config.couriers()).mapToObj(id -> profile(id, courierRandom)).toList();
     demand = IntStream.range(0, config.orders()).mapToObj(id -> order(id, random)).toList();
   }
-
-  List<Long> loadRegionalInventory(int perSide) throws IOException {
-    inventoryCouriers = new Available[perSide];
-    inventoryOrders = new Order[perSide];
-    var h3 = H3Core.newInstance();
-    long center = h3.latLngToCell(41.65, 0.65, BarcelonaMap.RESOLUTION);
-    var cells = h3.gridDisk(center, 45).stream().sorted().toList();
-    var bounds = cells.stream().map(cell -> InventoryCell.bounds(h3, cell)).toList();
-    if (cells.stream().anyMatch(cell -> map.cell(cell) != null)) {
-      throw new IllegalStateException("Inventory area overlaps the active dispatch cells");
-    }
-    var random = new SplittableRandom(config.seed());
-    int[] speeds = {14, 19, 24};
-    int size = cells.size();
-    for (int index = 0; index < perSide; index++) {
-      int id = -index - 1;
-      var cell = bounds.get(index % size);
-      var courier =
-          new Available(
-              id, cell.id(), cell.sample(h3, random), speeds[random.nextInt(speeds.length)]);
-      var order =
-          new Order(
-              id,
-              0,
-              random.nextInt(MIN_PREPARATION_SECONDS, MAX_PREPARATION_SECONDS + 1),
-              cell.id(),
-              -1,
-              cell.sample(h3, random),
-              cell.id(),
-              -1,
-              cell.sample(h3, random));
-      inventoryCouriers[index] = courier;
-      inventoryOrders[index] = order;
-      engine.addLeftNode(id, courier, UNIT_CAPACITY);
-      engine.addRightNode(id, order, UNIT_CAPACITY);
-    }
-    return cells;
-  }
-
-  double regionalLookupP95Millis(List<Long> cells, int perSide) throws Exception {
-    int size = cells.size();
-    var elapsed = new long[size];
-    try (var workers = Executors.newFixedThreadPool(config.workers())) {
-      var jobs = new ArrayList<Future<?>>();
-      for (int worker = 0; worker < config.workers(); worker++) {
-        int first = worker;
-        jobs.add(
-            workers.submit(
-                () -> {
-                  for (int index = first; index < size; index += config.workers()) {
-                    var cell = Set.of(cells.get(index));
-                    long started = System.nanoTime();
-                    int left = engine.findLeftIdsByIndex("cell", cell).size();
-                    int right = engine.findRightIdsByIndex("cell", cell).size();
-                    elapsed[index] = System.nanoTime() - started;
-                    int expected = perSide / size + (index < perSide % size ? 1 : 0);
-                    if (left != expected || right != expected) {
-                      throw new IllegalStateException("Unexpected inventory per cell");
-                    }
-                  }
-                }));
-      }
-      for (var job : jobs) job.get();
-    }
-    java.util.Arrays.sort(elapsed);
-    return elapsed[(int) Math.ceil(size * .95) - 1] / 1e6;
-  }
-
-  RegionalDispatch dispatchRegionalInventory(List<Long> cells) throws Exception {
-    long started = System.nanoTime();
-    var results = new ArrayList<CellDispatch>();
-    try (var workers = Executors.newFixedThreadPool(config.workers())) {
-      var jobs = new ArrayList<Future<List<CellDispatch>>>();
-      for (int worker = 0; worker < config.workers(); worker++) {
-        int first = worker;
-        jobs.add(
-            workers.submit(
-                () -> {
-                  var dispatched = new ArrayList<CellDispatch>();
-                  int occupiedCells = Math.min(cells.size(), inventoryOrders.length);
-                  for (int index = first; index < occupiedCells; index += config.workers()) {
-                    dispatched.add(dispatchInventoryCell(cells.get(index)));
-                  }
-                  return dispatched;
-                }));
-      }
-      for (var job : jobs) results.addAll(job.get());
-    }
-    var ordered = results.stream().mapToLong(CellDispatch::nanos).sorted().toArray();
-    return new RegionalDispatch(
-        (System.nanoTime() - started) / 1e9,
-        results.stream().mapToInt(CellDispatch::assigned).sum(),
-        results.stream().mapToInt(CellDispatch::pooled).sum(),
-        results.stream().mapToInt(CellDispatch::unsolved).sum(),
-        ordered[(int) Math.ceil(ordered.length * .95) - 1] / 1e6);
-  }
-
-  private CellDispatch dispatchInventoryCell(long cell) {
-    long started = System.nanoTime();
-    var key = Set.of(cell);
-    var couriers =
-        new ArrayList<>(
-            engine.findLeftIdsByIndex("cell", key).stream()
-                .sorted()
-                .map(id -> inventoryCouriers[-id - 1])
-                .toList());
-    var orders =
-        engine.findRightIdsByIndex("cell", key).stream()
-            .sorted(Comparator.reverseOrder())
-            .map(id -> inventoryOrders[-id - 1])
-            .toList();
-    int assigned = 0;
-    int pooled = 0;
-    int unsolved = 0;
-    for (int first = 0;
-        first < orders.size() && !couriers.isEmpty();
-        first += BarcelonaRoutes.ORDER_LIMIT) {
-      var batch =
-          orders.subList(first, Math.min(orders.size(), first + BarcelonaRoutes.ORDER_LIMIT));
-      var candidates =
-          planner.candidates(
-              batch,
-              couriers,
-              MAX_PREPARATION_SECONDS,
-              config.maxOrders(),
-              (courier, order) -> true);
-      if (candidates.isEmpty()) continue;
-      try (var session = engine.createMatchingSession(preparation(couriers, batch))) {
-        addCandidates(session, candidates);
-        var solved = solve(session);
-        if (solved.status() == Status.NOT_SOLVED) {
-          unsolved++;
-          continue;
-        }
-        var result =
-            solved
-                .result()
-                .orElseThrow(
-                    () -> new IllegalStateException("Inventory solve returned " + solved.status()));
-        var usedCouriers = new HashSet<Integer>();
-        for (int id : result.selectedAssignmentCounts().keySet()) {
-          var route = candidates.get(id);
-          if (!result.consume(id) || !usedCouriers.add(route.courier())) {
-            throw new IllegalStateException("Conflicting assignment in inventory cell " + cell);
-          }
-          assigned += route.orders().size();
-          if (route.orders().size() > 1) pooled++;
-        }
-        couriers.removeIf(courier -> usedCouriers.contains(courier.id()));
-      }
-    }
-    return new CellDispatch(assigned, pooled, unsolved, System.nanoTime() - started);
-  }
-
-  record RegionalDispatch(
-      double wallSeconds, int assigned, int pooled, int unsolved, double cellP95Millis) {}
-
-  private record CellDispatch(int assigned, int pooled, int unsolved, long nanos) {}
 
   public static void main(String[] args) throws Exception {
     var config = Config.parse(args);
@@ -269,6 +111,10 @@ final class BarcelonaDay {
   }
 
   Recording run() throws Exception {
+    return run(0);
+  }
+
+  Recording run(int fixedRoundMillis) throws Exception {
     var logins =
         new ArrayDeque<>(fleet.stream().sorted(Comparator.comparingInt(Profile::start)).toList());
     var logouts =
@@ -311,15 +157,15 @@ final class BarcelonaDay {
           }
         }
 
-        long delay = MIN_ROUND_MILLIS;
+        long delay = fixedRoundMillis > 0 ? fixedRoundMillis : MIN_ROUND_MILLIS;
         if (!pending.isEmpty() && !free.isEmpty()) {
           long start = System.nanoTime();
-          dispatch(workers, now, round);
+          dispatch(workers, now, round, fixedRoundMillis > 0);
           long elapsed = System.nanoTime() - start;
-          delay = roundDurationMillis(elapsed);
+          if (fixedRoundMillis == 0) delay = roundDurationMillis(elapsed);
         }
         long nextMillis = nowMillis + delay;
-        if (delay > MIN_ROUND_MILLIS) {
+        if (fixedRoundMillis == 0 && delay > MIN_ROUND_MILLIS) {
           roundOverruns.add(new RoundOverrun(nowMillis, nextMillis, round));
         }
         nowMillis = nextMillis;
@@ -344,7 +190,7 @@ final class BarcelonaDay {
     return new Recording(
         7,
         config.solver().name(),
-        MIN_ROUND_MILLIS,
+        fixedRoundMillis > 0 ? fixedRoundMillis : MIN_ROUND_MILLIS,
         config.maxOrders(),
         config.expandBeforeReadySeconds(),
         Long.toString(config.seed()),
@@ -369,7 +215,9 @@ final class BarcelonaDay {
     return Math.max(MIN_ROUND_MILLIS, Math.ceilDiv(elapsedNanos, 1_000_000));
   }
 
-  private void dispatch(List<ExecutorService> workers, double now, long round) throws Exception {
+  private void dispatch(
+      List<ExecutorService> workers, double now, long round, boolean orderedClaims)
+      throws Exception {
     var availableCells = new HashSet<Long>();
     free.values().forEach(courier -> availableCells.add(courier.cell()));
     var opened =
@@ -391,6 +239,10 @@ final class BarcelonaDay {
       }
       var plans = new ArrayList<Proposal>();
       for (var future : proposed) plans.add(future.get());
+      if (orderedClaims) {
+        for (var proposal : plans) apply(claim(proposal), now, round);
+        return;
+      }
       var attempts = new ArrayList<Future<Outcome>>();
       for (var proposal : plans) {
         attempts.add(workers.get(proposal.cell().zone()).submit(() -> claim(proposal)));
@@ -761,26 +613,6 @@ final class BarcelonaDay {
       MatchingResult<Integer, Integer, Integer> result) {}
 
   private record Outcome(Proposal proposal, List<Route> accepted, int conflicts) {}
-
-  private record InventoryCell(long id, double south, double north, double west, double east) {
-    static InventoryCell bounds(H3Core h3, long id) {
-      var boundary = h3.cellToBoundary(id);
-      var latitude = boundary.stream().mapToDouble(point -> point.lat).summaryStatistics();
-      var longitude = boundary.stream().mapToDouble(point -> point.lng).summaryStatistics();
-      return new InventoryCell(
-          id, latitude.getMin(), latitude.getMax(), longitude.getMin(), longitude.getMax());
-    }
-
-    Point sample(H3Core h3, SplittableRandom random) {
-      double lat;
-      double lng;
-      do {
-        lat = random.nextDouble(south, north);
-        lng = random.nextDouble(west, east);
-      } while (h3.latLngToCell(lat, lng, BarcelonaMap.RESOLUTION) != id);
-      return new Point(lat, lng);
-    }
-  }
 
   private record RecordedCell(String id, int zone, Point point, List<Point> boundary) {}
 

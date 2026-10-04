@@ -2,22 +2,25 @@
 
 ## Matching at scale
 
-Each trial indexes 500,000 synthetic couriers and 500,000 synthetic orders
-in one contiguous H3 resolution 8 disk of radius 45. Its 6,211 cells cover
-about 4,406 km². Node counts are
-uniform by cell, with at most one node of difference per side between
-cells. Coordinates are sampled separately inside each cell. Eight workers
-query both indexes for every cell and verify the counts before dispatch.
-They then match the indexed couriers and orders in each occupied cell,
-processing ready orders once in batches of up to 12 with the same route
-planner as the Barcelona replay. Each batch has a 100 ms solve budget.
-Routes stay within their cell and each courier can be assigned once.
+Each trial simulates a full day with 120,000 orders and 5,000 courier shifts
+over one contiguous H3 resolution 8 disk of 271 cells. Pickup cells and shift
+origins are sampled evenly across the region. The arrival profile has lunch
+and dinner peaks. Orders take 5–30 simulated minutes to prepare, and couriers
+return to the available pool when they complete a route during their shift.
+
+All solvers receive the same input seed, fleet, and orders, verified by a
+workload fingerprint. Eight workers propose routes in parallel and claim in
+worker order at fixed one-second simulated intervals. The model shares
+the routing and dispatch rules of the Barcelona example. The synthetic workload
+uses 24 orders per scheduled shift. Glovo publishes monthly courier counts across
+its markets, which cannot establish the daily ratio for this region.
+[Glovo fleet figures](https://about.glovoapp.com/)
 
 ### Simple pair assignments
 
 One courier serves one order per route. Hopcroft–Karp maximizes coverage.
 Hungarian and min-cost max-flow maximize coverage and minimize the
-total route duration.
+route duration adjusted by order priority.
 
 ```sh
 ./gradlew :matching-optimization-engine-benchmark:regionalScalePairs
@@ -33,15 +36,19 @@ uses the coverage-then-cost objective and the same wait and detour rules.
 ```
 
 The two tasks produce `pairs.csv` and `mip.csv` in
-`build/reports/regional-scale/` in this module. Use
-`-PscalePopulationPerSide=1000` for a quick run. Increase `scalePopulationPerSide`
-to test higher density in the same region and use `-PcourierHeap=4g` to change
-the heap limit. Heap usage is sampled after
-loading the inventory and requesting garbage collection, before dispatch.
-Cell P95 covers the dispatch time of an occupied cell, including index
-lookups, candidate generation, solves, and claims.
-Generate the two sections, charts, and downloadable CSV files for the site
-with `python3 matching-optimization-engine-benchmark/report/regional_scale_report.py`
+`build/reports/regional-scale/`. Override the workload with
+`-PscaleOrders=5000 -PscaleCouriers=500` for a shorter run, and use the same
+parameters for both suites. Set `-PcourierHeap=4g` to change the heap limit.
+
+Route cost sums the modeled duration of accepted routes, including travel,
+pickup waits and handoffs. Mean cost per cell uses all service cells as
+the denominator. Mean cost per order divides by assigned orders. The
+comparison reports all three alongside coverage at midnight. Routes can
+finish after midnight if they start before it. Solve P95 measures matching
+calls with candidates. It uses actual computer time.
+
+Generate the report, charts, and downloadable CSV files with
+`python3 matching-optimization-engine-benchmark/report/regional_scale_report.py`
 from the repository root. See the [published scale results](../docs/site/benchmarks/index.html).
 
 ## Barcelona example

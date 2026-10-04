@@ -63,7 +63,7 @@ code span { color: #9bcaff; }
 .benchmark-chart {
   --chart-color: var(--site-accent);
   --chart-label-width: 8.5rem;
-  --chart-value-width: 5.2rem;
+  --chart-value-width: 6rem;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -123,6 +123,6 @@ code span { color: #9bcaff; }
 @media (max-width: 420px) {
   .benchmark-chart {
     --chart-label-width: 7rem;
-    --chart-value-width: 4.8rem;
   }
+  .chart-axis span:nth-child(2) { display: none; }
 }

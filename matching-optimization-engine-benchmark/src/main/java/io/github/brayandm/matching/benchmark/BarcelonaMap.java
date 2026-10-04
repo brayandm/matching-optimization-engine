@@ -122,6 +122,67 @@ final class BarcelonaMap {
     territories = List.copyOf(zones);
   }
 
+  static BarcelonaMap regional(int workers) throws IOException {
+    var h3 = H3Core.newInstance();
+    long origin = h3.latLngToCell(41.65, 0.65, RESOLUTION);
+    return new BarcelonaMap(workers, h3, origin);
+  }
+
+  private BarcelonaMap(int workers, H3Core h3, long origin) {
+    var center = h3.cellToLatLng(origin);
+    var ids = h3.gridDisk(origin, 9);
+    var sorted =
+        ids.stream()
+            .sorted(
+                Comparator.<Long>comparingDouble(id -> bearing(center, h3.cellToLatLng(id)))
+                    .thenComparingLong(Long::longValue))
+            .toList();
+    var region = new HashSet<>(ids);
+    var lookup = new HashMap<Long, Cell>();
+    var zones = new ArrayList<List<Cell>>();
+    for (int zone = 0; zone < workers; zone++) zones.add(new ArrayList<>());
+    var random = new SplittableRandom(4271);
+    for (int index = 0; index < sorted.size(); index++) {
+      long id = sorted.get(index);
+      int zone = index * workers / sorted.size();
+      var location = h3.cellToLatLng(id);
+      var boundary = h3.cellToBoundary(id).stream().map(p -> new Point(p.lat, p.lng)).toList();
+      var cell =
+          new Cell(
+              id,
+              zone,
+              new Point(location.lat, location.lng),
+              h3.gridDisk(id, 1).stream().filter(region::contains).sorted().toList(),
+              h3.gridDisk(id, 2).stream().filter(region::contains).sorted().toList(),
+              h3.gridDisk(id, 3).stream().filter(region::contains).sorted().toList(),
+              boundary,
+              sampleCell(h3, id, boundary, random));
+      lookup.put(id, cell);
+      zones.get(zone).add(cell);
+    }
+    byId = Map.copyOf(lookup);
+    cells = lookup.values().stream().sorted(Comparator.comparingLong(Cell::id)).toList();
+    demand = cells;
+    rotations = zones.stream().map(List::copyOf).toList();
+    territories = List.of();
+    urbanSamples = 0;
+    coveredSamples = 0;
+  }
+
+  private static List<Point> sampleCell(
+      H3Core h3, long id, List<Point> boundary, SplittableRandom random) {
+    double south = boundary.stream().mapToDouble(Point::lat).min().orElseThrow();
+    double north = boundary.stream().mapToDouble(Point::lat).max().orElseThrow();
+    double west = boundary.stream().mapToDouble(Point::lng).min().orElseThrow();
+    double east = boundary.stream().mapToDouble(Point::lng).max().orElseThrow();
+    var points = new ArrayList<Point>();
+    while (points.size() < 64) {
+      var point = new Point(random.nextDouble(south, north), random.nextDouble(west, east));
+      if (h3.latLngToCell(point.lat(), point.lng(), RESOLUTION) == id) points.add(point);
+    }
+    return List.copyOf(points);
+  }
+
   private static int weight(Point point) {
     long distance = point.manhattan(CENTER);
     return distance < 3_000 ? 5 : distance < 5_000 ? 3 : 1;

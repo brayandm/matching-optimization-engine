@@ -1182,9 +1182,10 @@ describes the synthetic workload, node and index design, and route filters.
 ## Matching at scale
 
 The [benchmark results](https://brayandm.github.io/matching-optimization-engine/benchmarks/)
-measure indexed lookups and dispatch for one million nodes spread evenly
-across a single H3 region. Eight workers match couriers and orders within
-each cell. Increase the population to test higher density in the same region.
+compare six solvers on a simulated day with 120,000 orders, 5,000 courier
+shifts, and 271 contiguous H3 cells. Every solver receives the same order
+arrivals and shifts. The report compares coverage, total route cost, and
+mean courier time per cell and assigned order.
 The [benchmark module](matching-optimization-engine-benchmark/README.md#matching-at-scale)
 documents the commands for pairs and grouped MIP routes.
 

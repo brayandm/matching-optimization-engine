@@ -1,4 +1,4 @@
-solver,couriers,orders,workers,load_s,heap_mib,dispatch_s,assigned,pending,pooled_routes,unsolved_batches,cell_p95_ms,inventory_cells,index_p95_ms
-HOPCROFT_KARP,500000,500000,8,3.316,356.5,10.980,499769,231,0,0,30.980,6211,0.3184
-HUNGARIAN,500000,500000,8,2.549,356.1,8.893,499638,362,0,0,21.032,6211,0.0274
-MIN_COST_MAX_FLOW,500000,500000,8,2.594,355.9,9.775,499647,353,0,0,19.704,6211,0.0304
+solver,couriers,orders,workers,dispatch_s,assigned,pending,pooled_routes,unsolved_batches,solve_p95_ms,cells,round_ms,seed,workload_sha256,route_cost_s,cell_mean_cost_s,order_mean_cost_s
+HOPCROFT_KARP,5000,120000,8,21.030,95787,24213,0,0,0.32,271,1000,4271,c20edfae773b4774a24f72cd0dc955acedc3e29f5d5c0c4cbdc9fe724f70b2d2,120211934,443586.472325,1254.992160
+HUNGARIAN,5000,120000,8,18.440,98263,21737,0,0,0.30,271,1000,4271,c20edfae773b4774a24f72cd0dc955acedc3e29f5d5c0c4cbdc9fe724f70b2d2,119859803,442287.095941,1219.785708
+MIN_COST_MAX_FLOW,5000,120000,8,19.350,98315,21685,0,0,0.31,271,1000,4271,c20edfae773b4774a24f72cd0dc955acedc3e29f5d5c0c4cbdc9fe724f70b2d2,119836671,442201.738007,1218.905264

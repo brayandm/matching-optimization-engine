@@ -19,6 +19,53 @@
     <section id="pairs">
       <h2>Simple pair assignments</h2>
       <p>One courier serves one order per route. Hopcroft–Karp optimizes coverage. Hungarian and min-cost max-flow also minimize total route duration.</p>
+      <div class="benchmark-charts">
+      <figure class="benchmark-chart chart-dispatch">
+        <figcaption>
+          <h3>Total dispatch time</h3>
+          <p>Wall-clock time for all eight workers to finish matching across the region.</p>
+        </figcaption>
+        <ul class="chart-rows">
+          <li><span>Hopcroft–Karp</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 54.9000%"></span></span><strong>10.98 s</strong></li>
+          <li><span>Hungarian</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 44.4650%"></span></span><strong>8.89 s</strong></li>
+          <li><span>Min-cost max-flow</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 48.8750%"></span></span><strong>9.78 s</strong></li>
+        </ul>
+        <div class="chart-axis" aria-hidden="true">
+          <span>0</span><span>10</span><span>20 s</span>
+        </div>
+        <p class="chart-result">Hungarian recorded the lowest value at 8.89 s.</p>
+      </figure>
+      <figure class="benchmark-chart chart-latency">
+        <figcaption>
+          <h3>P95 time per cell</h3>
+          <p>95% of occupied cells finished within this time, including lookup, route generation, solving, and claims.</p>
+        </figcaption>
+        <ul class="chart-rows">
+          <li><span>Hopcroft–Karp</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 77.4500%"></span></span><strong>30.98 ms</strong></li>
+          <li><span>Hungarian</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 52.5800%"></span></span><strong>21.03 ms</strong></li>
+          <li><span>Min-cost max-flow</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 49.2600%"></span></span><strong>19.70 ms</strong></li>
+        </ul>
+        <div class="chart-axis" aria-hidden="true">
+          <span>0</span><span>20</span><span>40 ms</span>
+        </div>
+        <p class="chart-result">Min-cost max-flow recorded the lowest value at 19.70 ms.</p>
+      </figure>
+      <figure class="benchmark-chart chart-coverage">
+        <figcaption>
+          <h3>Orders left unassigned</h3>
+          <p>Orders remaining after one dispatch pass. Counts show how many orders each solver missed out of the same starting population.</p>
+        </figcaption>
+        <ul class="chart-rows">
+          <li><span>Hopcroft–Karp</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 57.7500%"></span></span><strong>231</strong></li>
+          <li><span>Hungarian</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 90.5000%"></span></span><strong>362</strong></li>
+          <li><span>Min-cost max-flow</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 88.2500%"></span></span><strong>353</strong></li>
+        </ul>
+        <div class="chart-axis" aria-hidden="true">
+          <span>0</span><span>200</span><span>400</span>
+        </div>
+        <p class="chart-result">Hopcroft–Karp recorded the lowest value at 231.</p>
+      </figure>
+      </div>
       <p><a href="scale-pairs.csv">Download CSV</a></p>
       <div class="table-scroll" tabindex="0" role="region" aria-label="Simple pair assignments results">
         <table>
@@ -30,13 +77,58 @@
           <tbody><tr><th scope="row">Hopcroft–Karp</th><td>1,000,000</td><td>499,769</td><td>231</td><td>0</td><td>0</td><td>3.32</td><td>356.5</td><td>10.98</td><td>30.98</td><td>6,211</td><td>0.3184</td></tr><tr><th scope="row">Hungarian</th><td>1,000,000</td><td>499,638</td><td>362</td><td>0</td><td>0</td><td>2.55</td><td>356.1</td><td>8.89</td><td>21.03</td><td>6,211</td><td>0.0274</td></tr><tr><th scope="row">Min-cost max-flow</th><td>1,000,000</td><td>499,647</td><td>353</td><td>0</td><td>0</td><td>2.59</td><td>355.9</td><td>9.78</td><td>19.70</td><td>6,211</td><td>0.0304</td></tr></tbody>
         </table>
       </div>
-      <h3>P95 cell latency</h3>
-      <ul class="latency-bars"><li><span>Hopcroft–Karp</span><meter min="0" max="30.98" value="30.98" aria-label="Hopcroft–Karp P95 cell latency"></meter><span>30.98 ms</span></li><li><span>Hungarian</span><meter min="0" max="30.98" value="21.032" aria-label="Hungarian P95 cell latency"></meter><span>21.03 ms</span></li><li><span>Min-cost max-flow</span><meter min="0" max="30.98" value="19.704" aria-label="Min-cost max-flow P95 cell latency"></meter><span>19.70 ms</span></li></ul>
     </section>
 
     <section id="mip">
       <h2>Grouped MIP assignments</h2>
       <p>SCIP, CP-SAT, and HiGHS receive routes with up to three orders per courier. All three maximize order coverage, then minimize total route duration.</p>
+      <div class="benchmark-charts">
+      <figure class="benchmark-chart chart-dispatch">
+        <figcaption>
+          <h3>Total dispatch time</h3>
+          <p>Wall-clock time for all eight workers to finish matching across the region.</p>
+        </figcaption>
+        <ul class="chart-rows">
+          <li><span>SCIP</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 50.4090%"></span></span><strong>201.64 s</strong></li>
+          <li><span>CP-SAT</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 44.7308%"></span></span><strong>178.92 s</strong></li>
+          <li><span>HiGHS</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 85.1360%"></span></span><strong>340.54 s</strong></li>
+        </ul>
+        <div class="chart-axis" aria-hidden="true">
+          <span>0</span><span>200</span><span>400 s</span>
+        </div>
+        <p class="chart-result">CP-SAT recorded the lowest value at 178.92 s.</p>
+      </figure>
+      <figure class="benchmark-chart chart-latency">
+        <figcaption>
+          <h3>P95 time per cell</h3>
+          <p>95% of occupied cells finished within this time, including lookup, route generation, solving, and claims.</p>
+        </figcaption>
+        <ul class="chart-rows">
+          <li><span>SCIP</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 53.1135%"></span></span><strong>318.68 ms</strong></li>
+          <li><span>CP-SAT</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 51.2302%"></span></span><strong>307.38 ms</strong></li>
+          <li><span>HiGHS</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 98.3508%"></span></span><strong>590.11 ms</strong></li>
+        </ul>
+        <div class="chart-axis" aria-hidden="true">
+          <span>0</span><span>300</span><span>600 ms</span>
+        </div>
+        <p class="chart-result">CP-SAT recorded the lowest value at 307.38 ms.</p>
+      </figure>
+      <figure class="benchmark-chart chart-coverage">
+        <figcaption>
+          <h3>Orders left unassigned</h3>
+          <p>Orders remaining after one dispatch pass. Counts show how many orders each solver missed out of the same starting population.</p>
+        </figcaption>
+        <ul class="chart-rows">
+          <li><span>SCIP</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 96.0000%"></span></span><strong>96</strong></li>
+          <li><span>CP-SAT</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 0.0000%"></span></span><strong>0</strong></li>
+          <li><span>HiGHS</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 0.0000%"></span></span><strong>0</strong></li>
+        </ul>
+        <div class="chart-axis" aria-hidden="true">
+          <span>0</span><span>50</span><span>100</span>
+        </div>
+        <p class="chart-result">CP-SAT and HiGHS recorded the lowest value at 0.</p>
+      </figure>
+      </div>
       <p><a href="scale-mip.csv">Download CSV</a></p>
       <div class="table-scroll" tabindex="0" role="region" aria-label="Grouped MIP assignments results">
         <table>
@@ -48,19 +140,21 @@
           <tbody><tr><th scope="row">SCIP</th><td>1,000,000</td><td>499,904</td><td>96</td><td>164,046</td><td>8</td><td>2.54</td><td>356.9</td><td>201.64</td><td>318.68</td><td>6,211</td><td>0.2377</td></tr><tr><th scope="row">CP-SAT</th><td>1,000,000</td><td>500,000</td><td>0</td><td>164,110</td><td>0</td><td>2.37</td><td>356.5</td><td>178.92</td><td>307.38</td><td>6,211</td><td>0.0246</td></tr><tr><th scope="row">HiGHS</th><td>1,000,000</td><td>500,000</td><td>0</td><td>163,965</td><td>0</td><td>2.04</td><td>356.8</td><td>340.54</td><td>590.11</td><td>6,211</td><td>0.0233</td></tr></tbody>
         </table>
       </div>
-      <h3>P95 cell latency</h3>
-      <ul class="latency-bars"><li><span>SCIP</span><meter min="0" max="590.105" value="318.681" aria-label="SCIP P95 cell latency"></meter><span>318.68 ms</span></li><li><span>CP-SAT</span><meter min="0" max="590.105" value="307.381" aria-label="CP-SAT P95 cell latency"></meter><span>307.38 ms</span></li><li><span>HiGHS</span><meter min="0" max="590.105" value="590.105" aria-label="HiGHS P95 cell latency"></meter><span>590.11 ms</span></li></ul>
     </section>
 
     <section aria-labelledby="methodology">
       <h2 id="methodology">Methodology</h2>
       <p>Positions are sampled independently inside each cell. Eight workers verify counts through both indexes,
         then match ready orders within each cell in batches of up to 12. Each courier can be assigned once.
-        Each batch has a 100 ms solve budget, and each row represents one trial.</p>
+        Each batch has a 100 ms solve budget. Compare solvers within the same suite because the pair and MIP suites
+        use different route sets. Bars start at zero and use a separate scale in each chart. Each solver has one measured
+        trial, so small gaps in timings can vary between runs.</p>
       <p>Heap is sampled after loading the inventory and requesting garbage collection. Dispatch time covers the
         full regional run. Cell P95 includes lookups, candidate generation, solves, and claims for each occupied
-        cell. Index P95 measures both spatial lookups for one cell during the parallel index pass.
-        An unsolved batch is one for which the solver returned neither a feasible selection nor proof.</p>
+        cell. A cell can take longer than the 100 ms solve budget because it can contain several batches.
+        Index P95 measures both spatial lookups for one cell during the parallel index pass.
+        An unsolved batch is one for which the solver returned neither a feasible selection nor proof.
+        Orders can also go unassigned when the batch has no available courier or eligible candidate for them.</p>
     </section>
   </main>
 </body>

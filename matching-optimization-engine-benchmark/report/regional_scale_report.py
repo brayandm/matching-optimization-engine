@@ -3,6 +3,7 @@
 import csv
 import shutil
 from html import escape
+from math import ceil, floor, log10
 from pathlib import Path
 
 MODULE = Path(__file__).resolve().parents[1]
@@ -19,13 +20,76 @@ SOLVER_NAMES = {
 }
 
 
+def render_chart(rows, key, title, explanation, format_value, unit, chart_type):
+    values = [(escape(SOLVER_NAMES[row["solver"]]), float(row[key])) for row in rows]
+    peak = max(value for _, value in values)
+    magnitude = 10 ** floor(log10(peak)) if peak else 1
+    limit = ceil(peak / magnitude) * magnitude if peak else 1
+    minimum = min(value for _, value in values)
+    leaders = " and ".join(solver for solver, value in values if value == minimum)
+    suffix = f" {unit}" if unit else ""
+    bars = "\n".join(
+        f'          <li><span>{solver}</span><span class="chart-track" aria-hidden="true">'
+        f'<span style="--bar-width: {100 * value / limit:.4f}%"></span></span>'
+        f'<strong>{format_value(value)}{suffix}</strong></li>'
+        for solver, value in values
+    )
+    axis = "" if peak == 0 else f"""
+        <div class="chart-axis" aria-hidden="true">
+          <span>0</span><span>{limit / 2:,.6g}</span><span>{limit:,.6g}{suffix}</span>
+        </div>"""
+    lead = (
+        "All solvers tied at zero."
+        if peak == 0
+        else f"{leaders} recorded the lowest value at {format_value(minimum)}{suffix}."
+    )
+    return f"""
+      <figure class="benchmark-chart chart-{chart_type}">
+        <figcaption>
+          <h3>{title}</h3>
+          <p>{explanation}</p>
+        </figcaption>
+        <ul class="chart-rows">
+{bars}
+        </ul>{axis}
+        <p class="chart-result">{lead}</p>
+      </figure>"""
+
+
+CHARTS = (
+    (
+        "dispatch_s",
+        "Total dispatch time",
+        "Wall-clock time for all eight workers to finish matching across the region.",
+        lambda value: f"{value:,.2f}",
+        "s",
+        "dispatch",
+    ),
+    (
+        "cell_p95_ms",
+        "P95 time per cell",
+        "95% of occupied cells finished within this time, including lookup, route generation, solving, and claims.",
+        lambda value: f"{value:,.2f}",
+        "ms",
+        "latency",
+    ),
+    (
+        "pending",
+        "Orders left unassigned",
+        "Orders remaining after one dispatch pass. Counts show how many orders each solver missed out of the same starting population.",
+        lambda value: f"{value:,.0f}",
+        "",
+        "coverage",
+    ),
+)
+
+
 def render_suite(file_name, title, description):
     with (REPORTS / file_name).open(encoding="utf-8", newline="") as source:
         rows = list(csv.DictReader(source))
     if not rows:
         raise ValueError(f"No recorded trials in {file_name}")
     result_rows = []
-    latency = []
     for row in rows:
         solver = escape(SOLVER_NAMES[row["solver"]])
         assigned = int(row["assigned"])
@@ -42,18 +106,14 @@ def render_suite(file_name, title, description):
             f'<td>{float(row["dispatch_s"]):.2f}</td><td>{p95:.2f}</td>'
             f'<td>{int(row["inventory_cells"]):,}</td><td>{float(row["index_p95_ms"]):.4f}</td></tr>'
         )
-        latency.append((solver, p95))
-    maximum = max(value for _, value in latency) or 1
-    bars = "".join(
-        f"<li><span>{solver}</span><meter min=\"0\" max=\"{maximum}\" value=\"{value}\" "
-        f'aria-label="{solver} P95 cell latency"></meter><span>{value:.2f} ms</span></li>'
-        for solver, value in latency
-    )
+    charts = "".join(render_chart(rows, *metric) for metric in CHARTS)
     shutil.copyfile(REPORTS / file_name, SITE / f"scale-{file_name}")
     return f"""
     <section id="{file_name.removesuffix('.csv')}">
       <h2>{title}</h2>
       <p>{description}</p>
+      <div class="benchmark-charts">{charts}
+      </div>
       <p><a href="scale-{file_name}">Download CSV</a></p>
       <div class="table-scroll" tabindex="0" role="region" aria-label="{title} results">
         <table>
@@ -65,8 +125,6 @@ def render_suite(file_name, title, description):
           <tbody>{''.join(result_rows)}</tbody>
         </table>
       </div>
-      <h3>P95 cell latency</h3>
-      <ul class="latency-bars">{bars}</ul>
     </section>
 """
 
@@ -106,11 +164,15 @@ def main():
       <h2 id="methodology">Methodology</h2>
       <p>Positions are sampled independently inside each cell. Eight workers verify counts through both indexes,
         then match ready orders within each cell in batches of up to 12. Each courier can be assigned once.
-        Each batch has a 100 ms solve budget, and each row represents one trial.</p>
+        Each batch has a 100 ms solve budget. Compare solvers within the same suite because the pair and MIP suites
+        use different route sets. Bars start at zero and use a separate scale in each chart. Each solver has one measured
+        trial, so small gaps in timings can vary between runs.</p>
       <p>Heap is sampled after loading the inventory and requesting garbage collection. Dispatch time covers the
         full regional run. Cell P95 includes lookups, candidate generation, solves, and claims for each occupied
-        cell. Index P95 measures both spatial lookups for one cell during the parallel index pass.
-        An unsolved batch is one for which the solver returned neither a feasible selection nor proof.</p>
+        cell. A cell can take longer than the 100 ms solve budget because it can contain several batches.
+        Index P95 measures both spatial lookups for one cell during the parallel index pass.
+        An unsolved batch is one for which the solver returned neither a feasible selection nor proof.
+        Orders can also go unassigned when the batch has no available courier or eligible candidate for them.</p>
     </section>
   </main>
 </body>

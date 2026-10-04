@@ -54,13 +54,75 @@ code span { color: #9bcaff; }
 }
 .benchmark-results tbody tr { border-top: 1px solid var(--site-border); }
 .benchmark-results thead { background: #e7eef8; }
-.benchmark-results .latency-bars { padding: 0; list-style: none; max-width: 34rem; }
-.benchmark-results .latency-bars li {
+.benchmark-charts {
   display: grid;
-  grid-template-columns: minmax(7rem, 1fr) 1fr auto;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: 1rem;
+  margin-block: 1rem;
+}
+.benchmark-chart {
+  --chart-color: var(--site-accent);
+  --chart-label-width: 8.5rem;
+  --chart-value-width: 5.2rem;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin: 0;
+  padding: 1rem;
+  background: var(--site-surface);
+  border: 1px solid var(--site-border);
+  border-radius: .6rem;
+}
+.chart-latency { --chart-color: #166c80; }
+.chart-coverage { --chart-color: #8c4a20; }
+.benchmark-chart h3 { margin: 0; font-size: 1.05rem; }
+.benchmark-chart p { margin: .35rem 0 0; font-size: .88rem; line-height: 1.45; }
+.benchmark-chart figcaption { flex: 1; }
+.chart-rows {
+  display: grid;
+  gap: .45rem;
+  padding: 0;
+  margin: .9rem 0 .25rem;
+  list-style: none;
+  font-size: .8rem;
+  font-variant-numeric: tabular-nums;
+}
+.chart-rows li {
+  display: grid;
+  grid-template-columns: var(--chart-label-width) minmax(0, 1fr) var(--chart-value-width);
   align-items: center;
   gap: .5rem;
 }
-.benchmark-results meter { width: 100%; }
-.benchmark-results meter::-webkit-meter-optimum-value { background: var(--site-accent); }
-.benchmark-results meter::-moz-meter-bar { background: var(--site-accent); }
+.chart-rows strong { text-align: right; white-space: nowrap; }
+.chart-track {
+  height: .75rem;
+  border-radius: .18rem;
+  background: #e7eef8;
+}
+.chart-track span {
+  display: block;
+  width: var(--bar-width);
+  height: 100%;
+  border-radius: inherit;
+  background: var(--chart-color);
+}
+.chart-axis {
+  display: flex;
+  justify-content: space-between;
+  margin-inline: calc(var(--chart-label-width) + .5rem) calc(var(--chart-value-width) + .5rem);
+  color: var(--site-muted);
+  font-size: .72rem;
+  white-space: nowrap;
+}
+.benchmark-chart .chart-result {
+  margin-top: .75rem;
+  padding-top: .6rem;
+  border-top: 1px solid var(--site-border);
+  color: var(--site-ink);
+}
+@media (max-width: 420px) {
+  .benchmark-chart {
+    --chart-label-width: 7rem;
+    --chart-value-width: 4.8rem;
+  }
+}

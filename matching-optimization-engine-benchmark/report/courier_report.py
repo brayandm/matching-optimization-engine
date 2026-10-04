@@ -182,7 +182,7 @@ def write_report(output, source, rows, cases, meta):
     site_header = next(line for line in site_source.read_text(encoding="utf-8").splitlines()
                        if 'data-site-page="benchmarks"' in line)
     scale_intro = (
-        '<p><a href="scale.html">Regional matching benchmarks</a>'
+        '<p><a href="scale.html">Matching at scale</a>'
         ' · Separate results for simple pairs and grouped MIP routes.</p>'
         '<h2>Multicity benchmark</h2>'
         if (output / "scale.html").is_file()

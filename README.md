@@ -1179,13 +1179,13 @@ The replay shows fleet and timing metrics by worker zone. The
 [delivery model](https://brayandm.github.io/matching-optimization-engine/benchmarks/replay/model.html)
 describes the synthetic workload, node and index design, and route filters.
 
-## Regional matching benchmarks
+## Matching at scale
 
 The [benchmark results](https://brayandm.github.io/matching-optimization-engine/benchmarks/)
 measure indexed lookups and dispatch for one million nodes spread evenly
 across a single H3 region. Eight workers match couriers and orders within
 each cell. Increase the population to test higher density in the same region.
-The [benchmark module](matching-optimization-engine-benchmark/README.md#regional-matching-benchmarks)
+The [benchmark module](matching-optimization-engine-benchmark/README.md#matching-at-scale)
 documents the commands for pairs and grouped MIP routes.
 
 ## Try a local development build

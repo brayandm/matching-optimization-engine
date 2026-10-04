@@ -147,14 +147,14 @@ def main():
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Regional matching benchmarks · Matching Optimization Engine</title>
+  <title>Matching at scale · Matching Optimization Engine</title>
   <link rel="stylesheet" href="../style.css">
   <link rel="stylesheet" href="../site-nav.css">
 </head>
 <body>
 {header}
   <main class="container benchmark-results">
-    <h1 class="page-title">Regional matching benchmarks</h1>
+    <h1 class="page-title">Matching at scale</h1>
     <p>Six solvers match 500,000 couriers and 500,000 orders spread evenly across 6,211 contiguous H3 cells
       covering about 4,406 km². Increase the population per side to test higher density in the same region.</p>
     <p><a href="#pairs">Simple pairs</a> · <a href="#mip">Grouped MIP</a> ·

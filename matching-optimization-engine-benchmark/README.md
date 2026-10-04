@@ -1,6 +1,6 @@
 # Matching Optimization Engine benchmarks
 
-## Regional matching benchmarks
+## Matching at scale
 
 Each trial indexes 500,000 synthetic couriers and 500,000 synthetic orders
 in one contiguous H3 resolution 8 disk of radius 45. Its 6,211 cells cover

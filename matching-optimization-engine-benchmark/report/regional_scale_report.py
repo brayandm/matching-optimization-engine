@@ -114,32 +114,40 @@ CHARTS = (
         "latency",
     ),
     (
-        "pending",
-        "Orders left unassigned",
-        "Orders still unassigned at midnight, out of the same starting population.",
+        "last_delivery_s",
+        "Time to last delivery",
+        "Simulated time from the start of the day through the last completed delivery.",
+        "h",
+        "latency",
+        3600,
+    ),
+    (
+        "completed_after_midnight",
+        "Orders delivered after midnight",
+        "Deliveries completed during closeout, including any regular routes still in progress at midnight.",
         "",
         "coverage",
     ),
     (
-        "route_cost_s",
-        "Total route cost",
-        "Sum of modeled courier time for all accepted routes, including travel, pickup wait, and handoffs.",
+        "total_courier_s",
+        "Total courier time",
+        "Modeled time spent on delivery routes and reserve trips back to base.",
         "h",
         "dispatch",
         3600,
     ),
     (
         "cell_mean_cost_s",
-        "Mean route cost per cell",
-        "Total route cost divided by all service cells, including cells with zero accepted routes.",
+        "Mean courier time per cell",
+        "Total courier time divided by the number of service cells.",
         "h",
         "latency",
         3600,
     ),
     (
         "order_mean_cost_s",
-        "Mean route cost per assigned order",
-        "Courier time divided by assigned orders. Use this with coverage to compare efficiency.",
+        "Mean courier time per delivered order",
+        "Total courier time divided by the same number of completed orders for every solver.",
         "min",
         "coverage",
         60,
@@ -152,6 +160,12 @@ def read_suite(file_name, expected_count):
         rows = list(csv.DictReader(source))
     if len(rows) != expected_count or len({row["solver"] for row in rows}) != expected_count:
         raise ValueError(f"Incomplete results in {file_name}")
+    for row in rows:
+        completed = int(row["completed"])
+        by_midnight = int(row["completed_by_midnight"])
+        if completed != int(row["orders"]) or not 0 <= by_midnight <= completed:
+            raise ValueError(f"Incomplete deliveries for {row['solver']}")
+        row["completed_after_midnight"] = completed - by_midnight
     return rows
 
 
@@ -159,16 +173,13 @@ def render_suite(rows, file_name, title, description):
     result_rows = []
     for row in rows:
         solver = escape(SOLVER_NAMES[row["solver"]])
-        assigned = int(row["assigned"])
-        pending = int(row["pending"])
-        if assigned + pending != int(row["orders"]):
-            raise ValueError(f"Unaccounted orders for {solver}")
         result_rows.append(
-            f'<tr><th scope="row">{solver}</th><td>{assigned:,}</td>'
-            f'<td>{pending:,}</td><td>{int(row["pooled_routes"]):,}</td>'
-            f'<td>{int(row["unsolved_batches"]):,}</td><td>{float(row["dispatch_s"]):.2f}</td>'
-            f'<td>{float(row["solve_p95_ms"]):.2f}</td>'
-            f'<td>{hours(int(row["route_cost_s"]))}</td>'
+            f'<tr><th scope="row">{solver}</th><td>{int(row["completed"]):,}</td>'
+            f'<td>{int(row["completed_after_midnight"]):,}</td><td>{int(row["pooled_routes"]):,}</td>'
+            f'<td>{float(row["dispatch_s"]):.2f}</td><td>{float(row["solve_p95_ms"]):.2f}</td>'
+            f'<td>{hours(float(row["last_delivery_s"]))}</td>'
+            f'<td>{hours(int(row["total_courier_s"]))}</td>'
+            f'<td>{hours(int(row["reserve_return_s"]))}</td>'
             f'<td>{hours(float(row["cell_mean_cost_s"]))}</td>'
             f'<td>{order_cost_label(row)}</td></tr>'
         )
@@ -183,11 +194,12 @@ def render_suite(rows, file_name, title, description):
       <p><a href="scale-{file_name}">Download CSV</a></p>
       <div class="table-scroll" tabindex="0" role="region" aria-label="{title} results">
         <table>
-          <thead><tr><th scope="col">Solver</th><th scope="col">Assigned</th>
-            <th scope="col">Unassigned</th><th scope="col">Pooled routes</th>
-            <th scope="col">Unsolved batches</th><th scope="col">Simulation (s)</th>
-            <th scope="col">P95 solve (ms)</th><th scope="col">Total cost (h)</th>
-            <th scope="col">Mean cost/cell (h)</th><th scope="col">Mean cost/order (min)</th></tr></thead>
+          <thead><tr><th scope="col">Solver</th><th scope="col">Delivered</th>
+            <th scope="col">After midnight</th><th scope="col">Pooled routes</th>
+            <th scope="col">Simulation (s)</th><th scope="col">P95 solve (ms)</th>
+            <th scope="col">Last delivery (h)</th><th scope="col">Courier time (h)</th>
+            <th scope="col">Reserve returns (h)</th><th scope="col">Mean per cell (h)</th>
+            <th scope="col">Mean per order (min)</th></tr></thead>
           <tbody>{''.join(result_rows)}</tbody>
         </table>
       </div>
@@ -196,86 +208,57 @@ def render_suite(rows, file_name, title, description):
 
 
 def order_cost_label(row):
-    return f'{float(row["order_mean_cost_s"]) / 60:,.3f}' if row["order_mean_cost_s"] else "—"
+    return f'{float(row["order_mean_cost_s"]) / 60:,.3f}'
 
 
 def render_comparison(pairs, mip):
-    def finding(rows, label):
-        covered = max(int(row["assigned"]) for row in rows)
-        eligible = [row for row in rows if row["order_mean_cost_s"]]
-        if not eligible:
-            return f"<p><strong>{label}.</strong> No orders were assigned.</p>"
-        best = min(float(row["order_mean_cost_s"]) for row in eligible)
-        efficient = [row for row in eligible if float(row["order_mean_cost_s"]) == best]
-        winners = " and ".join(SOLVER_NAMES[row["solver"]] for row in efficient)
-        coverage_winners = " and ".join(
-            SOLVER_NAMES[row["solver"]] for row in rows if int(row["assigned"]) == covered
-        )
-        if winners == coverage_winners:
-            return (
-                f"<p><strong>{label}.</strong> {winners} reached the highest coverage "
-                f"({covered:,} assigned) and used the least courier time per assigned order "
-                f"({order_cost_label(efficient[0])} min).</p>"
-            )
-        return (
-            f"<p><strong>{label}.</strong> {winners} had the lowest cost per assigned order "
-            f"({order_cost_label(efficient[0])} min). "
-            f"{coverage_winners} reached the highest coverage ({covered:,} assigned).</p>"
-        )
+    def lowest_cost(rows):
+        best = min(int(row["total_courier_s"]) for row in rows)
+        names = " and ".join(SOLVER_NAMES[row["solver"]] for row in rows if int(row["total_courier_s"]) == best)
+        return names, best
 
+    pair_winner, pair_time = lowest_cost(pairs)
+    mip_winner, mip_time = lowest_cost(mip)
     rows = pairs + mip
-    leaders = [row for row in rows if row["order_mean_cost_s"]]
-    result = ""
-    if leaders:
-        best = min(float(row["order_mean_cost_s"]) for row in leaders)
-        winners = [row for row in leaders if float(row["order_mean_cost_s"]) == best]
-        names = " and ".join(SOLVER_NAMES[row["solver"]] for row in winners)
-        lowest_total = min(int(row["route_cost_s"]) for row in leaders)
-        total_names = " and ".join(
-            SOLVER_NAMES[row["solver"]] for row in leaders if int(row["route_cost_s"]) == lowest_total
-        )
-        result = (
-            f"<p><strong>Across all six solvers.</strong> {names} used the least modeled courier time "
-            f"per assigned order ({order_cost_label(winners[0])} min). "
-            f"{total_names} recorded the lowest total route cost at {hours(lowest_total)} h. "
-            "The routes available to MIP can include multiple orders, so this result compares the "
-            "dispatch strategies as a whole.</p>"
-        )
-        pair_costs = [float(row["order_mean_cost_s"]) for row in pairs if row["order_mean_cost_s"]]
-        if pair_costs and best < min(pair_costs):
-            savings = 1 - best / min(pair_costs)
-            result += (
-                f"<p>The lowest cost across both suites was {savings:.1%} below the lowest "
-                "pair-only cost per assigned order.</p>"
-            )
+    overall_winner, overall_time = lowest_cost(rows)
+    fastest = min(rows, key=lambda row: float(row["last_delivery_s"]))
+    savings = (
+        f"<p>{mip_winner} used {1 - mip_time / pair_time:.2%} less courier time "
+        f"than {pair_winner}, with the same number of completed deliveries.</p>"
+        if mip_time < pair_time
+        else ""
+    )
     totals = "".join(
         f'<tr><th scope="row">{SOLVER_NAMES[row["solver"]]}</th>'
-        f'<td>{int(row["assigned"]) / int(row["orders"]):.2%}</td>'
-        f'<td>{hours(int(row["route_cost_s"]))}</td>'
+        f'<td>{int(row["completed"]):,}</td>'
+        f'<td>{hours(int(row["total_courier_s"]))}</td>'
         f'<td>{hours(float(row["cell_mean_cost_s"]))}</td>'
-        f'<td>{order_cost_label(row)}</td></tr>'
+        f'<td>{order_cost_label(row)}</td>'
+        f'<td>{hours(float(row["last_delivery_s"]))}</td></tr>'
         for row in rows
     )
     return f"""
     <section id="comparison" aria-labelledby="comparison-title">
-      <h2 id="comparison-title">Cost and coverage comparison</h2>
-      <p>Total and per-cell costs show how many courier hours the simulated day consumed.
-        A solver can spend fewer hours by leaving more orders unassigned, so compare those costs
-        alongside coverage and minutes per assigned order.</p>
-      <div class="table-scroll" tabindex="0" role="region" aria-label="All solvers by cost and coverage">
+      <h2 id="comparison-title">Final comparison</h2>
+      <p>Every solver delivered the full workload. Total courier time measures the work spent
+        on deliveries and reserve returns. Time to last delivery measures when the final customer
+        received their order.</p>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="All solvers by cost and completion time">
         <table>
-          <thead><tr><th scope="col">Solver</th><th scope="col">Assigned (%)</th>
-            <th scope="col">Total cost (h)</th><th scope="col">Mean cost/cell (h)</th>
-            <th scope="col">Mean cost/order (min)</th></tr></thead>
+          <thead><tr><th scope="col">Solver</th><th scope="col">Delivered</th>
+            <th scope="col">Courier time (h)</th><th scope="col">Mean per cell (h)</th>
+            <th scope="col">Mean per order (min)</th><th scope="col">Last delivery (h)</th></tr></thead>
           <tbody>{totals}</tbody>
         </table>
       </div>
-      {finding(pairs, "Simple pairs")}
-      {finding(mip, "Grouped MIP")}
-      {result}
+      <p><strong>Simple pairs.</strong> {pair_winner} used the least courier time at {hours(pair_time)} h.</p>
+      <p><strong>Grouped MIP.</strong> {mip_winner} used the least courier time at {hours(mip_time)} h.</p>
+      <p><strong>Across both families.</strong> {overall_winner} used the least courier time
+        at {hours(overall_time)} h. {SOLVER_NAMES[fastest["solver"]]} completed the last delivery
+        earliest at {hours(float(fastest["last_delivery_s"]))} h after the start of the day.</p>
+      {savings}
     </section>
 """
-
 
 
 def main():
@@ -284,7 +267,7 @@ def main():
     pair_rows = read_suite("pairs.csv", 3)
     mip_rows = read_suite("mip.csv", 3)
     rows = pair_rows + mip_rows
-    for field in ("orders", "couriers", "workers", "cells", "round_ms", "seed", "workload_sha256"):
+    for field in ("orders", "couriers", "reserve_couriers", "workers", "cells", "round_ms", "seed", "workload_sha256"):
         if len({row[field] for row in rows}) != 1:
             raise ValueError(f"Trial inputs differ in {field}")
     workload = rows[0]
@@ -315,9 +298,11 @@ def main():
     <p>Six solvers dispatch the same simulated day with {int(workload["orders"]):,} orders,
       {int(workload["couriers"]):,} courier shifts, and {int(workload["cells"]):,} contiguous H3 cells.
       Orders appear throughout the day, with lunch and dinner peaks. Couriers can start a new route
-      after their previous one finishes while their shift is still active.</p>
+      after their previous one finishes while their shift is still active. At midnight,
+      {int(workload["reserve_couriers"]):,} reserve couriers become available to clear unfinished demand.
+      Every run ends after the final delivery.</p>
     <p><a href="#pairs">Simple pairs</a> · <a href="#mip">Grouped MIP</a> ·
-      <a href="#comparison">Cost and coverage</a> · <a href="replay/model.html">Delivery model</a></p>
+      <a href="#comparison">Final comparison</a> · <a href="replay/model.html">Delivery model</a></p>
 {pairs}{mip}
     <section aria-labelledby="methodology">
       <h2 id="methodology">Methodology</h2>
@@ -326,15 +311,15 @@ def main():
         rotate through their geographic zones, propose routes in parallel, and claim them in worker order.
         The report checks a fingerprint of all scheduled inputs across the six trials.</p>
       <p>Order preparation takes 5–30 simulated minutes. The same route planner, nearby-cell searches, and
-        wait and detour rules apply to both families. Each solver call has a 100 ms budget. Orders assigned
-        before midnight count toward coverage and route cost, including routes that finish after midnight.
-        Each solver has one measured trial.</p>
+        wait and detour rules apply to both families. Each solver call has a 100 ms budget. At midnight, six
+        reserve couriers per cell begin serving the backlog under the same solver and routing rules.
+        Regular couriers finish routes already in progress. Reserve couriers return to their base cell after each
+        route. The time of an order’s drop-off determines whether it was delivered before or after midnight.</p>
       <p>Chart labels use ~ for rounded durations. The tables and CSV retain finer precision.</p>
-      <p>Route cost is modeled courier time from assignment to the final drop-off, including travel,
-        pickup waits and handoffs. The reported costs use route durations before applying order priorities.
-        An entire route contributes once to the total, even if it serves several orders.
-        Mean cost per cell divides by all service cells. Mean cost per order divides by assigned orders.
-        Simulation time and solve P95 measure actual computer time.</p>
+      <p>Total courier time sums modeled route durations and reserve returns to base, including the final return.
+        Route durations include travel, pickup waits, and handoffs. A pooled route contributes its duration once.
+        Mean courier time per cell divides by all service cells. Mean courier time per order divides by completed
+        deliveries. Simulation time and solve P95 use actual computer time. Each solver has one measured trial.</p>
       <p>The synthetic workload has {int(workload["orders"]) / int(workload["couriers"]):g} orders per scheduled shift.
         The default load keeps the Barcelona example’s ratio and scales both counts by ten.
         Glovo publishes monthly courier counts across its markets and

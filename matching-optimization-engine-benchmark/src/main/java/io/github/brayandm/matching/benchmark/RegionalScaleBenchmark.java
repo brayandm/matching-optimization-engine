@@ -11,6 +11,8 @@ import java.util.Locale;
 
 final class RegionalScaleBenchmark {
   private static final int ROUND_MILLIS = 1_000;
+  private static final int RESERVE_PER_CELL = 6;
+  private static final long SEED = 0;
 
   private RegionalScaleBenchmark() {}
 
@@ -22,14 +24,15 @@ final class RegionalScaleBenchmark {
       throw new IllegalArgumentException("Expected positive order and courier counts");
     }
     var defaults = BarcelonaDay.Config.parse(new String[0]);
-    var map = BarcelonaMap.regional(defaults.workers());
+    var map = BarcelonaMap.regional(defaults.workers(), SEED);
     var output =
         Path.of("build/reports/regional-scale/" + suite.name().toLowerCase(Locale.ROOT) + ".csv");
     Files.createDirectories(output.getParent());
     try (var csv = Files.newBufferedWriter(output)) {
       csv.write(
-          "solver,couriers,orders,workers,dispatch_s,assigned,pending,pooled_routes,unsolved_batches,"
-              + "solve_p95_ms,cells,round_ms,seed,workload_sha256,route_cost_s,cell_mean_cost_s,order_mean_cost_s\n");
+          "solver,couriers,orders,workers,dispatch_s,completed,completed_by_midnight,pooled_routes,"
+              + "unsolved_batches,solve_p95_ms,cells,round_ms,seed,workload_sha256,"
+              + "total_courier_s,cell_mean_cost_s,order_mean_cost_s,reserve_couriers,reserve_return_s,last_delivery_s\n");
       for (var solver : suite.solvers) {
         var config =
             new BarcelonaDay.Config(
@@ -39,11 +42,12 @@ final class RegionalScaleBenchmark {
                 suite.maxOrders,
                 defaults.expandBeforeReadySeconds(),
                 defaults.limitMs(),
-                defaults.seed(),
+                SEED,
                 solver,
                 defaults.output());
-        var recording = new BarcelonaDay(config, map).run(ROUND_MILLIS);
-        var row = summarize(recording, config, map.cells().size());
+        var completion =
+            new BarcelonaDay(config, map, RESERVE_PER_CELL).runToCompletion(ROUND_MILLIS);
+        var row = summarize(completion, config, map.cells().size());
         csv.write(row);
         csv.flush();
         System.out.print(row);
@@ -51,9 +55,18 @@ final class RegionalScaleBenchmark {
     }
   }
 
-  private static String summarize(BarcelonaDay.Recording day, BarcelonaDay.Config config, int cells)
-      throws Exception {
-    long totalCost = day.routes().stream().mapToLong(BarcelonaRoutes.Route::cost).sum();
+  private static String summarize(
+      BarcelonaDay.Completion completion, BarcelonaDay.Config config, int cells) throws Exception {
+    var day = completion.recording();
+    long totalCost =
+        day.routes().stream().mapToLong(BarcelonaRoutes.Route::cost).sum()
+            + completion.reserveReturnSeconds();
+    // Count each order at its own drop-off, including routes that cross midnight.
+    long completedByMidnight =
+        day.routes().stream()
+            .flatMap(route -> route.stops().stream())
+            .filter(stop -> stop.kind().equals("DROP_OFF") && stop.departure() <= BarcelonaDay.DAY)
+            .count();
     long pooled = day.routes().stream().filter(route -> route.orders().size() > 1).count();
     long unsolved =
         day.dispatches().stream().filter(batch -> batch.status().equals("NOT_SOLVED")).count();
@@ -67,14 +80,14 @@ final class RegionalScaleBenchmark {
         solveMillis.length == 0 ? 0 : solveMillis[(int) Math.ceil(solveMillis.length * .95) - 1];
     return String.format(
         Locale.ROOT,
-        "%s,%d,%d,%d,%.3f,%d,%d,%d,%d,%.2f,%d,%d,%d,%s,%d,%.6f,%s%n",
+        "%s,%d,%d,%d,%.3f,%d,%d,%d,%d,%.2f,%d,%d,%d,%s,%d,%.6f,%.6f,%d,%d,%.3f%n",
         day.solver(),
         config.couriers(),
         config.orders(),
         config.workers(),
         day.wallSeconds(),
-        day.acceptedOrders(),
-        day.pendingOrders(),
+        completion.completedOrders(),
+        completedByMidnight,
         pooled,
         unsolved,
         p95,
@@ -84,9 +97,10 @@ final class RegionalScaleBenchmark {
         fingerprint(day),
         totalCost,
         (double) totalCost / cells,
-        day.acceptedOrders() == 0
-            ? ""
-            : String.format(Locale.ROOT, "%.6f", (double) totalCost / day.acceptedOrders()));
+        (double) totalCost / completion.completedOrders(),
+        day.couriers().size() - config.couriers(),
+        completion.reserveReturnSeconds(),
+        day.routes().stream().mapToDouble(BarcelonaRoutes.Route::finished).max().orElseThrow());
   }
 
   private static String fingerprint(BarcelonaDay.Recording day) throws Exception {

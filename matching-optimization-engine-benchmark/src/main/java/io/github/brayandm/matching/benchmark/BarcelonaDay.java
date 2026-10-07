@@ -68,16 +68,22 @@ final class BarcelonaDay {
   private final PriorityQueue<Route> finishing =
       new PriorityQueue<>(
           Comparator.comparingDouble(Route::finished).thenComparingInt(Route::courier));
+  private final PriorityQueue<ReserveReturn> returning =
+      new PriorityQueue<>(
+          Comparator.comparingDouble(ReserveReturn::at).thenComparingInt(ReserveReturn::courier));
+  private int completedOrders;
+  private long reserveReturnSeconds;
+  private double lastAssignment;
   private final List<Route> routes = new ArrayList<>();
   private final List<Dispatch> dispatches = new ArrayList<>();
   private final List<RoundOverrun> roundOverruns = new ArrayList<>();
   private final Set<Integer> claimedOrders = new HashSet<>();
 
   BarcelonaDay(Config config) throws IOException {
-    this(config, new BarcelonaMap(config.workers()));
+    this(config, new BarcelonaMap(config.workers()), 0);
   }
 
-  BarcelonaDay(Config config, BarcelonaMap map) {
+  BarcelonaDay(Config config, BarcelonaMap map, int reservePerCell) {
     this.map = map;
     this.config = config;
     planner = new BarcelonaRoutes(config.seed());
@@ -85,8 +91,23 @@ final class BarcelonaDay {
     engine.createRightHashIndex("cell", Order::cell);
     var random = new SplittableRandom(config.seed());
     var courierRandom = random.split();
-    fleet =
-        IntStream.range(0, config.couriers()).mapToObj(id -> profile(id, courierRandom)).toList();
+    var profiles = new ArrayList<Profile>();
+    for (int id = 0; id < config.couriers(); id++) profiles.add(profile(id, courierRandom));
+    var reserveRandom = new SplittableRandom(config.seed());
+    for (var cell : map.cells()) {
+      for (int index = 0; index < reservePerCell; index++) {
+        profiles.add(
+            new Profile(
+                profiles.size(),
+                DAY,
+                Integer.MAX_VALUE,
+                cell.id(),
+                cell.zone(),
+                cell.sample(reserveRandom),
+                14 + 5 * reserveRandom.nextInt(3)));
+      }
+    }
+    fleet = List.copyOf(profiles);
     demand = IntStream.range(0, config.orders()).mapToObj(id -> order(id, random)).toList();
   }
 
@@ -111,10 +132,18 @@ final class BarcelonaDay {
   }
 
   Recording run() throws Exception {
-    return run(0);
+    return run(0, false);
   }
 
-  Recording run(int fixedRoundMillis) throws Exception {
+  Completion runToCompletion(int fixedRoundMillis) throws Exception {
+    var recording = run(fixedRoundMillis, true);
+    if (completedOrders != demand.size() || recording.pendingOrders() != 0) {
+      throw new IllegalStateException("The benchmark must complete every order");
+    }
+    return new Completion(recording, completedOrders, reserveReturnSeconds);
+  }
+
+  private Recording run(int fixedRoundMillis, boolean closeOut) throws Exception {
     var logins =
         new ArrayDeque<>(fleet.stream().sorted(Comparator.comparingInt(Profile::start)).toList());
     var logouts =
@@ -132,9 +161,15 @@ final class BarcelonaDay {
     long started = System.nanoTime();
     try {
       long nowMillis = 0;
-      for (long round = 0; nowMillis < DAY * 1_000L; round++) {
+      for (long round = 0;
+          nowMillis < DAY * 1_000L
+              || (closeOut && (!arrivals.isEmpty() || !pending.isEmpty() || !finishing.isEmpty()));
+          round++) {
         double now = nowMillis / 1_000.0;
         releaseCouriers(now);
+        if (closeOut && !pending.isEmpty() && now - Math.max(DAY, lastAssignment) > 3 * 3600) {
+          throw new IllegalStateException("No assignment during three hours of reserve dispatch");
+        }
         while (!logouts.isEmpty() && logouts.peek().end() <= now) logout(logouts.remove().id());
         while (!logins.isEmpty() && logins.peek().start() <= now) {
           var profile = logins.remove();
@@ -427,6 +462,7 @@ final class BarcelonaDay {
       if (!busy.add(route.courier()) || free.remove(route.courier()) == null) {
         throw new IllegalStateException("Duplicate active courier " + route.courier());
       }
+      lastAssignment = now;
       references.add(routes.size());
       routes.add(route);
       finishing.add(route);
@@ -461,10 +497,24 @@ final class BarcelonaDay {
       var route = finishing.remove();
       var profile = fleet.get(route.courier());
       busy.remove(route.courier());
-      if (profile.end() > now) {
-        var last = route.stops().getLast();
+      completedOrders += route.orders().size();
+      var last = route.stops().getLast();
+      if (profile.id() >= config.couriers()) {
+        int travel =
+            planner.travelSeconds(
+                planner.distance(last.point(), profile.origin()),
+                profile.speedKmh(),
+                route.finished(),
+                BarcelonaRoutes.legKey(last.point(), profile.origin()));
+        reserveReturnSeconds += travel;
+        returning.add(new ReserveReturn(route.finished() + travel, profile.id()));
+      } else if (profile.end() > now) {
         login(profile, demand.get(last.order()).dropOffCell(), last.point());
       }
+    }
+    while (!returning.isEmpty() && returning.peek().at() <= now) {
+      var profile = fleet.get(returning.remove().courier());
+      login(profile, profile.startCell(), profile.origin());
     }
   }
 
@@ -613,6 +663,10 @@ final class BarcelonaDay {
       MatchingResult<Integer, Integer, Integer> result) {}
 
   private record Outcome(Proposal proposal, List<Route> accepted, int conflicts) {}
+
+  record Completion(Recording recording, int completedOrders, long reserveReturnSeconds) {}
+
+  private record ReserveReturn(double at, int courier) {}
 
   private record RecordedCell(String id, int zone, Point point, List<Point> boundary) {}
 

@@ -129,6 +129,10 @@ final class BarcelonaRoutes {
     return from.manhattan(to);
   }
 
+  static long legKey(Point origin, Point destination) {
+    return ((long) origin.hashCode() << 32) ^ Integer.toUnsignedLong(destination.hashCode());
+  }
+
   int travelSeconds(long meters, int speedKmh, double departure, long legKey) {
     int hour = (int) (departure / 3_600) % 24;
     boolean peak =
@@ -174,8 +178,7 @@ final class BarcelonaRoutes {
           var origin = points.get(from);
           var destination = points.get(to);
           distances[from][to] = distance(origin, destination);
-          legKeys[from][to] =
-              ((long) origin.hashCode() << 32) ^ Integer.toUnsignedLong(destination.hashCode());
+          legKeys[from][to] = legKey(origin, destination);
         }
       }
       for (int i = 0; i < orders.size(); i++) {

@@ -265,15 +265,21 @@ class BarcelonaDayTest {
 
   @Test
   void reusesRegionalDemandAndShiftsAcrossSolverFamilies() throws Exception {
-    var map = BarcelonaMap.regional(8);
+    var map = BarcelonaMap.regional(8, 0);
     var pairs =
         new BarcelonaDay.Config(
-            500, 140, 8, 1, 300, 100, 4271, AlgorithmPolicy.HOPCROFT_KARP, Path.of("unused"));
+            500, 12, 8, 1, 300, 100, 0, AlgorithmPolicy.HOPCROFT_KARP, Path.of("unused"));
     var grouped =
         new BarcelonaDay.Config(
-            500, 140, 8, 3, 300, 100, 4271, AlgorithmPolicy.CP_SAT, Path.of("unused"));
-    var pairDay = new BarcelonaDay(pairs, map).run(1_000);
-    var groupedDay = new BarcelonaDay(grouped, map).run(1_000);
+            500, 12, 8, 3, 300, 100, 0, AlgorithmPolicy.CP_SAT, Path.of("unused"));
+    var pairRun = new BarcelonaDay(pairs, map, 1).runToCompletion(1_000);
+    var groupedRun = new BarcelonaDay(grouped, map, 1).runToCompletion(1_000);
+    var pairDay = pairRun.recording();
+    var groupedDay = groupedRun.recording();
+    assertEquals(500, pairRun.completedOrders());
+    assertEquals(500, groupedRun.completedOrders());
+    assertTrue(pairRun.reserveReturnSeconds() > 0);
+    assertTrue(groupedRun.reserveReturnSeconds() > 0);
 
     assertEquals(271, map.cells().size());
     assertEquals(pairDay.orders(), groupedDay.orders());
@@ -282,7 +288,8 @@ class BarcelonaDayTest {
     for (var day : List.of(pairDay, groupedDay)) {
       assertEquals(1_000, day.minRoundMillis());
       assertEquals(day.orders().size(), day.acceptedOrders() + day.pendingOrders());
-      assertTrue(day.acceptedOrders() > 0);
+      assertEquals(0, day.pendingOrders());
+      assertTrue(day.duration() > BarcelonaDay.DAY);
       day.routes()
           .forEach(
               route -> {

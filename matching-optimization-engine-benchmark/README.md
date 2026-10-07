@@ -8,13 +8,19 @@ origins are sampled evenly across the region. The arrival profile has lunch
 and dinner peaks. Orders take 5–30 simulated minutes to prepare, and couriers
 return to the available pool when they complete a route during their shift.
 
-All solvers receive the same input seed, fleet, and orders, verified by a
+All solvers receive seed `0` and the same orders and shifts, verified by a
 workload fingerprint. Eight workers propose routes in parallel and claim in
 worker order at fixed one-second simulated intervals. The model shares
 the routing and dispatch rules of the Barcelona example. The synthetic workload
-uses 24 orders per scheduled shift. Glovo publishes monthly courier counts across
+uses 24 orders per regular shift. Glovo publishes monthly courier counts across
 its markets, which cannot establish the daily ratio for this region.
 [Glovo fleet figures](https://about.glovoapp.com/)
+
+At midnight, six reserve couriers per cell start to clear the backlog.
+Regular couriers finish routes in progress. Reserve couriers return to their
+base after each route, spending simulated time on the return trip. All solvers
+continue under the same rules until every order has been delivered. The report
+rejects results with incomplete deliveries.
 
 ### Simple pair assignments
 
@@ -40,12 +46,12 @@ The two tasks produce `pairs.csv` and `mip.csv` in
 `-PscaleOrders=5000 -PscaleCouriers=500` for a shorter run, and use the same
 parameters for both suites. Set `-PcourierHeap=4g` to change the heap limit.
 
-Route cost sums the modeled duration of accepted routes, including travel,
-pickup waits and handoffs. Mean cost per cell uses all service cells as
-the denominator. Mean cost per order divides by assigned orders. The
-comparison reports all three alongside coverage at midnight. Routes can
-finish after midnight if they start before it. Solve P95 measures matching
-calls with candidates. It uses actual computer time.
+Total courier time sums modeled route durations and reserve returns to base.
+Route durations include travel, pickup waits and handoffs. Mean courier time per
+cell uses all service cells as the denominator, and mean time per order divides
+by completed deliveries. The comparison also shows deliveries after midnight
+and elapsed time to the last delivery. Solve P95 measures matching calls with
+candidates using actual computer time.
 
 Generate the report, charts, and downloadable CSV files with
 `python3 matching-optimization-engine-benchmark/report/regional_scale_report.py`

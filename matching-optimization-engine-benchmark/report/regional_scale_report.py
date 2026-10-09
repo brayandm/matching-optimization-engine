@@ -82,7 +82,7 @@ def render_chart(rows, key, title, explanation, unit, chart_type, divisor=1):
     else:
         lead = f"{leaders} recorded the lowest value at {compact}."
     return f"""
-      <figure class="benchmark-chart chart-{chart_type}">
+      <figure class="benchmark-chart chart-{chart_type}{' chart-lollipop' if key == 'last_delivery_s' else ''}">
         <figcaption>
           <h3>{title}</h3>
           <p>{explanation}</p>
@@ -122,13 +122,6 @@ CHARTS = (
         3600,
     ),
     (
-        "completed_after_midnight",
-        "Orders delivered after midnight",
-        "Deliveries completed during closeout, including any regular routes still in progress at midnight.",
-        "",
-        "coverage",
-    ),
-    (
         "total_courier_s",
         "Total courier time",
         "Modeled time spent on delivery routes and reserve trips back to base.",
@@ -136,23 +129,77 @@ CHARTS = (
         "dispatch",
         3600,
     ),
-    (
-        "cell_mean_cost_s",
-        "Mean courier time per cell",
-        "Total courier time divided by the number of service cells.",
-        "h",
-        "latency",
-        3600,
-    ),
-    (
-        "order_mean_cost_s",
-        "Mean courier time per delivered order",
-        "Total courier time divided by the same number of completed orders for every solver.",
-        "min",
-        "coverage",
-        60,
-    ),
+
 )
+
+
+def render_delivery_split(rows):
+    marks = []
+    for row in rows:
+        completed = int(row["completed"])
+        before = int(row["completed_by_midnight"])
+        after = completed - before
+        solver = escape(SOLVER_NAMES[row["solver"]])
+        marks.append(
+            f'<li><span>{solver}</span><span class="split-track" aria-hidden="true">'
+            f'<span style="--before-width: {100 * before / completed:.4f}%"></span></span>'
+            f'<strong>{before / completed:.1%}</strong>'
+            f'<span class="split-counts">{before:,} before · {after:,} after</span></li>'
+        )
+    return f"""
+      <figure class="benchmark-chart chart-coverage delivery-split">
+        <figcaption>
+          <h3>Delivery completion at midnight</h3>
+          <p>Each bar represents the full workload. The split shows how much was delivered
+            during the regular day and how much was completed during closeout.</p>
+        </figcaption>
+        <div class="split-key"><span>By midnight</span><span class="after">After midnight</span></div>
+        <ul class="chart-rows">{''.join(marks)}</ul>
+      </figure>"""
+
+
+def render_tradeoff(pairs, mip):
+    rows = pairs + mip
+    cost_limit = ceil(max(int(row["total_courier_s"]) for row in rows) / 36_000_000) * 10_000
+    midnight_origin = all(float(row["last_delivery_s"]) >= 86400 for row in rows)
+    origin = 24 if midnight_origin else 0
+    finish_limit = max(
+        4, ceil(max(float(row["last_delivery_s"]) / 3600 - origin for row in rows) / 4) * 4
+    )
+    finish_heading = "Last delivery after midnight" if midnight_origin else "Elapsed time to last delivery"
+    finish_note = "Midnight is the origin of the finish scale." if midnight_origin else ""
+    marks = []
+    for family, group in (("pairs", pairs), ("mip", mip)):
+        for row in group:
+            cost = int(row["total_courier_s"]) / 3600
+            elapsed = float(row["last_delivery_s"]) / 3600
+            finish_position = (elapsed - origin) / finish_limit
+            solver = escape(SOLVER_NAMES[row["solver"]])
+            finish = chart_label(elapsed - origin, "h")
+            marks.append(
+                f'<li class="tradeoff-{family}"><span class="tradeoff-solver">{solver}</span>'
+                f'<span class="tradeoff-metric"><span class="tradeoff-track" aria-hidden="true">'
+                f'<span style="--mark: {100 * cost / cost_limit:.3f}%"></span></span>'
+                f'<strong>{chart_label(cost, "h")}</strong></span>'
+                f'<span class="tradeoff-metric"><span class="tradeoff-track" aria-hidden="true">'
+                f'<span style="--mark: {100 * finish_position:.3f}%"></span></span>'
+                f'<strong>{finish}</strong></span></li>'
+            )
+    return f"""
+      <figure class="benchmark-chart tradeoff">
+        <figcaption>
+          <h3>Labour versus finishing time</h3>
+          <p>Each row shows the same solver on two shared scales. Dots farther left indicate
+            less courier time or an earlier last delivery. {finish_note}</p>
+        </figcaption>
+        <div class="tradeoff-key"><span>Simple pairs</span><span>Grouped MIP</span></div>
+        <div class="tradeoff-head">
+          <span>Solver</span>
+          <span><strong>Total courier time</strong><small>0–{cost_limit:,} h</small></span>
+          <span><strong>{finish_heading}</strong><small>0–{finish_limit} h</small></span>
+        </div>
+        <ul class="tradeoff-rows">{''.join(marks)}</ul>
+      </figure>"""
 
 
 def read_suite(file_name, expected_count):
@@ -189,7 +236,7 @@ def render_suite(rows, file_name, title, description):
     <section id="{file_name.removesuffix('.csv')}">
       <h2>{title}</h2>
       <p>{description}</p>
-      <div class="benchmark-charts">{charts}
+      <div class="benchmark-charts">{render_delivery_split(rows)}{charts}
       </div>
       <p><a href="scale-{file_name}">Download CSV</a></p>
       <div class="table-scroll" tabindex="0" role="region" aria-label="{title} results">
@@ -222,6 +269,15 @@ def render_comparison(pairs, mip):
     rows = pairs + mip
     overall_winner, overall_time = lowest_cost(rows)
     fastest = min(rows, key=lambda row: float(row["last_delivery_s"]))
+    cheapest = min(rows, key=lambda row: int(row["total_courier_s"]))
+    finish_gap = float(cheapest["last_delivery_s"]) - float(fastest["last_delivery_s"])
+    tradeoff = (
+        f"<p>{SOLVER_NAMES[fastest['solver']]} finished {chart_label(finish_gap, 's')} earlier "
+        f"than {SOLVER_NAMES[cheapest['solver']]}, using "
+        f"{hours(int(fastest['total_courier_s']) - overall_time)} more courier hours.</p>"
+        if finish_gap > 0
+        else ""
+    )
     savings = (
         f"<p>{mip_winner} used {1 - mip_time / pair_time:.2%} less courier time "
         f"than {pair_winner}, with the same number of completed deliveries.</p>"
@@ -243,6 +299,7 @@ def render_comparison(pairs, mip):
       <p>Every solver delivered the full workload. Total courier time measures the work spent
         on deliveries and reserve returns. Time to last delivery measures when the final customer
         received their order.</p>
+{render_tradeoff(pairs, mip)}
       <div class="table-scroll" tabindex="0" role="region" aria-label="All solvers by cost and completion time">
         <table>
           <thead><tr><th scope="col">Solver</th><th scope="col">Delivered</th>
@@ -251,12 +308,19 @@ def render_comparison(pairs, mip):
           <tbody>{totals}</tbody>
         </table>
       </div>
+    </section>
+    <section id="conclusion" class="study-conclusion" aria-labelledby="conclusion-title">
+      <h2 id="conclusion-title">Conclusion</h2>
       <p><strong>Simple pairs.</strong> {pair_winner} used the least courier time at {hours(pair_time)} h.</p>
       <p><strong>Grouped MIP.</strong> {mip_winner} used the least courier time at {hours(mip_time)} h.</p>
       <p><strong>Across both families.</strong> {overall_winner} used the least courier time
         at {hours(overall_time)} h. {SOLVER_NAMES[fastest["solver"]]} completed the last delivery
         earliest at {hours(float(fastest["last_delivery_s"]))} h after the start of the day.</p>
-      {savings}
+      {savings}{tradeoff}
+      <p>These are results for one synthetic day and one seed. The two families search different
+        route sets because MIP can group deliveries. The comparison measures each solver together
+        with its dispatch strategy. The size of the gain may change with demand, shift coverage,
+        or the reserve policy.</p>
     </section>
 """
 
@@ -295,15 +359,18 @@ def main():
 {header}
   <main class="container benchmark-results">
     <h1 class="page-title">Matching at scale</h1>
+    <p class="study-question">How does allowing couriers to group deliveries change the labour needed
+      and the time of the last delivery when every solver must complete the same workload?</p>
     <p>Six solvers dispatch the same simulated day with {int(workload["orders"]):,} orders,
       {int(workload["couriers"]):,} courier shifts, and {int(workload["cells"]):,} contiguous H3 cells.
       Orders appear throughout the day, with lunch and dinner peaks. Couriers can start a new route
       after their previous one finishes while their shift is still active. At midnight,
       {int(workload["reserve_couriers"]):,} reserve couriers become available to clear unfinished demand.
       Every run ends after the final delivery.</p>
-    <p><a href="#pairs">Simple pairs</a> · <a href="#mip">Grouped MIP</a> ·
-      <a href="#comparison">Final comparison</a> · <a href="replay/model.html">Delivery model</a></p>
-{pairs}{mip}
+    <nav class="study-links" aria-label="Study sections">
+      <a href="#methodology">Methodology</a><a href="#pairs">Simple pairs</a><a href="#mip">Grouped MIP</a>
+      <a href="#comparison">Final comparison</a><a href="#conclusion">Conclusion</a>
+    </nav>
     <section aria-labelledby="methodology">
       <h2 id="methodology">Methodology</h2>
       <p>Every trial uses seed {workload["seed"]}, the same courier shifts, the same order locations and arrival
@@ -327,7 +394,7 @@ def main():
         order-to-courier ratio for this region. <a href="https://about.glovoapp.com/">Glovo fleet figures</a> ·
         <a href="https://about.glovoapp.com/algorithms/">Glovo dispatch model</a></p>
     </section>
-{comparison}
+{pairs}{mip}{comparison}
   </main>
 </body>
 </html>

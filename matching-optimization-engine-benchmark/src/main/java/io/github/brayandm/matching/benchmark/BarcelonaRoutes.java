@@ -29,11 +29,22 @@ final class BarcelonaRoutes {
       double now,
       int maxOrders,
       BiPredicate<Available, Order> inRange) {
+    return candidates(orders, couriers, now, maxOrders, inRange, NEAREST_COURIERS);
+  }
+
+  List<Route> candidates(
+      List<Order> orders,
+      List<Available> couriers,
+      double now,
+      int maxOrders,
+      BiPredicate<Available, Order> inRange,
+      int singleCourierLimit) {
     if (orders.size() > ORDER_LIMIT)
       throw new IllegalArgumentException("Too many orders in a batch");
     var result = new ArrayList<Route>();
     for (var order : orders) {
-      feasibleRoutes(couriers, List.of(order), now, inRange).forEach(result::add);
+      feasibleRoutes(couriers, List.of(order), now, inRange, singleCourierLimit)
+          .forEach(result::add);
     }
     var seen = new HashSet<List<Integer>>();
     if (maxOrders > 1) {
@@ -83,7 +94,7 @@ final class BarcelonaRoutes {
     var ids = orders.stream().map(Order::id).sorted().toList();
     if (seen.contains(ids)) return;
     var routes =
-        feasibleRoutes(couriers, orders, now, inRange)
+        feasibleRoutes(couriers, orders, now, inRange, NEAREST_COURIERS)
             .sorted(Comparator.comparingLong(Route::cost).thenComparingInt(Route::courier))
             .limit(2)
             .toList();
@@ -105,7 +116,8 @@ final class BarcelonaRoutes {
       List<Available> couriers,
       List<Order> orders,
       double now,
-      BiPredicate<Available, Order> inRange) {
+      BiPredicate<Available, Order> inRange,
+      int courierLimit) {
     return couriers.stream()
         .filter(courier -> orders.stream().allMatch(order -> inRange.test(courier, order)))
         .sorted(
@@ -118,7 +130,7 @@ final class BarcelonaRoutes {
                 .thenComparingInt(Available::id))
         .map(courier -> best(courier, orders, now))
         .filter(Objects::nonNull)
-        .limit(NEAREST_COURIERS);
+        .limit(courierLimit);
   }
 
   Route best(Available courier, List<Order> orders, double now) {

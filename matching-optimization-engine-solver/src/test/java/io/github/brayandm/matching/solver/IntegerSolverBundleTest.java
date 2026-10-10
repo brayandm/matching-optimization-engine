@@ -14,6 +14,7 @@ import io.github.brayandm.matching.core.interfaces.MatchingAlgorithm.Node;
 import io.github.brayandm.matching.core.interfaces.MatchingAlgorithm.Problem;
 import io.github.brayandm.matching.core.interfaces.MatchingAlgorithm.Solution;
 import io.github.brayandm.matching.core.interfaces.MatchingAlgorithm.Status;
+import io.github.brayandm.matching.core.options.AssignmentCandidateOptions;
 import io.github.brayandm.matching.core.options.NodeOptions;
 import io.github.brayandm.matching.core.options.SolveOptions;
 import io.github.brayandm.matching.core.policies.AlgorithmPolicy;
@@ -134,9 +135,10 @@ class IntegerSolverBundleTest {
   @Test
   void plannerSkipsCpSatWhenExactCostScalingExceedsItsRange() {
     var engine = new MatchingEngine<Integer, String, Integer, String, String>(v -> v, v -> v);
-    engine.addLeftNode(1, "left", new NodeOptions());
-    engine.addRightNode(2, "right", new NodeOptions());
-    engine.addPairNode("huge", 1, 2, Long.MAX_VALUE / 2);
+    engine.addLeftNode(1, "left", new NodeOptions().setCapacity(512));
+    engine.addRightNode(2, "right", new NodeOptions().setCapacity(512));
+    engine.addPairNode(
+        "huge", 1, 2, new AssignmentCandidateOptions().setCost(1L << 53).setMaxUses(512));
     engine.addPairNode("regular", 1, 2, 1);
 
     try (var session = engine.createMatchingSession()) {

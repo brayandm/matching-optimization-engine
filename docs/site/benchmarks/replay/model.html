@@ -66,6 +66,7 @@
         <li>Keep single-order routes and, per anchor, up to two pair groups and one triple group. Each retained group contributes up to two courier routes. Groups already retained are deduplicated.</li>
       </ol>
       <p>For example, one candidate can be courier <code>C7</code> with orders <code>O21</code> and <code>O38</code>. Its stops could be <code>pickup O21 → pickup O38 → drop off O21 → drop off O38</code>. If O38 would require a 12-minute wait at pickup, that sequence is discarded. Another stop sequence or courier can still provide a valid candidate.</p>
+      <p>Optimality applies to the candidates retained for the batch. The benchmark’s <a href="../#candidate-study">candidate sensitivity experiment</a> measures how much the six-courier limit can reduce maximum pair coverage, especially when orders share a pickup.</p>
     </section>
 
     <section id="cost" aria-labelledby="cost-title">

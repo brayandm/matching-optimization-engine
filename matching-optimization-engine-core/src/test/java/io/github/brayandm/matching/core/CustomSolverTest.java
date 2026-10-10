@@ -61,6 +61,33 @@ class CustomSolverTest {
   }
 
   @Test
+  void rejectsCostsAndPrioritiesBeyondTheExactlyRepresentableIntegerRange() {
+    long limit = 1L << 53;
+    var options =
+        new SolveOptions().setSolver(new SinglePairSolver("example.precision", 10, false));
+    for (long cost : new long[] {-limit, limit}) {
+      var engine = engine();
+      engine.addPairNode("boundary", 1, 1, cost);
+      try (var session = engine.createMatchingSession()) {
+        assertEquals("example.precision", session.plan(options).solverId());
+      }
+    }
+    for (long cost : new long[] {-limit - 1, limit + 1}) {
+      var engine = engine();
+      engine.addPairNode("rounded", 1, 1, cost);
+      try (var session = engine.createMatchingSession()) {
+        assertThrows(IllegalArgumentException.class, () -> session.plan(options));
+        assertThrows(IllegalArgumentException.class, () -> session.solve(options));
+      }
+    }
+    var engine = engine();
+    engine.addLeftNode(2, "excess priority", new NodeOptions().setPriority(limit + 1));
+    try (var session = engine.createMatchingSession()) {
+      assertThrows(IllegalArgumentException.class, () -> session.solve(options));
+    }
+  }
+
+  @Test
   void rejectsAnInvalidSolverSelectionWithoutFinishingTheSession() {
     var engine = engine();
     engine.addLeftNode(2, "must match", new NodeOptions().setMinParticipations(1));

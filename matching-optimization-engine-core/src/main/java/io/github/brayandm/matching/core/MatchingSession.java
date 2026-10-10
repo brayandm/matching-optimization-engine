@@ -482,6 +482,8 @@ public final class MatchingSession<LID, A, RID, B, CID> implements AutoCloseable
    * @param options the algorithm and objective to use
    * @return the solver status and the session-owned result when available
    * @throws IllegalStateException if the session is closed or already has a result
+   * @throws IllegalArgumentException if a captured candidate cost or node priority exceeds the
+   *     exactly representable integer range from −2^53 to 2^53
    * @throws UnsupportedSolverException if the requested algorithm is unavailable or incompatible
    * @throws CapacityReservationException if shared assignment uses could not be reserved
    */
@@ -508,6 +510,8 @@ public final class MatchingSession<LID, A, RID, B, CID> implements AutoCloseable
    * @param options the algorithm policy and objective
    * @return the selected algorithm and its estimate
    * @throws IllegalStateException if the session is closed or already has a result
+   * @throws IllegalArgumentException if a captured candidate cost or node priority exceeds the
+   *     exactly representable integer range from −2^53 to 2^53
    * @throws UnsupportedSolverException if no eligible solver is installed
    */
   public synchronized MatchingPlan plan(SolveOptions options) {
@@ -535,7 +539,10 @@ public final class MatchingSession<LID, A, RID, B, CID> implements AutoCloseable
                 assignmentCandidates.put(
                     id,
                     new MatchingAlgorithm.AssignmentCandidate<>(
-                        edge.leftIds(), edge.rightIds(), edge.availableUses(), edge.cost())));
+                        edge.leftIds(),
+                        edge.rightIds(),
+                        edge.availableUses(),
+                        solverInteger(edge.cost(), "Candidate cost"))));
     return new MatchingAlgorithm.Problem<>(
         optimizationNodes(snapshot.left()),
         optimizationNodes(snapshot.right()),
@@ -550,8 +557,18 @@ public final class MatchingSession<LID, A, RID, B, CID> implements AutoCloseable
             model.put(
                 id,
                 new MatchingAlgorithm.Node(
-                    node.capacity(), node.priority(), node.minParticipations())));
+                    node.capacity(),
+                    solverInteger(node.priority(), "Node priority"),
+                    node.minParticipations())));
     return model;
+  }
+
+  private static double solverInteger(long value, String field) {
+    long limit = 1L << 53;
+    if (value < -limit || value > limit) {
+      throw new IllegalArgumentException(field + " must be between -" + limit + " and " + limit);
+    }
+    return value;
   }
 
   synchronized MatchSnapshot<LID, A, RID, B, CID> snapshot() {

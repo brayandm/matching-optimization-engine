@@ -53,6 +53,30 @@ by completed deliveries. The comparison also shows deliveries after midnight
 and elapsed time to the last delivery. Solve P95 measures matching calls with
 candidates using actual computer time.
 
+### Controlled grouping and repeatability
+
+Run the three study tasks to collect fresh-JVM replicates on the same
+18,000-order, 750-shift, 37-cell scenario. CP-SAT runs once with one
+order per route and once with up to three in each replicate. The other
+solvers repeat their original route configuration. The report shows observed
+min–max ranges and separates route time from reserve returns.
+
+```sh
+./gradlew :matching-optimization-engine-benchmark:regionalStudy1 \
+  :matching-optimization-engine-benchmark:regionalStudy2 \
+  :matching-optimization-engine-benchmark:regionalStudy3
+```
+
+Delivery P50 and P95 measure elapsed time from order arrival to the
+end of the delivery handoff, including time spent waiting for assignment.
+The six-courier limit sensitivity sweep compares maximum coverage with and
+without the limit over 1,200 synthetic batches. It does not change the
+full-day candidate generation rules.
+
+```sh
+./gradlew :matching-optimization-engine-benchmark:candidateCoverageBenchmark
+```
+
 Generate the report, charts, and downloadable CSV files with
 `python3 matching-optimization-engine-benchmark/report/regional_scale_report.py`
 from the repository root. See the [published scale results](../docs/site/benchmarks/index.html).

@@ -5,6 +5,7 @@ import shutil
 from html import escape
 from math import ceil, floor, log10
 from pathlib import Path
+from statistics import median
 
 MODULE = Path(__file__).resolve().parents[1]
 REPORTS = MODULE / "build/reports/regional-scale"
@@ -129,6 +130,13 @@ CHARTS = (
         "dispatch",
         3600,
     ),
+    (
+        "delivery_p95_s",
+        "P95 customer delivery time",
+        "95% of customers received their order within this time after placing it.",
+        "s",
+        "coverage",
+    ),
 
 )
 
@@ -205,13 +213,17 @@ def render_tradeoff(pairs, mip):
 def read_suite(file_name, expected_count):
     with (REPORTS / file_name).open(encoding="utf-8", newline="") as source:
         rows = list(csv.DictReader(source))
-    if len(rows) != expected_count or len({row["solver"] for row in rows}) != expected_count:
+    if len(rows) != expected_count or len({(row["solver"], row["max_orders_per_route"]) for row in rows}) != expected_count:
         raise ValueError(f"Incomplete results in {file_name}")
     for row in rows:
         completed = int(row["completed"])
         by_midnight = int(row["completed_by_midnight"])
         if completed != int(row["orders"]) or not 0 <= by_midnight <= completed:
             raise ValueError(f"Incomplete deliveries for {row['solver']}")
+        if int(row["total_courier_s"]) != int(row["delivery_route_s"]) + int(row["reserve_return_s"]):
+            raise ValueError(f"Unaccounted courier time for {row['solver']}")
+        if not 0 <= float(row["delivery_p50_s"]) <= float(row["delivery_p95_s"]):
+            raise ValueError(f"Invalid delivery percentiles for {row['solver']}")
         row["completed_after_midnight"] = completed - by_midnight
     return rows
 
@@ -226,9 +238,12 @@ def render_suite(rows, file_name, title, description):
             f'<td>{float(row["dispatch_s"]):.2f}</td><td>{float(row["solve_p95_ms"]):.2f}</td>'
             f'<td>{hours(float(row["last_delivery_s"]))}</td>'
             f'<td>{hours(int(row["total_courier_s"]))}</td>'
+            f'<td>{hours(int(row["delivery_route_s"]))}</td>'
             f'<td>{hours(int(row["reserve_return_s"]))}</td>'
             f'<td>{hours(float(row["cell_mean_cost_s"]))}</td>'
-            f'<td>{order_cost_label(row)}</td></tr>'
+            f'<td>{order_cost_label(row)}</td>'
+            f'<td>{chart_label(float(row["delivery_p50_s"]), "s")}</td>'
+            f'<td>{chart_label(float(row["delivery_p95_s"]), "s")}</td></tr>'
         )
     charts = "".join(render_chart(rows, *metric) for metric in CHARTS)
     shutil.copyfile(REPORTS / file_name, SITE / f"scale-{file_name}")
@@ -245,8 +260,9 @@ def render_suite(rows, file_name, title, description):
             <th scope="col">After midnight</th><th scope="col">Pooled routes</th>
             <th scope="col">Simulation (s)</th><th scope="col">P95 solve (ms)</th>
             <th scope="col">Last delivery (h)</th><th scope="col">Courier time (h)</th>
-            <th scope="col">Reserve returns (h)</th><th scope="col">Mean per cell (h)</th>
-            <th scope="col">Mean per order (min)</th></tr></thead>
+            <th scope="col">Delivery routes (h)</th><th scope="col">Reserve returns (h)</th>
+            <th scope="col">Mean per cell (h)</th><th scope="col">Mean per order (min)</th>
+            <th scope="col">Delivery P50</th><th scope="col">Delivery P95</th></tr></thead>
           <tbody>{''.join(result_rows)}</tbody>
         </table>
       </div>
@@ -290,7 +306,9 @@ def render_comparison(pairs, mip):
         f'<td>{hours(int(row["total_courier_s"]))}</td>'
         f'<td>{hours(float(row["cell_mean_cost_s"]))}</td>'
         f'<td>{order_cost_label(row)}</td>'
-        f'<td>{hours(float(row["last_delivery_s"]))}</td></tr>'
+        f'<td>{hours(float(row["last_delivery_s"]))}</td>'
+        f'<td>{chart_label(float(row["delivery_p50_s"]), "s")}</td>'
+        f'<td>{chart_label(float(row["delivery_p95_s"]), "s")}</td></tr>'
         for row in rows
     )
     return f"""
@@ -304,7 +322,8 @@ def render_comparison(pairs, mip):
         <table>
           <thead><tr><th scope="col">Solver</th><th scope="col">Delivered</th>
             <th scope="col">Courier time (h)</th><th scope="col">Mean per cell (h)</th>
-            <th scope="col">Mean per order (min)</th><th scope="col">Last delivery (h)</th></tr></thead>
+            <th scope="col">Mean per order (min)</th><th scope="col">Last delivery (h)</th>
+            <th scope="col">Delivery P50</th><th scope="col">Delivery P95</th></tr></thead>
           <tbody>{totals}</tbody>
         </table>
       </div>
@@ -317,10 +336,146 @@ def render_comparison(pairs, mip):
         at {hours(overall_time)} h. {SOLVER_NAMES[fastest["solver"]]} completed the last delivery
         earliest at {hours(float(fastest["last_delivery_s"]))} h after the start of the day.</p>
       {savings}{tradeoff}
-      <p>These are results for one synthetic day and one seed. The two families search different
+      <p>The full-scale rankings describe one run per solver. The controlled study isolates grouping using CP-SAT and quantifies variation on a smaller region with the same seed. The two families search different
         route sets because MIP can group deliveries. The comparison measures each solver together
         with its dispatch strategy. The size of the gain may change with demand, shift coverage,
         or the reserve policy.</p>
+    </section>
+"""
+
+
+def assert_same_input(rows):
+    for field in ("orders", "couriers", "reserve_couriers", "workers", "cells", "round_ms", "seed", "workload_sha256"):
+        if len({row[field] for row in rows}) != 1:
+            raise ValueError(f"Trial inputs differ in {field}")
+
+
+def render_grouping_cost(rows):
+    examples = []
+    for limit in ("1", "3"):
+        runs = [row for row in rows if row["solver"] == "CP_SAT" and row["max_orders_per_route"] == limit]
+        examples.append(sorted(runs, key=lambda row: int(row["total_courier_s"]))[1])
+    scale = max(int(row["total_courier_s"]) for row in examples)
+    bars = []
+    for limit, row in zip(("1 order", "Up to 3 orders"), examples):
+        routes = int(row["delivery_route_s"])
+        returns = int(row["reserve_return_s"])
+        cost = routes + returns
+        bars.append(
+            f'<li><span>{limit}</span><span class="split-track" aria-hidden="true" '
+            f'style="width: {100 * cost / scale:.4f}%">'
+            f'<span style="--before-width: {100 * routes / cost:.4f}%"></span></span>'
+            f'<strong>{chart_label(cost / 3600, "h")}</strong>'
+            f'<span class="split-counts">{hours(routes)} h on routes · {hours(returns)} h returning</span></li>'
+        )
+    return f"""
+      <figure class="benchmark-chart tradeoff delivery-split">
+        <figcaption>
+          <h3>Where the courier hours went</h3>
+          <p>Each bar shows the CP-SAT run with the median total cost for that route setting.
+            Bar lengths share a common scale.</p>
+        </figcaption>
+        <div class="split-key"><span>Delivery routes</span><span class="after">Reserve returns</span></div>
+        <ul class="chart-rows">{''.join(bars)}</ul>
+      </figure>"""
+
+
+def render_controlled_study():
+    names = [f"study-{replicate}.csv" for replicate in range(1, 4)]
+    replicates = [read_suite(name, 7) for name in names]
+    rows = [row for group in replicates for row in group]
+    assert_same_input(rows)
+    configurations = [
+        ("HOPCROFT_KARP", "1"), ("HUNGARIAN", "1"), ("MIN_COST_MAX_FLOW", "1"),
+        ("CP_SAT", "1"), ("SCIP", "3"), ("CP_SAT", "3"), ("HIGHS", "3"),
+    ]
+    table = []
+    for solver, max_orders in configurations:
+        runs = [row for row in rows if row["solver"] == solver and row["max_orders_per_route"] == max_orders]
+        if len({row["replicate"] for row in runs}) != len(replicates) or len(runs) != len(replicates):
+            raise ValueError(f"Incomplete repeats for {solver}, max orders {max_orders}")
+        cost = [int(row["total_courier_s"]) for row in runs]
+        compute = [float(row["dispatch_s"]) for row in runs]
+        delivery_tail = [float(row["delivery_p95_s"]) for row in runs]
+        table.append(
+            f'<tr><th scope="row">{SOLVER_NAMES[solver]}</th><td>{max_orders}</td>'
+            f'<td>{hours(median(cost))} [{hours(min(cost))}–{hours(max(cost))}]</td>'
+            f'<td>{hours(median(int(row["delivery_route_s"]) for row in runs))}</td>'
+            f'<td>{hours(median(int(row["reserve_return_s"]) for row in runs))}</td>'
+            f'<td>{chart_label(median(float(row["delivery_p50_s"]) for row in runs), "s")}</td>'
+            f'<td>{chart_label(median(delivery_tail), "s")} '
+            f'[{chart_label(min(delivery_tail), "s")}–{chart_label(max(delivery_tail), "s")}]</td>'
+            f'<td>{median(compute):.2f} [{min(compute):.2f}–{max(compute):.2f}]</td></tr>'
+        )
+    reductions = []
+    for group in replicates:
+        cp = {row["max_orders_per_route"]: row for row in group if row["solver"] == "CP_SAT"}
+        reductions.append(1 - int(cp["3"]["total_courier_s"]) / int(cp["1"]["total_courier_s"]))
+    lower, upper = min(reductions), max(reductions)
+    median_reduction = median(reductions)
+    direction = "less" if median_reduction >= 0 else "more"
+    downloads = " · ".join(f'<a href="{name}">Trial {index}</a>' for index, name in enumerate(names, 1))
+    for name in names:
+        shutil.copyfile(REPORTS / name, SITE / name)
+    workload = rows[0]
+    return f"""
+    <section id="controlled" aria-labelledby="controlled-title">
+      <h2 id="controlled-title">Controlled comparison and repeatability</h2>
+      <p>To isolate route grouping, CP-SAT ran with a maximum of one order and again with up to three.
+        Both variants used the same route planner, solver objective, and fingerprinted scenario.
+        This smaller scenario has {int(workload["orders"]):,} orders, {int(workload["couriers"]):,} regular
+        shifts, and {workload["cells"]} cells. Every run completed every order.</p>
+      <p>Each configuration ran three times in fresh JVMs with the starting order rotated across runs.
+        The seed and input stayed fixed. Brackets show the observed minimum and maximum across runs.
+        The ranges quantify run-to-run variation for this scenario.</p>
+      <p><strong>CP-SAT with grouping used {abs(median_reduction):.1%} {direction} total courier time</strong>
+        at the median of the three paired comparisons (signed reduction range {lower:.1%}–{upper:.1%}).</p>
+{render_grouping_cost(rows)}
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Controlled study and repeated measurements">
+        <table>
+          <thead><tr><th scope="col">Solver</th><th scope="col">Max orders per route</th>
+            <th scope="col">Courier time (h)</th><th scope="col">Delivery routes (h)</th>
+            <th scope="col">Reserve returns (h)</th><th scope="col">Delivery P50</th>
+            <th scope="col">Delivery P95</th><th scope="col">Simulation (s)</th></tr></thead>
+          <tbody>{''.join(table)}</tbody>
+        </table>
+      </div>
+      <p>{downloads}</p>
+    </section>
+"""
+
+
+def render_candidate_study():
+    filename = "candidate-coverage.csv"
+    with (REPORTS / filename).open(encoding="utf-8", newline="") as source:
+        rows = list(csv.DictReader(source))
+    totals = []
+    for shape, label in (("spread", "Dispersed pickups"), ("shared", "One shared pickup")):
+        selected = [row for row in rows if row["geometry"] == shape]
+        batches = sum(int(row["batches"]) for row in selected)
+        cap = sum(int(row["covered_with_cap"]) for row in selected)
+        full = sum(int(row["covered_without_cap"]) for row in selected)
+        affected = sum(int(row["batches_losing_coverage"]) for row in selected)
+        totals.append(
+            f'<tr><th scope="row">{label}</th><td>{cap:,} / {full:,}</td>'
+            f'<td>{affected:,} / {batches:,}</td></tr>'
+        )
+    shutil.copyfile(REPORTS / filename, SITE / filename)
+    return f"""
+    <section id="candidate-study" aria-labelledby="candidate-title">
+      <h2 id="candidate-title">Candidate limit sensitivity</h2>
+      <p>In 1,200 synthetic batches of two to twelve ready orders, the same exact pair solver optimized
+        coverage with up to six viable couriers per order and with all twelve available couriers.
+        Pickups were either dispersed or concentrated at one location. Every comparison used the same
+        orders, courier positions, and route rules. This measures the effect of pruning on one batch.</p>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Effect of the six-courier limit">
+        <table>
+          <thead><tr><th scope="col">Pickup pattern</th><th scope="col">Orders matched (six / all)</th>
+            <th scope="col">Batches losing coverage</th></tr></thead>
+          <tbody>{''.join(totals)}</tbody>
+        </table>
+      </div>
+      <p><a href="{filename}">Download results by batch size</a></p>
     </section>
 """
 
@@ -331,10 +486,10 @@ def main():
     pair_rows = read_suite("pairs.csv", 3)
     mip_rows = read_suite("mip.csv", 3)
     rows = pair_rows + mip_rows
-    for field in ("orders", "couriers", "reserve_couriers", "workers", "cells", "round_ms", "seed", "workload_sha256"):
-        if len({row[field] for row in rows}) != 1:
-            raise ValueError(f"Trial inputs differ in {field}")
+    assert_same_input(rows)
     workload = rows[0]
+    controlled = render_controlled_study()
+    candidate_study = render_candidate_study()
     comparison = render_comparison(pair_rows, mip_rows)
     pairs = render_suite(
         pair_rows, "pairs.csv", "Simple pair assignments",
@@ -369,6 +524,7 @@ def main():
       Every run ends after the final delivery.</p>
     <nav class="study-links" aria-label="Study sections">
       <a href="#methodology">Methodology</a><a href="#pairs">Simple pairs</a><a href="#mip">Grouped MIP</a>
+      <a href="#controlled">Controlled study</a><a href="#candidate-study">Candidate sensitivity</a>
       <a href="#comparison">Final comparison</a><a href="#conclusion">Conclusion</a>
     </nav>
     <section aria-labelledby="methodology">
@@ -386,7 +542,9 @@ def main():
       <p>Total courier time sums modeled route durations and reserve returns to base, including the final return.
         Route durations include travel, pickup waits, and handoffs. A pooled route contributes its duration once.
         Mean courier time per cell divides by all service cells. Mean courier time per order divides by completed
-        deliveries. Simulation time and solve P95 use actual computer time. Each solver has one measured trial.</p>
+        deliveries. Delivery P50 and P95 measure the time between order arrival and completion of its
+        drop-off handoff. Simulation time and solve P95 use actual computer time. This section reports one
+        full-scale run per solver. The controlled study has three smaller repeats per configuration.</p>
       <p>The synthetic workload has {int(workload["orders"]) / int(workload["couriers"]):g} orders per scheduled shift.
         The default load keeps the Barcelona example’s ratio and scales both counts by ten.
         Glovo publishes monthly courier counts across its markets and
@@ -394,7 +552,7 @@ def main():
         order-to-courier ratio for this region. <a href="https://about.glovoapp.com/">Glovo fleet figures</a> ·
         <a href="https://about.glovoapp.com/algorithms/">Glovo dispatch model</a></p>
     </section>
-{pairs}{mip}{comparison}
+{pairs}{mip}{controlled}{candidate_study}{comparison}
   </main>
 </body>
 </html>

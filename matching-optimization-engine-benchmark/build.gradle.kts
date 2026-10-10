@@ -109,3 +109,27 @@ mapOf("Pairs" to "pairs", "Mip" to "mip").forEach { (suffix, suite) ->
         workingDir = projectDir
     }
 }
+
+(1..3).forEach { replicate ->
+    tasks.register<JavaExec>("regionalStudy$replicate") {
+        group = "verification"
+        description = "Repeats the fixed-density regional comparison in a fresh JVM."
+        dependsOn(tasks.classes)
+        javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
+        classpath = sourceSets.main.get().runtimeClasspath
+        mainClass.set("io.github.brayandm.matching.benchmark.RegionalScaleBenchmark")
+        args("study", "18000", "750", replicate.toString())
+        maxHeapSize = providers.gradleProperty("courierHeap").orElse("3g").get()
+        workingDir = projectDir
+    }
+}
+
+tasks.register<JavaExec>("candidateCoverageBenchmark") {
+    group = "verification"
+    description = "Measures coverage lost by limiting candidates in small pair batches."
+    dependsOn(tasks.classes)
+    javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass.set("io.github.brayandm.matching.benchmark.CandidateCoverageBenchmark")
+    workingDir = projectDir
+}

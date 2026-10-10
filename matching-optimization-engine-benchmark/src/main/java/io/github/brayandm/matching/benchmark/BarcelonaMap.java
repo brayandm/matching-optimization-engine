@@ -123,14 +123,18 @@ final class BarcelonaMap {
   }
 
   static BarcelonaMap regional(int workers, long seed) throws IOException {
-    var h3 = H3Core.newInstance();
-    long origin = h3.latLngToCell(41.65, 0.65, RESOLUTION);
-    return new BarcelonaMap(workers, h3, origin, seed);
+    return regional(workers, seed, 9);
   }
 
-  private BarcelonaMap(int workers, H3Core h3, long origin, long seed) {
+  static BarcelonaMap regional(int workers, long seed, int radius) throws IOException {
+    var h3 = H3Core.newInstance();
+    long origin = h3.latLngToCell(41.65, 0.65, RESOLUTION);
+    return new BarcelonaMap(workers, h3, origin, seed, radius);
+  }
+
+  private BarcelonaMap(int workers, H3Core h3, long origin, long seed, int radius) {
     var center = h3.cellToLatLng(origin);
-    var ids = h3.gridDisk(origin, 9);
+    var ids = h3.gridDisk(origin, radius);
     var sorted =
         ids.stream()
             .sorted(

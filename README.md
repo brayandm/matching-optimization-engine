@@ -671,6 +671,10 @@ cannot meet an in-scope minimum, the solver returns `INFEASIBLE`.
 Adjusted cost equals the total cost of the selected assignment candidates minus
 the priority of each covered node, counted once.
 
+For solver planning and execution, integer candidate costs and node priorities
+must be representable exactly at the solver interface. Values outside
+`[-2^53, 2^53]` are rejected before conversion.
+
 `solve()` returns a `MatchingSolveResult`. Read its `status()` and unwrap its
 optional `result()` when a selection was found.
 

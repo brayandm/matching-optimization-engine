@@ -6,6 +6,7 @@ import com.google.ortools.linearsolver.MPSolver;
 import com.google.ortools.linearsolver.MPVariable;
 import io.github.brayandm.matching.core.exceptions.UnsupportedSolverException;
 import io.github.brayandm.matching.core.interfaces.MatchingAlgorithm;
+import io.github.brayandm.matching.core.interfaces.MipCostScale;
 import io.github.brayandm.matching.core.interfaces.SolveDeadline;
 import io.github.brayandm.matching.core.policies.AlgorithmPolicy;
 import io.github.brayandm.matching.core.policies.ObjectivePolicy;
@@ -52,6 +53,11 @@ public final class ScipMatchingAlgorithm implements MatchingAlgorithm {
   }
 
   @Override
+  public boolean supportsObjective(Problem<?, ?, ?> problem, ObjectivePolicy objective) {
+    return !objective.minimizesCost() || MipCostScale.of(problem).isPresent();
+  }
+
+  @Override
   public double estimateOperations(Problem<?, ?, ?> problem, ObjectivePolicy objective) {
     double variables =
         (double) problem.left().size()
@@ -73,6 +79,14 @@ public final class ScipMatchingAlgorithm implements MatchingAlgorithm {
     if (deadline.isExpired()) return new Solution<>(Status.NOT_SOLVED, Map.of());
     Objects.requireNonNull(problem);
     Objects.requireNonNull(objective);
+    var costScale =
+        objective.minimizesCost()
+            ? MipCostScale.of(problem)
+                .orElseThrow(
+                    () ->
+                        new UnsupportedSolverException(
+                            "Cost coefficients exceed the supported MIP precision"))
+            : null;
     Loader.loadNativeLibraries();
     var solver = MPSolver.createSolver("SCIP");
     if (solver == null)
@@ -119,13 +133,20 @@ public final class ScipMatchingAlgorithm implements MatchingAlgorithm {
           .assignmentCandidates()
           .forEach(
               (id, assignmentCandidate) ->
-                  score.setCoefficient(uses.get(id), assignmentCandidate.cost()));
+                  score.setCoefficient(
+                      uses.get(id), costScale.coefficient(assignmentCandidate.cost())));
       problem
           .left()
-          .forEach((id, node) -> score.setCoefficient(left.get(id).covered(), -node.priority()));
+          .forEach(
+              (id, node) ->
+                  score.setCoefficient(
+                      left.get(id).covered(), -costScale.coefficient(node.priority())));
       problem
           .right()
-          .forEach((id, node) -> score.setCoefficient(right.get(id).covered(), -node.priority()));
+          .forEach(
+              (id, node) ->
+                  score.setCoefficient(
+                      right.get(id).covered(), -costScale.coefficient(node.priority())));
       score.setMinimization();
       var refined = readSolution(solveWithinDeadline(solver, deadline), uses);
       if (refined.status() == Status.INFEASIBLE) {

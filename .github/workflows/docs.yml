@@ -15,9 +15,6 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pages: read
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v5
@@ -25,9 +22,10 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
-      - uses: actions/configure-pages@v5
       - name: Build documentation
         run: ./gradlew --no-daemon documentationSite
+      - name: Validate published data
+        run: python3 .github/verify-pages.py
       - uses: actions/upload-pages-artifact@v4
         with:
           path: build/site
@@ -43,6 +41,8 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - name: Check GitHub Pages configuration
+        uses: actions/configure-pages@v5
       - name: Deploy GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4

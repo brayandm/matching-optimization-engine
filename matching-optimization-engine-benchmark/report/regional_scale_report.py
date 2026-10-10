@@ -2,6 +2,7 @@
 
 import csv
 import shutil
+from hashlib import sha256
 from html import escape
 from math import ceil, floor, log10
 from pathlib import Path
@@ -501,11 +502,16 @@ def main():
         "SCIP, CP-SAT, and HiGHS receive routes with up to three orders per courier. "
         "All three maximize order coverage, then minimize route cost adjusted by order priority.",
     )
+    digest = sha256()
+    for name in ("scale-pairs.csv", "scale-mip.csv", "study-1.csv", "study-2.csv",
+                 "study-3.csv", "candidate-coverage.csv"):
+        digest.update((SITE / name).read_bytes())
     html = f"""<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="benchmark-data-sha256" content="{digest.hexdigest()}">
   <title>Matching at scale · Matching Optimization Engine</title>
   <link rel="stylesheet" href="../style.css">
   <link rel="stylesheet" href="../site-nav.css">
@@ -543,8 +549,10 @@ def main():
         Route durations include travel, pickup waits, and handoffs. A pooled route contributes its duration once.
         Mean courier time per cell divides by all service cells. Mean courier time per order divides by completed
         deliveries. Delivery P50 and P95 measure the time between order arrival and completion of its
-        drop-off handoff. Simulation time and solve P95 use actual computer time. This section reports one
-        full-scale run per solver. The controlled study has three smaller repeats per configuration.</p>
+        drop-off handoff. Simulation time covers candidate generation, solves, claims and simulated events.
+        Solve P95 measures the individual matching calls. Both use actual computer time.</p>
+      <p>The CSVs are measured snapshots. This report has one full-scale run per solver and three smaller
+        repeats per controlled configuration. Rerun the benchmark to measure changes to the engine or the host.</p>
       <p>The synthetic workload has {int(workload["orders"]) / int(workload["couriers"]):g} orders per scheduled shift.
         The default load keeps the Barcelona example’s ratio and scales both counts by ten.
         Glovo publishes monthly courier counts across its markets and

@@ -76,7 +76,12 @@
         </div>
         <div class="map-area">
           <div id="map" aria-label="Barcelona dispatch territories and courier routes" inert></div>
-          <div id="load-status" role="status">Loading the Barcelona day…</div>
+          <div id="load-status">
+            <div>
+              <p id="load-message" role="status">Loading the Barcelona day…</p>
+              <button type="button" class="secondary" id="reload-replay" hidden>Reload replay</button>
+            </div>
+          </div>
         </div>
         <div class="map-legend" aria-label="Map symbols">
           <span><i class="swatch courier"></i> Available courier</span>
@@ -85,6 +90,7 @@
           <span><i class="swatch accepted"></i> Courier on route</span>
           <span><i class="swatch zone"></i> Cell being checked</span>
         </div>
+        <p id="basemap-status" role="status" hidden>Street tiles are unavailable for this view. The dispatch map and routes are still available.</p>
         <div class="playback" aria-label="Playback controls" inert>
           <div class="transport">
             <button type="button" id="play" class="primary">▶ Play</button>

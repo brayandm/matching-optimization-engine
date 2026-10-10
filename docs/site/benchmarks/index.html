@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="benchmark-data-sha256" content="acbd50ca7565e542e4beed556fd4a253ad0506048615b8acdc843c2092920472">
   <title>Matching at scale · Matching Optimization Engine</title>
   <link rel="stylesheet" href="../style.css">
   <link rel="stylesheet" href="../site-nav.css">
@@ -40,8 +41,10 @@
         Route durations include travel, pickup waits, and handoffs. A pooled route contributes its duration once.
         Mean courier time per cell divides by all service cells. Mean courier time per order divides by completed
         deliveries. Delivery P50 and P95 measure the time between order arrival and completion of its
-        drop-off handoff. Simulation time and solve P95 use actual computer time. This section reports one
-        full-scale run per solver. The controlled study has three smaller repeats per configuration.</p>
+        drop-off handoff. Simulation time covers candidate generation, solves, claims and simulated events.
+        Solve P95 measures the individual matching calls. Both use actual computer time.</p>
+      <p>The CSVs are measured snapshots. This report has one full-scale run per solver and three smaller
+        repeats per controlled configuration. Rerun the benchmark to measure changes to the engine or the host.</p>
       <p>The synthetic workload has 24 orders per scheduled shift.
         The default load keeps the Barcelona example’s ratio and scales both counts by ten.
         Glovo publishes monthly courier counts across its markets and

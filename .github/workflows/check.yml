@@ -18,4 +18,5 @@ jobs:
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
       - run: ./gradlew --no-daemon check documentationSite publishToMavenLocal
+      - run: python3 .github/verify-pages.py
       - run: python3 .github/smoke-test.py

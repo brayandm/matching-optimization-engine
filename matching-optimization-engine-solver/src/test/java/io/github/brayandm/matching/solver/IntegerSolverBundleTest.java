@@ -163,6 +163,43 @@ class IntegerSolverBundleTest {
     }
   }
 
+  @ParameterizedTest
+  @EnumSource(
+      value = AlgorithmPolicy.class,
+      names = {"SCIP", "HIGHS"})
+  void floatingPointMipPreservesSmallCostDifferencesOrRejectsTheObjective(AlgorithmPolicy policy) {
+    var solver = adapter(policy);
+    var node = new Node(1, 0, 0);
+    for (boolean swapped : new boolean[] {false, true}) {
+      var small =
+          new Problem<>(
+              Map.of(1, node),
+              Map.of(2, node, 3, node),
+              Map.of(
+                  "a",
+                  new AssignmentCandidate<>(Set.of(1), Set.of(2), 1, swapped ? 1e-10 : 0),
+                  "b",
+                  new AssignmentCandidate<>(Set.of(1), Set.of(3), 1, swapped ? 0 : 1e-10)));
+      assertTrue(solver.supportsObjective(small, COST));
+      assertEquals(
+          new Solution<>(Status.OPTIMAL, Map.of(swapped ? "b" : "a", 1)),
+          solver.solve(small, COST));
+    }
+
+    var large =
+        new Problem<>(
+            Map.of(1, node),
+            Map.of(2, node, 3, node),
+            Map.of(
+                "a",
+                new AssignmentCandidate<>(Set.of(1), Set.of(2), 1, 1_000_000_000_000_000d),
+                "b",
+                new AssignmentCandidate<>(Set.of(1), Set.of(3), 1, 1_000_000_000_000_001d)));
+    assertFalse(solver.supportsObjective(large, COST));
+    assertThrows(UnsupportedSolverException.class, () -> solver.solve(large, COST));
+    assertEquals(Status.OPTIMAL, solver.solve(large, ObjectivePolicy.MAXIMIZE_COVERAGE).status());
+  }
+
   private static MatchingAlgorithm adapter(AlgorithmPolicy policy) {
     return ServiceLoader.load(MatchingAlgorithm.class).stream()
         .map(ServiceLoader.Provider::get)

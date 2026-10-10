@@ -292,10 +292,17 @@ public interface MatchingAlgorithm {
    * @param selectedCounts positive counts by candidate ID, empty when no selection was found
    */
   record Solution<CID>(Status status, Map<CID, Integer> selectedCounts) {
-    /** Copies the selected counts. */
+    /** Copies the selected counts and validates their consistency with the reported status. */
     public Solution {
       Objects.requireNonNull(status);
       selectedCounts = Map.copyOf(selectedCounts);
+      if ((status == Status.INFEASIBLE || status == Status.NOT_SOLVED)
+          && !selectedCounts.isEmpty()) {
+        throw new IllegalArgumentException("A solver without a result must return no selections");
+      }
+      if (selectedCounts.values().stream().anyMatch(count -> count <= 0)) {
+        throw new IllegalArgumentException("Solver selection counts must be positive");
+      }
     }
   }
 }

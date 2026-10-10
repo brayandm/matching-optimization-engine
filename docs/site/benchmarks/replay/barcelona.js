@@ -96,7 +96,17 @@ function startDay(data) {
   const tiles = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
     maxNativeZoom: 19, maxZoom: 19, referrerPolicy: "strict-origin-when-cross-origin",
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-  }).addTo(map);
+  });
+  let tilesLoaded = 0;
+  tiles.on("loading", () => { tilesLoaded = 0; });
+  tiles.on("tileload", () => {
+    tilesLoaded++;
+    $("basemap-status").hidden = true;
+  });
+  tiles.on("load", () => {
+    $("basemap-status").hidden = tilesLoaded > 0 || !$("basemap").checked;
+  });
+  tiles.addTo(map);
   for (const [pane, z] of [["territories", 410], ["cells", 420], ["points", 430], ["journeys", 440]]) {
     map.createPane(pane).style.zIndex = z;
   }
@@ -154,7 +164,6 @@ function startDay(data) {
   let dispatchFrame = "";
   const timingCells = Object.fromEntries(timingMetrics.map((metric) =>
     [metric, document.querySelectorAll(`[data-timing="${metric}"]`)]));
-  let framedRoute = null;
   let frame = 0;
   let drawn = 0;
   const allBounds = L.latLngBounds([]);
@@ -191,7 +200,6 @@ function startDay(data) {
   }
 
   function fit(route = null) {
-    framedRoute = route;
     const bounds = route
       ? L.latLngBounds([latLng(route.origin), ...route.stops.map((stop) => latLng(stop.point))])
       : state.territory === null ? allBounds : workerBounds.get(state.territory);
@@ -571,7 +579,10 @@ function startDay(data) {
   $("pooled-only").addEventListener("change", renderLog);
   $("basemap").addEventListener("change", () => {
     if ($("basemap").checked) tiles.addTo(map);
-    else map.removeLayer(tiles);
+    else {
+      map.removeLayer(tiles);
+      $("basemap-status").hidden = true;
+    }
   });
   $("fullscreen").disabled = !document.fullscreenEnabled;
   $("fullscreen").addEventListener("click", () => {
@@ -602,7 +613,6 @@ function startDay(data) {
   fit();
   new ResizeObserver(() => {
     map.invalidateSize({ pan: false, debounceMoveend: true });
-    fit(framedRoute);
   }).observe($("map"));
   renderSelected();
   render();
@@ -612,6 +622,7 @@ function startDay(data) {
   requestAnimationFrame(animate);
 }
 
+$("reload-replay").addEventListener("click", () => location.reload());
 fetch("barcelona.json")
   .then((response) => {
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -620,6 +631,7 @@ fetch("barcelona.json")
   .then(startDay)
   .catch((error) => {
     $("workspace").setAttribute("aria-busy", "false");
-    setText($("load-status"), "Could not load the recording. Serve the documentation directory over HTTP in a recent browser.");
+    setText($("load-message"), "Could not load the Barcelona recording.");
+    $("reload-replay").hidden = false;
     console.error(error);
   });

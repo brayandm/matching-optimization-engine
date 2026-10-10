@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.brayandm.matching.core.exceptions.UnsupportedSolverException;
 import io.github.brayandm.matching.core.interfaces.MatchingAlgorithm;
+import io.github.brayandm.matching.core.interfaces.MatchingAlgorithm.Solution;
+import io.github.brayandm.matching.core.interfaces.MatchingAlgorithm.Status;
 import io.github.brayandm.matching.core.options.NodeOptions;
 import io.github.brayandm.matching.core.options.SolveOptions;
 import io.github.brayandm.matching.core.policies.ObjectivePolicy;
@@ -15,6 +17,20 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class CustomSolverTest {
+  @Test
+  void rejectsContradictoryAdapterOutcomesBeforeTheyReachTheEngine() {
+    for (var status : Set.of(Status.INFEASIBLE, Status.NOT_SOLVED)) {
+      assertThrows(IllegalArgumentException.class, () -> new Solution<>(status, Map.of("pair", 1)));
+    }
+    for (int count : new int[] {0, -1}) {
+      assertThrows(
+          IllegalArgumentException.class,
+          () -> new Solution<>(Status.FEASIBLE, Map.of("pair", count)));
+    }
+    assertTrue(new Solution<>(Status.OPTIMAL, Map.of()).selectedCounts().isEmpty());
+    assertTrue(new Solution<>(Status.FEASIBLE, Map.of()).selectedCounts().isEmpty());
+  }
+
   @Test
   void plansAndRunsTheSuppliedInstanceWithoutInstallingAnAdapter() {
     var engine = engine();

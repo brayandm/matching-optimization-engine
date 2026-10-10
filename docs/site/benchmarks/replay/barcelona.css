@@ -34,6 +34,14 @@
   position: absolute; inset: 0; z-index: 500; display: grid; place-items: center;
   background: #e1edf4; color: var(--ink); text-align: center; padding: 1rem;
 }
+#load-message { margin: 0 0 .6rem; }
+#basemap-status {
+  margin: 0;
+  padding: .45rem .8rem;
+  color: var(--muted);
+  background: #edf2f9;
+  font-size: .75rem;
+}
 #recording { flex-basis: 100%; min-height: 3em; }
 .map-legend {
   position: static; max-width: none; padding: .42rem .8rem;

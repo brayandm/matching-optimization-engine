@@ -674,6 +674,10 @@ the priority of each covered node, counted once.
 For solver planning and execution, integer candidate costs and node priorities
 must be representable exactly at the solver interface. Values outside
 `[-2^53, 2^53]` are rejected before conversion.
+SCIP and HiGHS normalize their cost tie-break to bounded integer coefficients.
+If the exact coefficients cannot fit within their supported numerical range,
+the planner marks that adapter as incompatible with the cost objective.
+Coverage-only objectives do not use those coefficients.
 
 `solve()` returns a `MatchingSolveResult`. Read its `status()` and unwrap its
 optional `result()` when a selection was found.

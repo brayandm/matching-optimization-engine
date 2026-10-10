@@ -1,6 +1,6 @@
 package io.github.brayandm.matching.benchmark;
 
-import com.google.gson.GsonBuilder;
+import com.google.gson.Gson;
 import io.github.brayandm.matching.benchmark.BarcelonaMap.Cell;
 import io.github.brayandm.matching.benchmark.BarcelonaMap.Point;
 import io.github.brayandm.matching.benchmark.BarcelonaRoutes.Available;
@@ -117,7 +117,7 @@ final class BarcelonaDay {
     var output = config.output().toAbsolutePath().normalize();
     Files.createDirectories(output.getParent());
     try (var writer = Files.newBufferedWriter(output, StandardCharsets.UTF_8)) {
-      new GsonBuilder().setPrettyPrinting().create().toJson(recording, writer);
+      new Gson().toJson(recording, writer);
       writer.newLine();
     }
     System.out.printf(

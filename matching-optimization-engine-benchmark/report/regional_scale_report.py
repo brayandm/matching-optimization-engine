@@ -359,8 +359,8 @@ def main():
 {header}
   <main class="container benchmark-results">
     <h1 class="page-title">Matching at scale</h1>
-    <p class="study-question">How does allowing couriers to group deliveries change the labour needed
-      and the time of the last delivery when every solver must complete the same workload?</p>
+    <p class="study-question">When each simulation delivers all the same orders, how does grouping deliveries
+      affect total courier time and when the last order is delivered?</p>
     <p>Six solvers dispatch the same simulated day with {int(workload["orders"]):,} orders,
       {int(workload["couriers"]):,} courier shifts, and {int(workload["cells"]):,} contiguous H3 cells.
       Orders appear throughout the day, with lunch and dinner peaks. Couriers can start a new route

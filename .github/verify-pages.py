@@ -37,8 +37,12 @@ def validate_group(rows, expected, label):
                 f"{label}: inconsistent per-cell cost")
         require(abs(hours / count - float(row["order_mean_cost_s"])) < 0.000001,
                 f"{label}: inconsistent per-order cost")
-        require(0 <= float(row["delivery_p50_s"]) <= float(row["delivery_p95_s"]),
+        placed = [float(row[f"delivery_{p}_s"]) for p in ("p50", "p95", "p99")]
+        ready = [float(row[f"ready_delivery_{p}_s"]) for p in ("p50", "p95", "p99")]
+        require(all(0 <= values[0] <= values[1] <= values[2] for values in (placed, ready)),
                 f"{label}: invalid delivery percentiles")
+        require(all(a >= b for a, b in zip(placed, ready)),
+                f"{label}: readiness percentile exceeds placement percentile")
 
 
 def workload_signature(row):

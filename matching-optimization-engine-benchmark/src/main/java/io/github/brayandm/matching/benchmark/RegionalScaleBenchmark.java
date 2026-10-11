@@ -5,6 +5,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
+import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
@@ -50,7 +51,7 @@ final class RegionalScaleBenchmark {
           "solver,couriers,orders,workers,dispatch_s,completed,completed_by_midnight,pooled_routes,"
               + "unsolved_batches,solve_p95_ms,cells,round_ms,seed,workload_sha256,"
               + "total_courier_s,cell_mean_cost_s,order_mean_cost_s,reserve_couriers,reserve_return_s,last_delivery_s,"
-              + "max_orders_per_route,replicate,delivery_p50_s,delivery_p95_s,delivery_route_s\n");
+              + "max_orders_per_route,replicate,delivery_p50_s,delivery_p95_s,delivery_route_s,delivery_p99_s,ready_delivery_p50_s,ready_delivery_p95_s,ready_delivery_p99_s\n");
       // Rotate the study order across fresh JVMs to spread first-run effects.
       for (int index = 0; index < trials.size(); index++) {
         var trial = trials.get(study ? (index + replicate - 1) % trials.size() : index);
@@ -81,22 +82,7 @@ final class RegionalScaleBenchmark {
     var day = completion.recording();
     long routeTime = day.routes().stream().mapToLong(BarcelonaRoutes.Route::cost).sum();
     long totalCost = routeTime + completion.reserveReturnSeconds();
-    var deliverySeconds =
-        day.routes().stream()
-            .flatMap(route -> route.stops().stream())
-            .filter(stop -> stop.kind().equals("DROP_OFF"))
-            .mapToDouble(stop -> stop.departure() - day.orders().get(stop.order()).appears())
-            .sorted()
-            .toArray();
-    if (deliverySeconds.length != completion.completedOrders()) {
-      throw new IllegalStateException("Expected one drop-off for every completed order");
-    }
-    // Count each order at its own drop-off, including routes that cross midnight.
-    long completedByMidnight =
-        day.routes().stream()
-            .flatMap(route -> route.stops().stream())
-            .filter(stop -> stop.kind().equals("DROP_OFF") && stop.departure() <= BarcelonaDay.DAY)
-            .count();
+    var metrics = deliveryMetrics(day.orders(), day.routes(), completion.completedOrders());
     long pooled = day.routes().stream().filter(route -> route.orders().size() > 1).count();
     long unsolved =
         day.dispatches().stream().filter(batch -> batch.status().equals("NOT_SOLVED")).count();
@@ -110,14 +96,14 @@ final class RegionalScaleBenchmark {
         solveMillis.length == 0 ? 0 : solveMillis[(int) Math.ceil(solveMillis.length * .95) - 1];
     return String.format(
         Locale.ROOT,
-        "%s,%d,%d,%d,%.3f,%d,%d,%d,%d,%.2f,%d,%d,%d,%s,%d,%.6f,%.6f,%d,%d,%.3f,%d,%d,%.3f,%.3f,%d%n",
+        "%s,%d,%d,%d,%.3f,%d,%d,%d,%d,%.2f,%d,%d,%d,%s,%d,%.6f,%.6f,%d,%d,%.3f,%d,%d,%.3f,%.3f,%d,%.3f,%.3f,%.3f,%.3f%n",
         day.solver(),
         config.couriers(),
         config.orders(),
         config.workers(),
         day.wallSeconds(),
         completion.completedOrders(),
-        completedByMidnight,
+        metrics.completedByMidnight(),
         pooled,
         unsolved,
         p95,
@@ -133,10 +119,52 @@ final class RegionalScaleBenchmark {
         day.routes().stream().mapToDouble(BarcelonaRoutes.Route::finished).max().orElseThrow(),
         config.maxOrders(),
         replicate,
-        percentile(deliverySeconds, .50),
-        percentile(deliverySeconds, .95),
-        routeTime);
+        metrics.sinceArrival().p50(),
+        metrics.sinceArrival().p95(),
+        routeTime,
+        metrics.sinceArrival().p99(),
+        metrics.sinceReady().p50(),
+        metrics.sinceReady().p95(),
+        metrics.sinceReady().p99());
   }
+
+  static DeliveryMetrics deliveryMetrics(
+      List<BarcelonaRoutes.Order> orders, List<BarcelonaRoutes.Route> routes, int completed) {
+    var sinceArrival = new double[completed];
+    var sinceReady = new double[completed];
+    var delivered = new boolean[orders.size()];
+    int index = 0;
+    int byMidnight = 0;
+    for (var route : routes) {
+      for (var stop : route.stops()) {
+        if (!stop.kind().equals("DROP_OFF")) continue;
+        var order = orders.get(stop.order());
+        double readyToDelivery = stop.departure() - order.ready();
+        if (index >= completed || delivered[stop.order()] || readyToDelivery < 0) {
+          throw new IllegalStateException("Invalid drop-off for order " + stop.order());
+        }
+        delivered[stop.order()] = true;
+        sinceArrival[index] = stop.departure() - order.appears();
+        sinceReady[index++] = readyToDelivery;
+        if (stop.departure() <= BarcelonaDay.DAY) byMidnight++;
+      }
+    }
+    if (index != completed || completed == 0) {
+      throw new IllegalStateException("Expected one drop-off for every completed order");
+    }
+    return new DeliveryMetrics(percentiles(sinceArrival), percentiles(sinceReady), byMidnight);
+  }
+
+  private static Percentiles percentiles(double[] values) {
+    Arrays.sort(values);
+    return new Percentiles(
+        percentile(values, .50), percentile(values, .95), percentile(values, .99));
+  }
+
+  record DeliveryMetrics(
+      Percentiles sinceArrival, Percentiles sinceReady, int completedByMidnight) {}
+
+  record Percentiles(double p50, double p95, double p99) {}
 
   private static String fingerprint(BarcelonaDay.Recording day) throws Exception {
     var digest = MessageDigest.getInstance("SHA-256");

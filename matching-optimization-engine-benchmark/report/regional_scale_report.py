@@ -132,14 +132,60 @@ CHARTS = (
         3600,
     ),
     (
-        "delivery_p95_s",
-        "P95 customer delivery time",
-        "95% of customers received their order within this time after placing it.",
+        "ready_delivery_p95_s",
+        "P95 from order readiness",
+        "95% of orders were delivered within this time after they were ready for pickup.",
         "s",
         "coverage",
     ),
 
 )
+
+
+PERCENTILES = ("p50", "p95", "p99")
+DELIVERY_CLOCKS = ("delivery", "ready_delivery")
+
+
+def customer_times(rows, show_p95_range=False):
+    cells = []
+    for clock in DELIVERY_CLOCKS:
+        for percentile in PERCENTILES:
+            values = [float(row[f"{clock}_{percentile}_s"]) for row in rows]
+            label = chart_label(median(values), "s")
+            if show_p95_range and percentile == "p95":
+                label += f' [{chart_label(min(values), "s")}–{chart_label(max(values), "s")}]'
+            cells.append(f"<td>{label}</td>")
+    return "".join(cells)
+
+
+def customer_headers():
+    return "".join(
+        f'<th scope="col">{percentile.upper()}</th>' for _ in DELIVERY_CLOCKS for percentile in PERCENTILES
+    )
+
+
+def customer_groups():
+    return ('<th scope="colgroup" colspan="3">Order placed → delivered</th>'
+            '<th scope="colgroup" colspan="3">Order ready → delivered</th>')
+
+
+def render_customer_latency(rows):
+    data = "".join(
+        f'<tr><th scope="row">{SOLVER_NAMES[row["solver"]]}</th>{customer_times([row])}</tr>'
+        for row in rows
+    )
+    return f"""
+      <h3 id="customer-latency">Customer delivery times</h3>
+      <p>Each row covers all delivered orders. The first clock includes preparation. The second starts
+        when the order is ready and includes any remaining wait for a courier, pickup, and delivery.</p>
+      <div class="table-scroll" tabindex="0" role="region" aria-labelledby="customer-latency">
+        <table class="customer-latency">
+          <colgroup span="1"></colgroup><colgroup span="3"></colgroup><colgroup span="3"></colgroup>
+          <thead><tr><th scope="col" rowspan="2">Solver</th>{customer_groups()}</tr>
+            <tr>{customer_headers()}</tr></thead>
+          <tbody>{data}</tbody>
+        </table>
+      </div>"""
 
 
 def render_delivery_split(rows):
@@ -223,8 +269,12 @@ def read_suite(file_name, expected_count):
             raise ValueError(f"Incomplete deliveries for {row['solver']}")
         if int(row["total_courier_s"]) != int(row["delivery_route_s"]) + int(row["reserve_return_s"]):
             raise ValueError(f"Unaccounted courier time for {row['solver']}")
-        if not 0 <= float(row["delivery_p50_s"]) <= float(row["delivery_p95_s"]):
+        placed, ready = ([float(row[f"{clock}_{percentile}_s"]) for percentile in PERCENTILES]
+                         for clock in DELIVERY_CLOCKS)
+        if any(values != sorted(values) or values[0] < 0 for values in (placed, ready)):
             raise ValueError(f"Invalid delivery percentiles for {row['solver']}")
+        if any(ready_value > placed_value for ready_value, placed_value in zip(ready, placed)):
+            raise ValueError(f"Ready-to-delivered percentiles exceed arrival-to-delivered for {row['solver']}")
         row["completed_after_midnight"] = completed - by_midnight
     return rows
 
@@ -242,9 +292,7 @@ def render_suite(rows, file_name, title, description):
             f'<td>{hours(int(row["delivery_route_s"]))}</td>'
             f'<td>{hours(int(row["reserve_return_s"]))}</td>'
             f'<td>{hours(float(row["cell_mean_cost_s"]))}</td>'
-            f'<td>{order_cost_label(row)}</td>'
-            f'<td>{chart_label(float(row["delivery_p50_s"]), "s")}</td>'
-            f'<td>{chart_label(float(row["delivery_p95_s"]), "s")}</td></tr>'
+            f'<td>{order_cost_label(row)}</td></tr>'
         )
     charts = "".join(render_chart(rows, *metric) for metric in CHARTS)
     shutil.copyfile(REPORTS / file_name, SITE / f"scale-{file_name}")
@@ -262,8 +310,7 @@ def render_suite(rows, file_name, title, description):
             <th scope="col">Simulation (s)</th><th scope="col">P95 solve (ms)</th>
             <th scope="col">Last delivery (h)</th><th scope="col">Courier time (h)</th>
             <th scope="col">Delivery routes (h)</th><th scope="col">Reserve returns (h)</th>
-            <th scope="col">Mean per cell (h)</th><th scope="col">Mean per order (min)</th>
-            <th scope="col">Delivery P50</th><th scope="col">Delivery P95</th></tr></thead>
+            <th scope="col">Mean per cell (h)</th><th scope="col">Mean per order (min)</th></tr></thead>
           <tbody>{''.join(result_rows)}</tbody>
         </table>
       </div>
@@ -276,30 +323,51 @@ def order_cost_label(row):
 
 
 def render_comparison(pairs, mip):
-    def lowest_cost(rows):
-        best = min(int(row["total_courier_s"]) for row in rows)
-        names = " and ".join(SOLVER_NAMES[row["solver"]] for row in rows if int(row["total_courier_s"]) == best)
-        return names, best
+    def ranking_key(row):
+        return tuple(float(row[f"ready_delivery_{percentile}_s"]) for percentile in ("p95", "p99", "p50"))
 
-    pair_winner, pair_time = lowest_cost(pairs)
-    mip_winner, mip_time = lowest_cost(mip)
+    pair = min(pairs, key=ranking_key)
+    grouped = min(mip, key=ranking_key)
     rows = pairs + mip
-    overall_winner, overall_time = lowest_cost(rows)
-    fastest = min(rows, key=lambda row: float(row["last_delivery_s"]))
-    cheapest = min(rows, key=lambda row: int(row["total_courier_s"]))
-    finish_gap = float(cheapest["last_delivery_s"]) - float(fastest["last_delivery_s"])
-    tradeoff = (
-        f"<p>{SOLVER_NAMES[fastest['solver']]} finished {chart_label(finish_gap, 's')} earlier "
-        f"than {SOLVER_NAMES[cheapest['solver']]}, using "
-        f"{hours(int(fastest['total_courier_s']) - overall_time)} more courier hours.</p>"
-        if finish_gap > 0
-        else ""
+    family_runs = (("Simple pairs", pair), ("Grouped MIP", grouped))
+    winner = min(family_runs, key=lambda entry: ranking_key(entry[1]))
+    other = grouped if winner[1] is pair else pair
+    winner_row = winner[1]
+    win_p95 = float(winner_row["ready_delivery_p95_s"])
+    other_p95 = float(other["ready_delivery_p95_s"])
+    gap = other_p95 - win_p95
+    pair_cost = int(pair["total_courier_s"])
+    grouped_cost = int(grouped["total_courier_s"])
+    cost_family = "Grouped MIP" if grouped_cost < pair_cost else "Simple pairs"
+    cost_result = (
+        f"{cost_family} used {1 - min(pair_cost, grouped_cost) / max(pair_cost, grouped_cost):.1%} "
+        "less courier time for the same number of deliveries."
+        if pair_cost != grouped_cost
+        else "The two best service runs used the same courier time."
     )
-    savings = (
-        f"<p>{mip_winner} used {1 - mip_time / pair_time:.2%} less courier time "
-        f"than {pair_winner}, with the same number of completed deliveries.</p>"
-        if mip_time < pair_time
-        else ""
+    mip_p95s = [float(row["ready_delivery_p95_s"]) for row in mip]
+    cpu_pair = min(float(row["dispatch_s"]) for row in pairs)
+    cpu_mip = min(float(row["dispatch_s"]) for row in mip)
+    cpu_result = (
+        "The families tied on elapsed simulation time."
+        if cpu_pair == cpu_mip
+        else f'{"Simple pairs" if cpu_pair < cpu_mip else "Grouped MIP"} ran the simulation in less time.'
+    )
+    service_result = (
+        f"{winner[0]} had the shortest P95 after readiness at {chart_label(win_p95, 's')}. "
+        f"The strongest result from the other family was {chart_label(other_p95, 's')}, "
+        f"a gap of {chart_label(gap, 's')} ({gap / other_p95:.1%} shorter)."
+        if gap else (
+            "The two families tied on P95 after readiness. "
+            + (f"{winner[0]} led on the next percentile used for ranking."
+               if ranking_key(pair) != ranking_key(grouped) else "They also tied on P99 and P50.")
+        )
+    )
+    family_summary = "".join(
+        f'<tr><th scope="row">{family}</th>{customer_times([row])}'
+        f'<td>{hours(int(row["total_courier_s"]))}</td>'
+        f'<td>{chart_label(float(row["last_delivery_s"]), "s")}</td></tr>'
+        for family, row in family_runs
     )
     totals = "".join(
         f'<tr><th scope="row">{SOLVER_NAMES[row["solver"]]}</th>'
@@ -307,9 +375,7 @@ def render_comparison(pairs, mip):
         f'<td>{hours(int(row["total_courier_s"]))}</td>'
         f'<td>{hours(float(row["cell_mean_cost_s"]))}</td>'
         f'<td>{order_cost_label(row)}</td>'
-        f'<td>{hours(float(row["last_delivery_s"]))}</td>'
-        f'<td>{chart_label(float(row["delivery_p50_s"]), "s")}</td>'
-        f'<td>{chart_label(float(row["delivery_p95_s"]), "s")}</td></tr>'
+        f'<td>{hours(float(row["last_delivery_s"]))}</td></tr>'
         for row in rows
     )
     return f"""
@@ -323,24 +389,42 @@ def render_comparison(pairs, mip):
         <table>
           <thead><tr><th scope="col">Solver</th><th scope="col">Delivered</th>
             <th scope="col">Courier time (h)</th><th scope="col">Mean per cell (h)</th>
-            <th scope="col">Mean per order (min)</th><th scope="col">Last delivery (h)</th>
-            <th scope="col">Delivery P50</th><th scope="col">Delivery P95</th></tr></thead>
+            <th scope="col">Mean per order (min)</th><th scope="col">Last delivery (h)</th></tr></thead>
           <tbody>{totals}</tbody>
         </table>
       </div>
+{render_customer_latency(rows)}
     </section>
     <section id="conclusion" class="study-conclusion" aria-labelledby="conclusion-title">
       <h2 id="conclusion-title">Conclusion</h2>
-      <p><strong>Simple pairs.</strong> {pair_winner} used the least courier time at {hours(pair_time)} h.</p>
-      <p><strong>Grouped MIP.</strong> {mip_winner} used the least courier time at {hours(mip_time)} h.</p>
-      <p><strong>Across both families.</strong> {overall_winner} used the least courier time
-        at {hours(overall_time)} h. {SOLVER_NAMES[fastest["solver"]]} completed the last delivery
-        earliest at {hours(float(fastest["last_delivery_s"]))} h after the start of the day.</p>
-      {savings}{tradeoff}
-      <p>The full-scale rankings describe one run per solver. The controlled study isolates grouping using CP-SAT and quantifies variation on a smaller region with the same seed. The two families search different
-        route sets because MIP can group deliveries. The comparison measures each solver together
-        with its dispatch strategy. The size of the gain may change with demand, shift coverage,
-        or the reserve policy.</p>
+      <p><strong>Winner on customer delivery time.</strong> {service_result}</p>
+      <p>We compare each family’s fastest run by ready-to-delivered P95, with P99 and P50 as tie-breakers.
+        Each row below reports all results for that run, including the total courier time and the last delivery.</p>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Best customer delivery result per solver family">
+        <table class="customer-latency">
+          <colgroup span="1"></colgroup><colgroup span="3"></colgroup><colgroup span="3"></colgroup>
+          <colgroup span="2"></colgroup>
+          <thead><tr><th scope="col" rowspan="2">Family</th>{customer_groups()}
+            <th scope="col" rowspan="2">Courier time (h)</th><th scope="col" rowspan="2">Last delivery elapsed</th>
+            </tr><tr>{customer_headers()}</tr></thead>
+          <tbody>{family_summary}</tbody>
+        </table>
+      </div>
+      <p><strong>Courier effort for those two runs.</strong> {cost_result}</p>
+      <p>By midnight, the selected grouped run had delivered
+        {int(grouped["completed_by_midnight"]) / int(grouped["completed"]):.1%} of orders
+        and the selected pairs run had delivered {int(pair["completed_by_midnight"]) / int(pair["completed"]):.1%}.
+        The rest of the orders are included in the latency percentiles and courier totals.</p>
+      <p><strong>Variation within grouped MIP.</strong> Ready-to-delivered P95 ranged from
+        {chart_label(min(mip_p95s), "s")} to
+        {chart_label(max(mip_p95s), "s")}, a spread of {chart_label(max(mip_p95s) - min(mip_p95s), "s")}.
+        The full-scale experiment has one run per solver. The service result applies to these
+        strategies in this scenario.</p>
+      <p><strong>Fastest to compute.</strong> {cpu_result}
+        The best times were {chart_label(cpu_pair, "s")} for pairs and {chart_label(cpu_mip, "s")}
+        for grouped MIP. These are elapsed computer times for processing the same day.</p>
+      <p>The controlled study below the solver results tests grouping with the same solver over three
+        repeats on a smaller region. Demand, shift coverage, and the reserve policy can change the gains.</p>
     </section>
 """
 
@@ -397,15 +481,12 @@ def render_controlled_study():
             raise ValueError(f"Incomplete repeats for {solver}, max orders {max_orders}")
         cost = [int(row["total_courier_s"]) for row in runs]
         compute = [float(row["dispatch_s"]) for row in runs]
-        delivery_tail = [float(row["delivery_p95_s"]) for row in runs]
         table.append(
             f'<tr><th scope="row">{SOLVER_NAMES[solver]}</th><td>{max_orders}</td>'
             f'<td>{hours(median(cost))} [{hours(min(cost))}–{hours(max(cost))}]</td>'
             f'<td>{hours(median(int(row["delivery_route_s"]) for row in runs))}</td>'
             f'<td>{hours(median(int(row["reserve_return_s"]) for row in runs))}</td>'
-            f'<td>{chart_label(median(float(row["delivery_p50_s"]) for row in runs), "s")}</td>'
-            f'<td>{chart_label(median(delivery_tail), "s")} '
-            f'[{chart_label(min(delivery_tail), "s")}–{chart_label(max(delivery_tail), "s")}]</td>'
+            f'{customer_times(runs, show_p95_range=True)}'
             f'<td>{median(compute):.2f} [{min(compute):.2f}–{max(compute):.2f}]</td></tr>'
         )
     reductions = []
@@ -428,16 +509,18 @@ def render_controlled_study():
         shifts, and {workload["cells"]} cells. Every run completed every order.</p>
       <p>Each configuration ran three times in fresh JVMs with the starting order rotated across runs.
         The seed and input stayed fixed. Brackets show the observed minimum and maximum across runs.
-        The ranges quantify run-to-run variation for this scenario.</p>
+        Each delivery percentile is the median of that percentile across the three runs.</p>
       <p><strong>CP-SAT with grouping used {abs(median_reduction):.1%} {direction} total courier time</strong>
         at the median of the three paired comparisons (signed reduction range {lower:.1%}–{upper:.1%}).</p>
 {render_grouping_cost(rows)}
       <div class="table-scroll" tabindex="0" role="region" aria-label="Controlled study and repeated measurements">
         <table>
-          <thead><tr><th scope="col">Solver</th><th scope="col">Max orders per route</th>
-            <th scope="col">Courier time (h)</th><th scope="col">Delivery routes (h)</th>
-            <th scope="col">Reserve returns (h)</th><th scope="col">Delivery P50</th>
-            <th scope="col">Delivery P95</th><th scope="col">Simulation (s)</th></tr></thead>
+          <colgroup span="5"></colgroup><colgroup span="3"></colgroup><colgroup span="3"></colgroup>
+          <colgroup span="1"></colgroup>
+          <thead><tr><th scope="col" rowspan="2">Solver</th><th scope="col" rowspan="2">Max orders per route</th>
+            <th scope="col" rowspan="2">Courier time (h)</th><th scope="col" rowspan="2">Delivery routes (h)</th>
+            <th scope="col" rowspan="2">Reserve returns (h)</th>{customer_groups()}
+            <th scope="col" rowspan="2">Simulation (s)</th></tr><tr>{customer_headers()}</tr></thead>
           <tbody>{''.join(table)}</tbody>
         </table>
       </div>
@@ -548,8 +631,8 @@ def main():
       <p>Total courier time sums modeled route durations and reserve returns to base, including the final return.
         Route durations include travel, pickup waits, and handoffs. A pooled route contributes its duration once.
         Mean courier time per cell divides by all service cells. Mean courier time per order divides by completed
-        deliveries. Delivery P50 and P95 measure the time between order arrival and completion of its
-        drop-off handoff. Simulation time covers candidate generation, solves, claims and simulated events.
+        deliveries. Delivery times end when the drop-off handoff is complete. P50, P95 and P99 use
+        the nearest-rank method and are calculated separately from order placement and order readiness. Simulation time covers candidate generation, solves, claims and simulated events.
         Solve P95 measures the individual matching calls. Both use actual computer time.</p>
       <p>The CSVs are measured snapshots. This report has one full-scale run per solver and three smaller
         repeats per controlled configuration. Rerun the benchmark to measure changes to the engine or the host.</p>

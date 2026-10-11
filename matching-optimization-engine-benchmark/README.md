@@ -67,8 +67,11 @@ min–max ranges and separates route time from reserve returns.
   :matching-optimization-engine-benchmark:regionalStudy3
 ```
 
-Delivery P50 and P95 measure elapsed time from order arrival to the
-end of the delivery handoff, including time spent waiting for assignment.
+Delivery P50, P95, and P99 use nearest-rank percentiles. The benchmark
+measures each percentile from order placement and separately from readiness
+through the end of the delivery handoff. The final comparison chooses the
+lowest ready-to-delivered P95 within each family, with P99 and P50 breaking
+ties, and compares elapsed computation in a separate result.
 The six-courier limit sensitivity sweep compares maximum coverage with and
 without the limit over 1,200 synthetic batches. It does not change the
 full-day candidate generation rules.

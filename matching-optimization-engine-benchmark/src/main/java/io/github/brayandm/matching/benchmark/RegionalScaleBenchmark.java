@@ -50,8 +50,7 @@ final class RegionalScaleBenchmark {
       csv.write(
           "solver,couriers,orders,workers,dispatch_s,completed,completed_by_midnight,pooled_routes,"
               + "unsolved_batches,solve_p95_ms,cells,round_ms,seed,workload_sha256,"
-              + "total_courier_s,cell_mean_cost_s,order_mean_cost_s,reserve_couriers,reserve_return_s,last_delivery_s,"
-              + "max_orders_per_route,replicate,delivery_p50_s,delivery_p95_s,delivery_route_s,delivery_p99_s,ready_delivery_p50_s,ready_delivery_p95_s,ready_delivery_p99_s\n");
+              + "total_courier_s,cell_mean_cost_s,order_mean_cost_s,reserve_couriers,reserve_return_s,last_delivery_s,max_orders_per_route,replicate,delivery_p50_s,delivery_p95_s,delivery_route_s,delivery_p99_s,ready_delivery_p50_s,ready_delivery_p95_s,ready_delivery_p99_s\n");
       // Rotate the study order across fresh JVMs to spread first-run effects.
       for (int index = 0; index < trials.size(); index++) {
         var trial = trials.get(study ? (index + replicate - 1) % trials.size() : index);
@@ -135,6 +134,7 @@ final class RegionalScaleBenchmark {
     var delivered = new boolean[orders.size()];
     int index = 0;
     int byMidnight = 0;
+    int withinTarget = 0;
     for (var route : routes) {
       for (var stop : route.stops()) {
         if (!stop.kind().equals("DROP_OFF")) continue;
@@ -144,7 +144,9 @@ final class RegionalScaleBenchmark {
           throw new IllegalStateException("Invalid drop-off for order " + stop.order());
         }
         delivered[stop.order()] = true;
-        sinceArrival[index] = stop.departure() - order.appears();
+        double elapsed = stop.departure() - order.appears();
+        sinceArrival[index] = elapsed;
+        if (elapsed <= BarcelonaRoutes.SERVICE_TARGET_SECONDS) withinTarget++;
         sinceReady[index++] = readyToDelivery;
         if (stop.departure() <= BarcelonaDay.DAY) byMidnight++;
       }
@@ -152,7 +154,8 @@ final class RegionalScaleBenchmark {
     if (index != completed || completed == 0) {
       throw new IllegalStateException("Expected one drop-off for every completed order");
     }
-    return new DeliveryMetrics(percentiles(sinceArrival), percentiles(sinceReady), byMidnight);
+    return new DeliveryMetrics(
+        percentiles(sinceArrival), percentiles(sinceReady), byMidnight, withinTarget);
   }
 
   private static Percentiles percentiles(double[] values) {
@@ -162,7 +165,10 @@ final class RegionalScaleBenchmark {
   }
 
   record DeliveryMetrics(
-      Percentiles sinceArrival, Percentiles sinceReady, int completedByMidnight) {}
+      Percentiles sinceArrival,
+      Percentiles sinceReady,
+      int completedByMidnight,
+      int withinTarget) {}
 
   record Percentiles(double p50, double p95, double p99) {}
 

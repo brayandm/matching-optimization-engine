@@ -80,6 +80,21 @@ full-day candidate generation rules.
 ./gradlew :matching-optimization-engine-benchmark:candidateCoverageBenchmark
 ```
 
+The fleet and delivery ETA experiment uses the full regional workload. Run the
+following grid to compare the distance-based baseline and the delivery ETA policy.
+Each trial records the 45-minute completion rate and both delivery clocks.
+
+```sh
+for shifts in 5000 6500 8000; do
+  for solver in MIN_COST_MAX_FLOW CP_SAT; do
+    for policy in baseline eta; do
+      ./gradlew :matching-optimization-engine-benchmark:regionalService \
+        -PscaleCouriers="$shifts" -PserviceSolver="$solver" -PservicePolicy="$policy"
+    done
+  done
+done
+```
+
 Generate the report, charts, and downloadable CSV files with
 `python3 matching-optimization-engine-benchmark/report/regional_scale_report.py`
 from the repository root. See the [published scale results](../docs/site/benchmarks/index.html).

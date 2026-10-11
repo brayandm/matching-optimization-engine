@@ -133,3 +133,19 @@ tasks.register<JavaExec>("candidateCoverageBenchmark") {
     mainClass.set("io.github.brayandm.matching.benchmark.CandidateCoverageBenchmark")
     workingDir = projectDir
 }
+
+tasks.register<JavaExec>("regionalService") {
+    group = "verification"
+    description = "Compares delivery latency under a selected fleet size and routing policy."
+    dependsOn(tasks.classes)
+    javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass.set("io.github.brayandm.matching.benchmark.RegionalServiceBenchmark")
+    args(
+        providers.gradleProperty("scaleCouriers").orElse("8000").get(),
+        providers.gradleProperty("serviceSolver").orElse("CP_SAT").get(),
+        providers.gradleProperty("servicePolicy").orElse("baseline").get(),
+    )
+    maxHeapSize = providers.gradleProperty("courierHeap").orElse("3g").get()
+    workingDir = projectDir
+}

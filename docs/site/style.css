@@ -229,3 +229,20 @@ code span { color: #9bcaff; }
   .tradeoff-track { min-width: 0; }
   .tradeoff-metric strong { text-align: left; }
 }
+
+.service-chart {
+  --chart-label-width: 8rem;
+  --chart-value-width: 3.65rem;
+}
+.service-chart .service-baseline { --chart-color: #537297; }
+.service-chart .service-eta { --chart-color: #166c80; }
+.service-chart .chart-track { position: relative; }
+.service-chart .chart-track::after {
+  content: "";
+  position: absolute;
+  inset-block: -.12rem;
+  left: 95%;
+  border-left: 2px dashed var(--site-ink);
+}
+.service-details { margin-block: .75rem; }
+.service-details summary { cursor: pointer; font-weight: 650; }

@@ -564,6 +564,184 @@ def render_candidate_study():
 """
 
 
+SERVICE_SOLVERS = ("MIN_COST_MAX_FLOW", "CP_SAT")
+SERVICE_FLEETS = (5000, 6500, 8000)
+SERVICE_POLICIES = ("baseline", "eta")
+SERVICE_CSV = "service-study.csv"
+
+
+def render_service_study():
+    rows = []
+    for solver in SERVICE_SOLVERS:
+        for fleet in SERVICE_FLEETS:
+            for policy in SERVICE_POLICIES:
+                csv_path = REPORTS / f"service-{fleet}-{solver}-{policy}.csv"
+                with csv_path.open(encoding="utf-8", newline="") as stream:
+                    row, = csv.DictReader(stream)
+                if (int(row["couriers"]), row["solver"], row["policy"]) != (fleet, solver, policy):
+                    raise ValueError(f"{csv_path}: unexpected experiment configuration")
+                rows.append(row)
+    if len({row["orders_sha256"] for row in rows}) != 1:
+        raise ValueError("Service experiment order inputs differ")
+    for fleet in SERVICE_FLEETS:
+        fleet_rows = [row for row in rows if int(row["couriers"]) == fleet]
+        if len({(row["fleet_sha256"], row["scheduled_s"]) for row in fleet_rows}) != 1:
+            raise ValueError(f"Shift inputs differ for {fleet:,} couriers")
+    if any(int(row["orders"]) != 120_000 or int(row["completed"]) != 120_000 for row in rows):
+        raise ValueError("Every configuration must deliver all 120,000 orders")
+    with (SITE / SERVICE_CSV).open("w", encoding="utf-8", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=rows[0], lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(rows)
+
+    def within_target(row):
+        return 100 * int(row["within_45"]) / int(row["orders"])
+
+    charts = []
+    tables = []
+    for solver, family in zip(SERVICE_SOLVERS, ("Simple pairs", "Grouped MIP")):
+        data = [row for row in rows if row["solver"] == solver]
+        label = SOLVER_NAMES[solver]
+        bars = []
+        table_rows = []
+        for row in data:
+            policy = "Delivery ETA" if row["policy"] == "eta" else "Baseline"
+            fleet = int(row["couriers"])
+            percentage = within_target(row)
+            bars.append(
+                f'<li class="service-{row["policy"]}"><span>{fleet:,} · {policy}</span>'
+                f'<span class="chart-track" aria-hidden="true">'
+                f'<span style="--bar-width: {percentage:.4f}%"></span></span>'
+                f'<strong>{percentage:.1f}%</strong></li>'
+            )
+            clocks = "".join(
+                f'<td>{chart_label(int(row[f"{clock}_{percentile}_s"]), "s")}</td>'
+                for clock in ("placed", "ready") for percentile in PERCENTILES
+            )
+            cost = int(row["courier_s"])
+            table_rows.append(
+                f'<tr><th scope="row">{fleet:,} · {policy}</th><td>{percentage:.2f}%</td>{clocks}'
+                f'<td>{hours(cost)}</td><td>{hours(cost / int(row["cells"]))}</td>'
+                f'<td>{int(row["after_midnight"]):,}</td></tr>'
+            )
+        charts.append(f"""
+        <figure class="benchmark-chart service-chart">
+          <figcaption><h3>{family} · {label}</h3>
+            <p>Share delivered within 45 minutes of placement.</p></figcaption>
+          <ul class="chart-rows">{''.join(bars)}</ul>
+          <div class="chart-axis" aria-hidden="true"><span>0%</span><span>50%</span><span>100%</span></div>
+        </figure>""")
+        tables.append(f"""
+      <details class="service-details">
+        <summary>{family} · {label} · full results</summary>
+        <div class="table-scroll" tabindex="0" role="region" aria-label="{family} service metrics">
+          <table>
+            <colgroup span="2"></colgroup><colgroup span="3"></colgroup>
+            <colgroup span="3"></colgroup><colgroup span="3"></colgroup>
+            <thead>
+              <tr><th scope="col" rowspan="2">Shifts and policy</th><th scope="col" rowspan="2">Within 45 min</th>
+                {customer_groups()}<th scope="col" rowspan="2">Courier time (h)</th>
+                <th scope="col" rowspan="2">Mean per cell (h)</th><th scope="col" rowspan="2">After midnight</th></tr>
+              <tr>{customer_headers()}</tr>
+            </thead>
+            <tbody>{''.join(table_rows)}</tbody>
+          </table>
+        </div>
+      </details>""")
+
+    comparisons = []
+    for solver in SERVICE_SOLVERS:
+        for fleet in SERVICE_FLEETS:
+            baseline, eta = (row for row in rows if row["solver"] == solver and int(row["couriers"]) == fleet)
+            comparisons.append((within_target(eta) - within_target(baseline), baseline, eta))
+    def time_change(seconds):
+        sign = "+" if seconds > 0 else "−" if seconds < 0 else ""
+        return sign + chart_label(abs(seconds), "s")
+
+    def cost_change_label(change):
+        return "<0.01%" if abs(change) < 0.005 else f"{change:+.2f}%"
+
+    deltas = []
+    for change, baseline, eta in comparisons:
+        p95 = int(eta["placed_p95_s"]) - int(baseline["placed_p95_s"])
+        p99 = int(eta["placed_p99_s"]) - int(baseline["placed_p99_s"])
+        cost = 100 * (int(eta["courier_s"]) / int(baseline["courier_s"]) - 1)
+        deltas.append(
+            f'<tr><th scope="row">{SOLVER_NAMES[eta["solver"]]} · {int(eta["couriers"]):,}</th>'
+            f'<td>{change:+.2f} pp</td><td>{time_change(p95)}</td><td>{time_change(p99)}</td>'
+            f'<td>{escape(cost_change_label(cost))}</td></tr>'
+        )
+
+    gain, baseline, eta = max(comparisons, key=lambda comparison: comparison[0])
+    best = max(rows, key=within_target)
+    best_policy = "delivery ETA" if best["policy"] == "eta" else "the baseline"
+    best_p95 = chart_label(int(best["placed_p95_s"]), "s")
+    grouped_baseline = [row for row in rows if row["solver"] == "CP_SAT" and row["policy"] == "baseline"]
+    grouped_fleet_gain = within_target(grouped_baseline[-1]) - within_target(grouped_baseline[0])
+    grouped_policy_gain = comparisons[-1][0]
+    target_result = (
+        "At least one scenario met the 95% target."
+        if within_target(best) >= 95 else "Every scenario fell short of the 95% target."
+    )
+    improvement = (
+        f'The largest gain from changing policy was <strong>{gain:.1f} percentage points</strong>'
+        if gain > 0 else
+        f'The smallest change from the ETA policy was <strong>{gain:+.1f} percentage points</strong>'
+    )
+    cost_change = 100 * (int(eta["courier_s"]) / int(baseline["courier_s"]) - 1)
+    worst_tail = max(comparisons, key=lambda comparison:
+                     int(comparison[2]["placed_p99_s"]) - int(comparison[1]["placed_p99_s"]))
+    _, tail_baseline, tail_eta = worst_tail
+    tail_change = int(tail_eta["placed_p99_s"]) - int(tail_baseline["placed_p99_s"])
+    tail_result = (
+        f'The largest P99 regression was <strong>{chart_label(tail_change, "s")}</strong> '
+        f'for {SOLVER_NAMES[tail_eta["solver"]]} at {int(tail_eta["couriers"]):,} shifts.'
+        if tail_change > 0 else "The P99 did not increase in any tested configuration."
+    )
+    return f"""
+    <section id="service-study" aria-labelledby="service-study-title">
+      <h2 id="service-study-title">Fleet size and the 45-minute target</h2>
+      <p>Can changes to candidate ranking and route cost improve on-time delivery at the same fleet size?
+        Min-cost max-flow represents single-order routes and CP-SAT represents grouped routes. Each solver
+        runs both policies with 5,000, 6,500 and 8,000 scheduled shifts. All twelve trials complete the same
+        120,000 orders, using the same shifts at each fleet size and the same midnight reserve.</p>
+      <p>The delivery ETA policy ranks couriers by predicted direct drop-off completion. For grouped
+        candidates it ranks couriers by the latest of the individual direct estimates before evaluating
+        stop sequences. Candidate cost adds one second for each second a drop-off exceeds 45 minutes from
+        placement, summed over the route. Coverage remains the primary objective. Both policies use the
+        same geographic fallback and feasibility rules.</p>
+      <div class="benchmark-charts">{''.join(charts)}</div>
+      <p>The dashed marker is the 95% goal. Times start at order placement for that target. The tables also
+        show percentiles from readiness and modeled courier time, including reserve returns. Scheduled
+        shift hours, including idle time, are available in the CSV.</p>
+      <h3 id="service-policy-comparison">What changed at the same fleet size</h3>
+      <div class="table-scroll" tabindex="0" role="region" aria-labelledby="service-policy-comparison">
+        <table>
+          <thead><tr><th scope="col">Solver and shifts</th><th scope="col">Within 45 min</th>
+            <th scope="col">Placement P95</th><th scope="col">Placement P99</th>
+            <th scope="col">Courier time</th></tr></thead>
+          <tbody>{''.join(deltas)}</tbody>
+        </table>
+      </div>
+      <p>Changes are delivery ETA minus baseline. A higher share is better. Shorter delivery times
+        and less courier time are better.</p>
+{''.join(tables)}
+      <p>The best observed result was <strong>{within_target(best):.1f}% within 45 minutes</strong> with
+        {SOLVER_NAMES[best["solver"]]}, {int(best["couriers"]):,} shifts and {best_policy}, with a placement
+        P95 of {best_p95}.
+        {improvement} with {SOLVER_NAMES[eta["solver"]]} and {int(eta["couriers"]):,} shifts,
+        with a {escape(cost_change_label(cost_change))} change in modeled courier time. {target_result}
+        {tail_result} Each configuration was measured once on the same synthetic day.
+        The 100 ms solver limit uses actual computer time, which can affect small differences between runs.</p>
+      <p>For grouped routes, increasing the baseline fleet from 5,000 to 8,000 shifts changed the share
+        on time by {grouped_fleet_gain:+.1f} percentage points. Changing policy at 8,000 shifts changed it
+        by {grouped_policy_gain:+.2f} points. Judge the ETA policy alongside P95 and P99 before applying it
+        more broadly.</p>
+      <p><a href="{SERVICE_CSV}">Download the fleet and delivery-policy results (CSV)</a></p>
+    </section>
+"""
+
+
 def main():
     benchmark_index = (SITE / "index.html").read_text(encoding="utf-8")
     header = next(line for line in benchmark_index.splitlines() if 'data-site-page="benchmarks"' in line)
@@ -575,6 +753,7 @@ def main():
     controlled = render_controlled_study()
     candidate_study = render_candidate_study()
     comparison = render_comparison(pair_rows, mip_rows)
+    service_study = render_service_study()
     pairs = render_suite(
         pair_rows, "pairs.csv", "Simple pair assignments",
         "One courier serves one order per route. Hopcroft–Karp optimizes coverage. "
@@ -587,7 +766,7 @@ def main():
     )
     digest = sha256()
     for name in ("scale-pairs.csv", "scale-mip.csv", "study-1.csv", "study-2.csv",
-                 "study-3.csv", "candidate-coverage.csv"):
+                 "study-3.csv", "candidate-coverage.csv", SERVICE_CSV):
         digest.update((SITE / name).read_bytes())
     html = f"""<!doctype html>
 <html lang="en">
@@ -610,9 +789,10 @@ def main():
       Orders appear throughout the day, with lunch and dinner peaks. Couriers can start a new route
       after their previous one finishes while their shift is still active. At midnight,
       {int(workload["reserve_couriers"]):,} reserve couriers become available to clear unfinished demand.
-      Every run ends after the final delivery.</p>
+      Every run ends after the final delivery. The fleet experiment also measures 6,500 and 8,000 shifts
+      and compares the baseline with an ETA-aware routing policy.</p>
     <nav class="study-links" aria-label="Study sections">
-      <a href="#methodology">Methodology</a><a href="#pairs">Simple pairs</a><a href="#mip">Grouped MIP</a>
+      <a href="#methodology">Methodology</a><a href="#service-study">Fleet and delivery ETA</a><a href="#pairs">Simple pairs</a><a href="#mip">Grouped MIP</a>
       <a href="#controlled">Controlled study</a><a href="#candidate-study">Candidate sensitivity</a>
       <a href="#comparison">Final comparison</a><a href="#conclusion">Conclusion</a>
     </nav>
@@ -643,7 +823,7 @@ def main():
         order-to-courier ratio for this region. <a href="https://about.glovoapp.com/">Glovo fleet figures</a> ·
         <a href="https://about.glovoapp.com/algorithms/">Glovo dispatch model</a></p>
     </section>
-{pairs}{mip}{controlled}{candidate_study}{comparison}
+{service_study}{pairs}{mip}{controlled}{candidate_study}{comparison}
   </main>
 </body>
 </html>

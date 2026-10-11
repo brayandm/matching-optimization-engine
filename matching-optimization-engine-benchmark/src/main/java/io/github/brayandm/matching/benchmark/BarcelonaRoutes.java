@@ -3,24 +3,34 @@ package io.github.brayandm.matching.benchmark;
 import io.github.brayandm.matching.benchmark.BarcelonaMap.Point;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.BiPredicate;
+import java.util.function.IntFunction;
 import java.util.stream.Stream;
 
 final class BarcelonaRoutes {
+  static final int SERVICE_TARGET_SECONDS = 45 * 60;
   static final int ORDER_LIMIT = 12;
   private static final int NEAREST_COURIERS = 6;
   private static final int COMPANIONS = 4;
   private static final int MAX_EXTRA_SECONDS = 480;
   private static final int PICKUP_HANDOFF_SECONDS = 35;
+  private static final int DROPOFF_HANDOFF_SECONDS = 45;
   private static final int MAX_PICKUP_WAIT_SECONDS = 10 * 60;
   private final long seed;
+  private final boolean preferOnTime;
 
   BarcelonaRoutes(long seed) {
+    this(seed, false);
+  }
+
+  BarcelonaRoutes(long seed, boolean preferOnTime) {
     this.seed = seed;
+    this.preferOnTime = preferOnTime;
   }
 
   List<Route> candidates(
@@ -48,6 +58,13 @@ final class BarcelonaRoutes {
     }
     var seen = new HashSet<List<Integer>>();
     if (maxOrders > 1) {
+      Comparator<Route> rank = Comparator.comparingLong(Route::cost);
+      if (preferOnTime) {
+        var ordersById = new HashMap<Integer, Order>();
+        orders.forEach(order -> ordersById.put(order.id(), order));
+        rank = Comparator.comparingLong(route -> score(route, ordersById::get));
+      }
+
       for (var anchor : orders) {
         var companions =
             orders.stream()
@@ -64,7 +81,8 @@ final class BarcelonaRoutes {
         var pairs = new ArrayList<List<Route>>();
         var triples = new ArrayList<List<Route>>();
         for (int first = 0; first < companions.size(); first++) {
-          evaluate(List.of(anchor, companions.get(first)), couriers, seen, now, pairs, inRange);
+          evaluate(
+              List.of(anchor, companions.get(first)), couriers, seen, now, pairs, inRange, rank);
           if (maxOrders == 3) {
             for (int second = first + 1; second < companions.size(); second++) {
               evaluate(
@@ -73,12 +91,13 @@ final class BarcelonaRoutes {
                   seen,
                   now,
                   triples,
-                  inRange);
+                  inRange,
+                  rank);
             }
           }
         }
-        retain(pairs, result, seen, 2);
-        retain(triples, result, seen, 1);
+        retain(pairs, result, seen, 2, rank);
+        retain(triples, result, seen, 1, rank);
       }
     }
     return result;
@@ -90,21 +109,26 @@ final class BarcelonaRoutes {
       Set<List<Integer>> seen,
       double now,
       List<List<Route>> alternatives,
-      BiPredicate<Available, Order> inRange) {
+      BiPredicate<Available, Order> inRange,
+      Comparator<Route> rank) {
     var ids = orders.stream().map(Order::id).sorted().toList();
     if (seen.contains(ids)) return;
     var routes =
         feasibleRoutes(couriers, orders, now, inRange, NEAREST_COURIERS)
-            .sorted(Comparator.comparingLong(Route::cost).thenComparingInt(Route::courier))
+            .sorted(rank.thenComparingInt(Route::courier))
             .limit(2)
             .toList();
     if (!routes.isEmpty()) alternatives.add(routes);
   }
 
   private static void retain(
-      List<List<Route>> alternatives, List<Route> result, Set<List<Integer>> seen, int limit) {
+      List<List<Route>> alternatives,
+      List<Route> result,
+      Set<List<Integer>> seen,
+      int limit,
+      Comparator<Route> rank) {
     alternatives.stream()
-        .sorted(Comparator.comparingLong(group -> group.getFirst().cost()))
+        .sorted((a, b) -> rank.compare(a.getFirst(), b.getFirst()))
         .limit(limit)
         .forEach(
             group -> {
@@ -118,19 +142,74 @@ final class BarcelonaRoutes {
       double now,
       BiPredicate<Available, Order> inRange,
       int courierLimit) {
-    return couriers.stream()
-        .filter(courier -> orders.stream().allMatch(order -> inRange.test(courier, order)))
-        .sorted(
-            Comparator.<Available>comparingLong(
-                    courier ->
-                        orders.stream()
-                            .mapToLong(order -> courier.point().manhattan(order.pickup()))
-                            .min()
-                            .orElseThrow())
-                .thenComparingInt(Available::id))
+    var eligible =
+        couriers.stream()
+            .filter(courier -> orders.stream().allMatch(order -> inRange.test(courier, order)));
+    if (preferOnTime) {
+      eligible =
+          eligible
+              .map(courier -> new CourierEta(courier, directEta(courier, orders, now)))
+              .sorted(
+                  Comparator.comparingDouble(CourierEta::dropOff)
+                      .thenComparingInt(eta -> eta.courier().id()))
+              .map(CourierEta::courier);
+    } else {
+      eligible =
+          eligible.sorted(
+              Comparator.<Available>comparingLong(
+                      courier ->
+                          orders.stream()
+                              .mapToLong(order -> courier.point().manhattan(order.pickup()))
+                              .min()
+                              .orElseThrow())
+                  .thenComparingInt(Available::id));
+    }
+    return eligible
         .map(courier -> best(courier, orders, now))
         .filter(Objects::nonNull)
         .limit(courierLimit);
+  }
+
+  private double directEta(Available courier, List<Order> orders, double now) {
+    double latestDropOff = now;
+    for (var order : orders) {
+      var pickup = order.pickup();
+      double pickupArrival =
+          now
+              + travelSeconds(
+                  distance(courier.point(), pickup),
+                  courier.speedKmh(),
+                  now,
+                  legKey(courier.point(), pickup));
+      double pickupDeparture = Math.max(pickupArrival, order.ready()) + PICKUP_HANDOFF_SECONDS;
+      double dropOff =
+          pickupDeparture
+              + travelSeconds(
+                  distance(pickup, order.dropOff()),
+                  courier.speedKmh(),
+                  pickupDeparture,
+                  legKey(pickup, order.dropOff()))
+              + DROPOFF_HANDOFF_SECONDS;
+      latestDropOff = Math.max(latestDropOff, dropOff);
+    }
+    return latestDropOff;
+  }
+
+  private record CourierEta(Available courier, double dropOff) {}
+
+  long score(Route route, IntFunction<Order> orderById) {
+    if (!preferOnTime) return route.cost();
+    double cost = route.finished() - route.started();
+    for (var stop : route.stops()) {
+      if (stop.kind().equals("DROP_OFF")) {
+        cost += lateness(orderById.apply(stop.order()), stop.departure());
+      }
+    }
+    return Math.round(cost);
+  }
+
+  private static double lateness(Order order, double dropOff) {
+    return Math.max(0, dropOff - order.appears() - SERVICE_TARGET_SECONDS);
   }
 
   Route best(Available courier, List<Order> orders, double now) {
@@ -169,6 +248,7 @@ final class BarcelonaRoutes {
     private final long[][] legKeys;
     private final Stop[] path;
     private Route best;
+    private double bestScore = Double.POSITIVE_INFINITY;
 
     Search(Available courier, List<Order> orders, double now) {
       this.courier = courier;
@@ -200,7 +280,7 @@ final class BarcelonaRoutes {
         latest[i] =
             pickupDeparture + travel(pickup, pickup + 1, pickupDeparture) + MAX_EXTRA_SECONDS;
       }
-      visit(0, 0, 0, 0, now, 0, 0);
+      visit(0, 0, 0, 0, now, 0, 0, 0);
     }
 
     private int travel(int from, int to, double departure) {
@@ -208,9 +288,18 @@ final class BarcelonaRoutes {
     }
 
     private void visit(
-        int picked, int dropped, int depth, int from, double at, long distance, double pickupWait) {
-      if (best != null && at >= best.finished()) return;
+        int picked,
+        int dropped,
+        int depth,
+        int from,
+        double at,
+        long distance,
+        double pickupWait,
+        double lateSeconds) {
+      double score = at + lateSeconds;
+      if (score >= bestScore) return;
       if (dropped == complete) {
+        bestScore = score;
         best =
             new Route(
                 courier.id(),
@@ -235,7 +324,9 @@ final class BarcelonaRoutes {
         double wait = pickup ? Math.max(0, order.ready() - arrival) : 0;
         if (wait > MAX_PICKUP_WAIT_SECONDS) continue;
         double departure =
-            pickup ? Math.max(arrival, order.ready()) + PICKUP_HANDOFF_SECONDS : arrival + 45;
+            pickup
+                ? Math.max(arrival, order.ready()) + PICKUP_HANDOFF_SECONDS
+                : arrival + DROPOFF_HANDOFF_SECONDS;
         path[depth] =
             new Stop(
                 order.id(),
@@ -251,7 +342,8 @@ final class BarcelonaRoutes {
             target,
             departure,
             distance + meters,
-            pickupWait + wait);
+            pickupWait + wait,
+            lateSeconds + (preferOnTime && !pickup ? lateness(order, departure) : 0));
       }
     }
   }

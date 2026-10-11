@@ -12,6 +12,7 @@ import io.github.brayandm.matching.benchmark.BarcelonaMap.Point;
 import io.github.brayandm.matching.benchmark.BarcelonaRoutes.Available;
 import io.github.brayandm.matching.benchmark.BarcelonaRoutes.Order;
 import io.github.brayandm.matching.benchmark.BarcelonaRoutes.Route;
+import io.github.brayandm.matching.benchmark.BarcelonaRoutes.Stop;
 import io.github.brayandm.matching.core.AssignmentCandidate;
 import io.github.brayandm.matching.core.MatchingEngine;
 import io.github.brayandm.matching.core.options.NodeOptions;
@@ -76,6 +77,67 @@ class BarcelonaDayTest {
     assertTrue(peak >= 230 && peak <= 280);
     assertEquals(peak, new BarcelonaRoutes(9).travelSeconds(1_000, 18, 13 * 3_600, 42));
     assertTrue(planner.travelSeconds(1_000, 24, 13 * 3_600, 42) < peak);
+  }
+
+  @Test
+  void prioritizesEarlierDeliveryWhenTheClosestCourierIsSlower() {
+    var pickup = new Point(41.38, 2.171);
+    var dropOff = new Point(41.38, 2.211);
+    var order = new Order(0, 0, 0, 1, 0, pickup, 1, 0, dropOff);
+    var closest = new Available(0, 1, pickup, 14);
+    var faster = new Available(1, 1, new Point(41.38, 2.170), 24);
+    var couriers = List.of(closest, faster);
+
+    var baseline =
+        new BarcelonaRoutes(0).candidates(List.of(order), couriers, 0, 1, (c, o) -> true, 1);
+    var eta =
+        new BarcelonaRoutes(0, true).candidates(List.of(order), couriers, 0, 1, (c, o) -> true, 1);
+
+    assertEquals(closest.id(), baseline.getFirst().courier());
+    assertEquals(faster.id(), eta.getFirst().courier());
+    assertTrue(eta.getFirst().finished() < baseline.getFirst().finished());
+  }
+
+  @Test
+  void chargesEachLateDropOffAgainstItsOwnDeadline() {
+    var point = new Point(41.38, 2.171);
+    var first = new Order(0, 0, 0, 1, 0, point, 1, 0, point);
+    var second = new Order(1, 100, 100, 1, 0, point, 1, 0, point);
+    var onTime = new Stop(1, "DROP_OFF", point, 2755, 2800, 0);
+    var late = new Stop(0, "DROP_OFF", point, 2795, 2840, 0);
+    var route = new Route(0, point, 2000, 2840, 0, 0, List.of(0, 1), List.of(onTime, late));
+    var orders = List.of(first, second);
+
+    assertEquals(840, new BarcelonaRoutes(0).score(route, orders::get));
+    assertEquals(980, new BarcelonaRoutes(0, true).score(route, orders::get));
+  }
+
+  @Test
+  void canDeliverTheOlderOrderFirstOnAPooledRoute() {
+    var pickup = new Point(41.38, 2.171);
+    var recent = new Order(0, 1000, 2000, 1, 0, pickup, 1, 0, new Point(41.38, 2.175));
+    var older = new Order(1, 0, 1000, 1, 0, pickup, 1, 0, new Point(41.38, 2.165));
+    var orders = List.of(recent, older);
+    var courier = new Available(0, 1, pickup, 19);
+    var baseline = new BarcelonaRoutes(0).best(courier, orders, 2650);
+    var etaPlanner = new BarcelonaRoutes(0, true);
+    var eta = etaPlanner.best(courier, orders, 2650);
+
+    assertEquals(
+        recent.id(),
+        baseline.stops().stream()
+            .filter(stop -> stop.kind().equals("DROP_OFF"))
+            .findFirst()
+            .orElseThrow()
+            .order());
+    assertEquals(
+        older.id(),
+        eta.stops().stream()
+            .filter(stop -> stop.kind().equals("DROP_OFF"))
+            .findFirst()
+            .orElseThrow()
+            .order());
+    assertTrue(etaPlanner.score(eta, orders::get) < etaPlanner.score(baseline, orders::get));
   }
 
   @Test

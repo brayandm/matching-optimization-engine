@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="benchmark-data-sha256" content="fb9df9cd1f166315e5f036c085d7190f69446b7edf99afa1525cb78e2379c204">
+  <meta name="benchmark-data-sha256" content="dd7c0f0638d8993d4c3166a1d97cda9010af24f334e3e61a1a987c03334cf56e">
   <title>Matching at scale · Matching Optimization Engine</title>
   <link rel="stylesheet" href="../style.css">
   <link rel="stylesheet" href="../site-nav.css">
@@ -19,9 +19,10 @@
       Orders appear throughout the day, with lunch and dinner peaks. Couriers can start a new route
       after their previous one finishes while their shift is still active. At midnight,
       1,626 reserve couriers become available to clear unfinished demand.
-      Every run ends after the final delivery.</p>
+      Every run ends after the final delivery. The fleet experiment also measures 6,500 and 8,000 shifts
+      and compares the baseline with an ETA-aware routing policy.</p>
     <nav class="study-links" aria-label="Study sections">
-      <a href="#methodology">Methodology</a><a href="#pairs">Simple pairs</a><a href="#mip">Grouped MIP</a>
+      <a href="#methodology">Methodology</a><a href="#service-study">Fleet and delivery ETA</a><a href="#pairs">Simple pairs</a><a href="#mip">Grouped MIP</a>
       <a href="#controlled">Controlled study</a><a href="#candidate-study">Candidate sensitivity</a>
       <a href="#comparison">Final comparison</a><a href="#conclusion">Conclusion</a>
     </nav>
@@ -51,6 +52,91 @@
         describes tracking active couriers and orders for dispatch. Those figures do not give a daily
         order-to-courier ratio for this region. <a href="https://about.glovoapp.com/">Glovo fleet figures</a> ·
         <a href="https://about.glovoapp.com/algorithms/">Glovo dispatch model</a></p>
+    </section>
+
+    <section id="service-study" aria-labelledby="service-study-title">
+      <h2 id="service-study-title">Fleet size and the 45-minute target</h2>
+      <p>Can changes to candidate ranking and route cost improve on-time delivery at the same fleet size?
+        Min-cost max-flow represents single-order routes and CP-SAT represents grouped routes. Each solver
+        runs both policies with 5,000, 6,500 and 8,000 scheduled shifts. All twelve trials complete the same
+        120,000 orders, using the same shifts at each fleet size and the same midnight reserve.</p>
+      <p>The delivery ETA policy ranks couriers by predicted direct drop-off completion. For grouped
+        candidates it ranks couriers by the latest of the individual direct estimates before evaluating
+        stop sequences. Candidate cost adds one second for each second a drop-off exceeds 45 minutes from
+        placement, summed over the route. Coverage remains the primary objective. Both policies use the
+        same geographic fallback and feasibility rules.</p>
+      <div class="benchmark-charts">
+        <figure class="benchmark-chart service-chart">
+          <figcaption><h3>Simple pairs · Min-cost max-flow</h3>
+            <p>Share delivered within 45 minutes of placement.</p></figcaption>
+          <ul class="chart-rows"><li class="service-baseline"><span>5,000 · Baseline</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 26.0958%"></span></span><strong>26.1%</strong></li><li class="service-eta"><span>5,000 · Delivery ETA</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 32.1492%"></span></span><strong>32.1%</strong></li><li class="service-baseline"><span>6,500 · Baseline</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 48.6925%"></span></span><strong>48.7%</strong></li><li class="service-eta"><span>6,500 · Delivery ETA</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 54.8533%"></span></span><strong>54.9%</strong></li><li class="service-baseline"><span>8,000 · Baseline</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 71.1225%"></span></span><strong>71.1%</strong></li><li class="service-eta"><span>8,000 · Delivery ETA</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 74.9958%"></span></span><strong>75.0%</strong></li></ul>
+          <div class="chart-axis" aria-hidden="true"><span>0%</span><span>50%</span><span>100%</span></div>
+        </figure>
+        <figure class="benchmark-chart service-chart">
+          <figcaption><h3>Grouped MIP · CP-SAT</h3>
+            <p>Share delivered within 45 minutes of placement.</p></figcaption>
+          <ul class="chart-rows"><li class="service-baseline"><span>5,000 · Baseline</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 59.1417%"></span></span><strong>59.1%</strong></li><li class="service-eta"><span>5,000 · Delivery ETA</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 60.5000%"></span></span><strong>60.5%</strong></li><li class="service-baseline"><span>6,500 · Baseline</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 80.1817%"></span></span><strong>80.2%</strong></li><li class="service-eta"><span>6,500 · Delivery ETA</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 80.4383%"></span></span><strong>80.4%</strong></li><li class="service-baseline"><span>8,000 · Baseline</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 88.3067%"></span></span><strong>88.3%</strong></li><li class="service-eta"><span>8,000 · Delivery ETA</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 88.5733%"></span></span><strong>88.6%</strong></li></ul>
+          <div class="chart-axis" aria-hidden="true"><span>0%</span><span>50%</span><span>100%</span></div>
+        </figure></div>
+      <p>The dashed marker is the 95% goal. Times start at order placement for that target. The tables also
+        show percentiles from readiness and modeled courier time, including reserve returns. Scheduled
+        shift hours, including idle time, are available in the CSV.</p>
+      <h3 id="service-policy-comparison">What changed at the same fleet size</h3>
+      <div class="table-scroll" tabindex="0" role="region" aria-labelledby="service-policy-comparison">
+        <table>
+          <thead><tr><th scope="col">Solver and shifts</th><th scope="col">Within 45 min</th>
+            <th scope="col">Placement P95</th><th scope="col">Placement P99</th>
+            <th scope="col">Courier time</th></tr></thead>
+          <tbody><tr><th scope="row">Min-cost max-flow · 5,000</th><td>+6.05 pp</td><td>+3 min 33 s</td><td>+9 min 11 s</td><td>+0.05%</td></tr><tr><th scope="row">Min-cost max-flow · 6,500</th><td>+6.16 pp</td><td>+9 min 32 s</td><td>+22 min 1 s</td><td>&lt;0.01%</td></tr><tr><th scope="row">Min-cost max-flow · 8,000</th><td>+3.87 pp</td><td>+5 s</td><td>+18 min 27 s</td><td>-0.20%</td></tr><tr><th scope="row">CP-SAT · 5,000</th><td>+1.36 pp</td><td>−1 s</td><td>+7 min 10 s</td><td>+0.15%</td></tr><tr><th scope="row">CP-SAT · 6,500</th><td>+0.26 pp</td><td>+19 s</td><td>+3 min 46 s</td><td>-0.17%</td></tr><tr><th scope="row">CP-SAT · 8,000</th><td>+0.27 pp</td><td>−13 s</td><td>−5 s</td><td>-0.28%</td></tr></tbody>
+        </table>
+      </div>
+      <p>Changes are delivery ETA minus baseline. A higher share is better. Shorter delivery times
+        and less courier time are better.</p>
+
+      <details class="service-details">
+        <summary>Simple pairs · Min-cost max-flow · full results</summary>
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Simple pairs service metrics">
+          <table>
+            <colgroup span="2"></colgroup><colgroup span="3"></colgroup>
+            <colgroup span="3"></colgroup><colgroup span="3"></colgroup>
+            <thead>
+              <tr><th scope="col" rowspan="2">Shifts and policy</th><th scope="col" rowspan="2">Within 45 min</th>
+                <th scope="colgroup" colspan="3">Order placed → delivered</th><th scope="colgroup" colspan="3">Order ready → delivered</th><th scope="col" rowspan="2">Courier time (h)</th>
+                <th scope="col" rowspan="2">Mean per cell (h)</th><th scope="col" rowspan="2">After midnight</th></tr>
+              <tr><th scope="col">P50</th><th scope="col">P95</th><th scope="col">P99</th><th scope="col">P50</th><th scope="col">P95</th><th scope="col">P99</th></tr>
+            </thead>
+            <tbody><tr><th scope="row">5,000 · Baseline</th><td>26.10%</td><td>~1 h 19 min</td><td>~6 h 5 min</td><td>~8 h 32 min</td><td>~1 h 2 min</td><td>~5 h 47 min</td><td>~8 h 15 min</td><td>44,227.81</td><td>163.20</td><td>23,268</td></tr><tr><th scope="row">5,000 · Delivery ETA</th><td>32.15%</td><td>~1 h 5 min</td><td>~6 h 9 min</td><td>~8 h 42 min</td><td>47 min 18 s</td><td>~5 h 51 min</td><td>~8 h 25 min</td><td>44,248.05</td><td>163.28</td><td>22,257</td></tr><tr><th scope="row">6,500 · Baseline</th><td>48.69%</td><td>45 min 53 s</td><td>~2 h 34 min</td><td>~3 h 44 min</td><td>26 min 1 s</td><td>~2 h 17 min</td><td>~3 h 27 min</td><td>44,822.61</td><td>165.40</td><td>12,762</td></tr><tr><th scope="row">6,500 · Delivery ETA</th><td>54.85%</td><td>42 min 51 s</td><td>~2 h 44 min</td><td>~4 h 6 min</td><td>23 min 1 s</td><td>~2 h 26 min</td><td>~3 h 49 min</td><td>44,821.12</td><td>165.39</td><td>12,134</td></tr><tr><th scope="row">8,000 · Baseline</th><td>71.12%</td><td>36 min 47 s</td><td>~1 h 14 min</td><td>~1 h 44 min</td><td>17 min 1 s</td><td>57 min 19 s</td><td>~1 h 28 min</td><td>45,341.10</td><td>167.31</td><td>5,721</td></tr><tr><th scope="row">8,000 · Delivery ETA</th><td>75.00%</td><td>36 min 21 s</td><td>~1 h 14 min</td><td>~2 h 2 min</td><td>16 min 35 s</td><td>56 min 52 s</td><td>~1 h 45 min</td><td>45,250.98</td><td>166.98</td><td>5,518</td></tr></tbody>
+          </table>
+        </div>
+      </details>
+      <details class="service-details">
+        <summary>Grouped MIP · CP-SAT · full results</summary>
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Grouped MIP service metrics">
+          <table>
+            <colgroup span="2"></colgroup><colgroup span="3"></colgroup>
+            <colgroup span="3"></colgroup><colgroup span="3"></colgroup>
+            <thead>
+              <tr><th scope="col" rowspan="2">Shifts and policy</th><th scope="col" rowspan="2">Within 45 min</th>
+                <th scope="colgroup" colspan="3">Order placed → delivered</th><th scope="colgroup" colspan="3">Order ready → delivered</th><th scope="col" rowspan="2">Courier time (h)</th>
+                <th scope="col" rowspan="2">Mean per cell (h)</th><th scope="col" rowspan="2">After midnight</th></tr>
+              <tr><th scope="col">P50</th><th scope="col">P95</th><th scope="col">P99</th><th scope="col">P50</th><th scope="col">P95</th><th scope="col">P99</th></tr>
+            </thead>
+            <tbody><tr><th scope="row">5,000 · Baseline</th><td>59.14%</td><td>41 min 9 s</td><td>~1 h 28 min</td><td>~2 h</td><td>22 min 1 s</td><td>~1 h 11 min</td><td>~1 h 43 min</td><td>31,489.81</td><td>116.20</td><td>6,469</td></tr><tr><th scope="row">5,000 · Delivery ETA</th><td>60.50%</td><td>40 min 58 s</td><td>~1 h 28 min</td><td>~2 h 7 min</td><td>21 min 42 s</td><td>~1 h 10 min</td><td>~1 h 51 min</td><td>31,536.30</td><td>116.37</td><td>6,414</td></tr><tr><th scope="row">6,500 · Baseline</th><td>80.18%</td><td>35 min 14 s</td><td>56 min 12 s</td><td>~1 h 9 min</td><td>16 min 8 s</td><td>36 min 52 s</td><td>50 min 31 s</td><td>36,199.98</td><td>133.58</td><td>2,957</td></tr><tr><th scope="row">6,500 · Delivery ETA</th><td>80.44%</td><td>35 min 18 s</td><td>56 min 31 s</td><td>~1 h 12 min</td><td>16 min 5 s</td><td>37 min 21 s</td><td>53 min 53 s</td><td>36,139.75</td><td>133.36</td><td>3,013</td></tr><tr><th scope="row">8,000 · Baseline</th><td>88.31%</td><td>32 min 28 s</td><td>49 min 53 s</td><td>58 min 3 s</td><td>13 min 46 s</td><td>28 min 11 s</td><td>36 min 24 s</td><td>40,377.11</td><td>148.99</td><td>2,931</td></tr><tr><th scope="row">8,000 · Delivery ETA</th><td>88.57%</td><td>32 min 25 s</td><td>49 min 40 s</td><td>57 min 58 s</td><td>13 min 41 s</td><td>27 min 56 s</td><td>36 min 1 s</td><td>40,265.94</td><td>148.58</td><td>2,908</td></tr></tbody>
+          </table>
+        </div>
+      </details>
+      <p>The best observed result was <strong>88.6% within 45 minutes</strong> with
+        CP-SAT, 8,000 shifts and delivery ETA, with a placement
+        P95 of 49 min 40 s.
+        The largest gain from changing policy was <strong>6.2 percentage points</strong> with Min-cost max-flow and 6,500 shifts,
+        with a &lt;0.01% change in modeled courier time. Every scenario fell short of the 95% target.
+        The largest P99 regression was <strong>22 min 1 s</strong> for Min-cost max-flow at 6,500 shifts. Each configuration was measured once on the same synthetic day.
+        The 100 ms solver limit uses actual computer time, which can affect small differences between runs.</p>
+      <p>For grouped routes, increasing the baseline fleet from 5,000 to 8,000 shifts changed the share
+        on time by +29.2 percentage points. Changing policy at 8,000 shifts changed it
+        by +0.27 points. Judge the ETA policy alongside P95 and P99 before applying it
+        more broadly.</p>
+      <p><a href="service-study.csv">Download the fleet and delivery-policy results (CSV)</a></p>
     </section>
 
     <section id="pairs">

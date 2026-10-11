@@ -77,12 +77,35 @@ def verify_benchmarks(directory):
                 and 0 <= int(row["batches_losing_coverage"]) <= batches,
                 "Invalid candidate coverage totals")
 
+    service = read_csv(directory / "service-study.csv")
+    require(len(service) == 12 and
+            {(int(row["couriers"]), row["solver"], row["policy"]) for row in service}
+            == {(fleet, solver, policy) for fleet in (5000, 6500, 8000)
+                for solver in ("MIN_COST_MAX_FLOW", "CP_SAT") for policy in ("baseline", "eta")},
+            "Invalid service experiment grid")
+    require(len({row["orders_sha256"] for row in service}) == 1, "Service order inputs differ")
+    for fleet in (5000, 6500, 8000):
+        rows = [row for row in service if int(row["couriers"]) == fleet]
+        require(len({(row["fleet_sha256"], row["scheduled_s"]) for row in rows}) == 1,
+                f"Service shift inputs differ for {fleet} couriers")
+    for row in service:
+        orders = int(row["orders"])
+        require(orders == 120_000 and int(row["completed"]) == orders and
+                0 <= int(row["within_45"]) <= orders and 0 <= int(row["after_midnight"]) <= orders,
+                "Invalid service completion totals")
+        placed = [int(row[f"placed_{p}_s"]) for p in ("p50", "p95", "p99")]
+        ready = [int(row[f"ready_{p}_s"]) for p in ("p50", "p95", "p99")]
+        require(placed == sorted(placed) and ready == sorted(ready) and
+                all(a >= b >= 0 for a, b in zip(placed, ready)), "Invalid service percentiles")
+        require((int(row["within_45"]) * 100 >= 95 * orders) == (placed[1] <= 2700),
+                "Service P95 disagrees with the on-time total")
+
     html = (directory / "index.html").read_text(encoding="utf-8")
-    for fragment in ("pairs", "mip", "controlled", "candidate-study", "comparison", "conclusion"):
+    for fragment in ("pairs", "mip", "controlled", "candidate-study", "service-study", "comparison", "conclusion"):
         require(f'id="{fragment}"' in html, f"Report is missing the {fragment} section")
     digest = sha256()
     for name in ("scale-pairs.csv", "scale-mip.csv", "study-1.csv", "study-2.csv",
-                 "study-3.csv", "candidate-coverage.csv"):
+                 "study-3.csv", "candidate-coverage.csv", "service-study.csv"):
         require(f'href="{name}"' in html, f"Report is missing the download for {name}")
         digest.update((directory / name).read_bytes())
     require(f'name="benchmark-data-sha256" content="{digest.hexdigest()}"' in html,

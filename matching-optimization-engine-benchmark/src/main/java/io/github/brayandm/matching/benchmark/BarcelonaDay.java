@@ -84,9 +84,13 @@ final class BarcelonaDay {
   }
 
   BarcelonaDay(Config config, BarcelonaMap map, int reservePerCell) {
+    this(config, map, reservePerCell, false);
+  }
+
+  BarcelonaDay(Config config, BarcelonaMap map, int reservePerCell, boolean preferOnTime) {
     this.map = map;
     this.config = config;
-    planner = new BarcelonaRoutes(config.seed());
+    planner = new BarcelonaRoutes(config.seed(), preferOnTime);
     engine.createLeftHashIndex("cell", Available::cell);
     engine.createRightHashIndex("cell", Order::cell);
     var random = new SplittableRandom(config.seed());
@@ -396,14 +400,17 @@ final class BarcelonaDay {
                 orders.stream().map(Order::id).collect(java.util.stream.Collectors.toSet())));
   }
 
-  private static void addCandidates(
+  private void addCandidates(
       MatchingSession<Integer, Available, Integer, Order, Integer> session,
       List<Route> candidates) {
     for (int id = 0; id < candidates.size(); id++) {
       var route = candidates.get(id);
       session.addAssignmentCandidate(
           new AssignmentCandidate<>(
-              id, Set.of(route.courier()), Set.copyOf(route.orders()), route.cost()));
+              id,
+              Set.of(route.courier()),
+              Set.copyOf(route.orders()),
+              planner.score(route, demand::get)));
     }
   }
 

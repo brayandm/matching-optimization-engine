@@ -549,7 +549,8 @@ function startDay(data) {
   data.routes.forEach((route, id) => { route.id = id; });
   $("timeline").max = data.duration;
   setText($("dispatch-cadence"), `Workers advance every ${data.minRoundMillis} ms or after a longer solve. Courier search expands to ring 2 within ${durationLabel(data.expandBeforeReadySeconds)} of readiness. A ready order can reach ring 3 if nobody is closer.`);
-  setText($("recording"), `${data.solver.replaceAll("_", " ")} · ${formatNumber.format(data.orders.length)} arrivals · ${formatNumber.format(data.acceptedOrders)} assigned · ${formatNumber.format(data.pendingOrders)} waiting at midnight · ${formatNumber.format(data.couriers.length)} courier shifts`);
+  const solverLabel = { CP_SAT: "CP-SAT", HIGHS: "HiGHS" }[data.solver] ?? data.solver.replaceAll("_", " ");
+  setText($("recording"), `${solverLabel} · ${formatNumber.format(data.orders.length)} arrivals · ${formatNumber.format(data.acceptedOrders)} assigned · ${formatNumber.format(data.pendingOrders)} waiting at midnight · ${formatNumber.format(data.couriers.length)} courier shifts`);
   $("play").addEventListener("click", () => setPlaying(!state.playing));
   $("restart").addEventListener("click", () => {
     setPlaying(false);

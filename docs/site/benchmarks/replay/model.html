@@ -93,7 +93,7 @@
 
     <section id="selection" aria-labelledby="selection-title">
       <h2 id="selection-title">Selection and claims</h2>
-      <p><code>MAXIMIZE_RIGHT_COVERAGE_THEN_MINIMIZE_COST</code> first maximizes the number of assigned orders. At equal coverage, it minimizes candidate cost after right-node priority bonuses. Each order gets one second of priority per second relative to a later arrival and an extra 5,000 seconds once ready. The default solver is SCIP with a 100 ms solve limit. If route generation yields no feasible candidates, the round skips the solver.</p>
+      <p><code>MAXIMIZE_RIGHT_COVERAGE_THEN_MINIMIZE_COST</code> first maximizes the number of assigned orders. At equal coverage, it minimizes candidate cost after right-node priority bonuses. Each order gets one second of priority per second relative to a later arrival and an extra 5,000 seconds once ready. The published replay uses CP-SAT with a 100 ms solve limit. If route generation yields no feasible candidates, the round skips the solver.</p>
       <p>Workers can propose routes for the same courier in parallel. Each worker attempts a manual claim for each selected route. A conflict leaves that route unclaimed and the worker continues with the remaining selections. A successful claim removes the orders from their queues and makes the courier busy. The courier re-enters the index at the last drop-off if the shift is still active, and can finish an already assigned route after shift end.</p>
     </section>
     <section id="scaling" aria-labelledby="scaling-title">

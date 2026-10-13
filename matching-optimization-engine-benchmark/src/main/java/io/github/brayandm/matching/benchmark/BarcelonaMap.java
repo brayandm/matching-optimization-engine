@@ -107,17 +107,26 @@ final class BarcelonaMap {
     var zones = new ArrayList<Territory>();
     for (int i = 0; i < selected.size(); i++) {
       long parent = selected.get(i);
-      var boundary =
-          h3.cellToBoundary(parent).stream()
-              .map(point -> new double[] {point.lat, point.lng})
-              .toArray(double[][]::new);
+      var zoneCells = children.get(i);
+      var polygons =
+          h3.cellsToMultiPolygon(zoneCells, false).stream()
+              .map(
+                  polygon ->
+                      polygon.stream()
+                          .map(
+                              ring ->
+                                  ring.stream()
+                                      .map(point -> new double[] {point.lat, point.lng})
+                                      .toArray(double[][]::new))
+                          .toArray(double[][][]::new))
+              .toArray(double[][][][]::new);
       zones.add(
           new Territory(
               i,
-              "Macro hex " + (i + 1),
+              "Zone " + (i + 1),
               Long.toHexString(parent),
-              children.get(i).stream().map(Long::toHexString).toList(),
-              new double[][][][] {{boundary}}));
+              zoneCells.stream().map(Long::toHexString).toList(),
+              polygons));
     }
     territories = List.copyOf(zones);
   }

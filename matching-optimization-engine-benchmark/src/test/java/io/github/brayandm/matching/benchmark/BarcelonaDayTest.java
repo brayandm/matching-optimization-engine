@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.uber.h3core.H3Core;
+import com.uber.h3core.util.LatLng;
 import io.github.brayandm.matching.benchmark.BarcelonaMap.Cell;
 import io.github.brayandm.matching.benchmark.BarcelonaMap.Point;
 import io.github.brayandm.matching.benchmark.BarcelonaRoutes.Available;
@@ -21,6 +22,7 @@ import io.github.brayandm.matching.core.policies.AlgorithmPolicy;
 import io.github.brayandm.matching.core.policies.ObjectivePolicy;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -257,6 +259,23 @@ class BarcelonaDayTest {
       }
     }
     assertEquals(56, allChildren.size());
+  }
+
+  @Test
+  void outlinesTheUnionOfDispatchCellsForEveryWorkerZone() throws Exception {
+    var map = new BarcelonaMap(BarcelonaMap.MAX_WORKERS);
+    var h3 = H3Core.newInstance();
+    for (var territory : map.territories()) {
+      var polygons = territory.polygons();
+      assertEquals(1, polygons.length);
+      assertEquals(1, polygons[0].length);
+      var outline =
+          Arrays.stream(polygons[0][0]).map(point -> new LatLng(point[0], point[1])).toList();
+      assertTrue(outline.size() > h3.cellToBoundary(territory.parent()).size());
+      assertEquals(
+          Set.copyOf(territory.children()),
+          Set.copyOf(h3.polygonToCellAddresses(outline, List.of(), BarcelonaMap.RESOLUTION)));
+    }
   }
 
   @Test

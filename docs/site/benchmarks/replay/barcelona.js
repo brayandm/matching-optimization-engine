@@ -170,7 +170,7 @@ function startDay(data) {
   for (const territory of data.territories) {
     const color = workerColor(territory.id);
     const polygon = L.polygon(territory.polygons, { pane: "territories", color, weight: 2,
-      opacity: .76, fillColor: color, fillOpacity: .10 }).addTo(map);
+      opacity: .76, fillColor: color, fillOpacity: .14, smoothFactor: 0 }).addTo(map);
     polygon.bindTooltip(`Worker ${territory.id + 1} · ${territory.name}`);
     polygon.on("click", () => selectTerritory(territory.id));
     const bounds = polygon.getBounds();
@@ -335,7 +335,7 @@ function startDay(data) {
           const cell = cells.get(territory.children[position]);
           const color = workerColor(territory.id);
           L.polygon(cell.boundary.map(latLng), { pane: "cells", color, weight: 3,
-            opacity: .9, fillColor: color, fillOpacity: .32 })
+            opacity: .95, fillColor: color, fillOpacity: .50 })
             .bindTooltip(`Worker ${territory.id + 1} · Dispatch cell ${position + 1}/7`)
             .on("click", () => selectTerritory(territory.id)).addTo(cellLayers);
         }

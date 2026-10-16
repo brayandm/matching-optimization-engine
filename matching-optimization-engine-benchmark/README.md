@@ -9,9 +9,10 @@ and dinner peaks. Orders take 5–30 simulated minutes to prepare, and couriers
 return to the available pool when they complete a route during their shift.
 
 All solvers receive seed `0` and the same orders and shifts, verified by a
-workload fingerprint. Eight workers propose routes in parallel and claim in
-worker order at fixed one-second simulated intervals. The model shares
-the routing and dispatch rules of the Barcelona example. The synthetic workload
+workload fingerprint. Each of the eight workers ranks its cells by pending order
+count at the start of each pass and checks each eligible cell once. Workers propose in parallel and claim in worker order at fixed
+one-second simulated intervals. The replay uses the same ranked passes and
+advances its clock by elapsed dispatch time. The synthetic workload
 uses 24 orders per regular shift. Glovo publishes monthly courier counts across
 its markets, which cannot establish the daily ratio for this region.
 [Glovo fleet figures](https://about.glovoapp.com/)
@@ -52,6 +53,25 @@ cell uses all service cells as the denominator, and mean time per order divides
 by completed deliveries. The comparison also shows deliveries after midnight
 and elapsed time to the last delivery. Solve P95 measures matching calls with
 candidates using actual computer time.
+
+### Fleet-size sweep
+
+Run all six solvers with the same workload at 6,000, 7,000 and 8,000
+regular shifts. The report opens on 8,000 and includes a tab and CSV downloads
+for every tested fleet. The output directory also contains per-suite logs.
+
+```sh
+python3 -B matching-optimization-engine-benchmark/report/regional_sweep.py \
+  --orders 120000 --fleets 6000:8000:1000 \
+  --output matching-optimization-engine-benchmark/build/fleet-sweep
+```
+
+`--fleets` also accepts a comma-separated list such as `6000,7000,8000`.
+Use `--jobs 3` to run up to three suites in parallel. The default runs one at
+a time for more comparable compute timings. `--heap` sets the limit for
+each JVM. The output path must be new. Without `--output`, the script creates
+a unique directory under the module's `build/`. Open the printed
+`index.html` path once the run finishes.
 
 ### Controlled grouping and repeatability
 
@@ -103,7 +123,7 @@ from the repository root. See the [published scale results](../docs/site/benchma
 
 ```sh
 ./gradlew :matching-optimization-engine-benchmark:barcelonaDay \
-  --args='--solver=CP_SAT --output=../docs/site/benchmarks/replay/barcelona.json'
+  --args='--solver=CP_SAT --orders=12000 --couriers=800 --output=../docs/site/benchmarks/replay/barcelona.json'
 ./gradlew documentationSite
 python3 -m http.server 8001 --bind 127.0.0.1 --directory build/site
 ```
@@ -111,7 +131,7 @@ python3 -m http.server 8001 --bind 127.0.0.1 --directory build/site
 Open `/benchmarks/replay/`. The [delivery model](../docs/site/benchmarks/replay/model.html)
 describes the synthetic inputs, node and candidate definitions, indexes,
 and route filters used in the replay. The shipped replay uses CP-SAT to simulate a weekday with
-12,000 synthetic orders and 500 courier shifts, with more staffing for
+12,000 synthetic orders and 800 courier shifts, with more staffing for
 dinner and demand peaks at lunch and dinner. The defaults are benchmark
 inputs. The [UOC study on Barcelona's delivery market](https://www.uoc.edu/es/news/2021/160-comida-domicilio-riders)
 estimated a break-even scale of about 8,000 daily orders in a large city
@@ -122,13 +142,14 @@ accepting routes at shift end, and stay on the map until their current route
 finishes. An active courier returns from the last drop-off if the shift still
 has time remaining.
 
-Each worker owns an H3 resolution 7 macro hex with seven resolution 8
-children. The worker visits the center first, then the surrounding children
-clockwise from north, including empty cells. Parallel rounds start at least
-500 simulated milliseconds apart. A round whose measured processing time
-exceeds 500 ms delays the next round until it finishes. The replay shows
-this cadence at 1×. The generator represents that schedule in the recording
-and runs offline without sleeping between rounds.
+Each worker owns seven H3 resolution 8 cells grouped by their common H3
+resolution 7 parent. At the start of a pass, each worker orders its cells
+by pending orders, highest first. It skips any cell whose queue is empty
+or which has no nearby free courier at its turn. After checking each cell
+once, it reorders them to start the next pass. Workers compute in parallel and the next round starts after the measured
+dispatch time, rounded up to milliseconds. When nothing can be dispatched,
+the replay clock jumps to the next event that can change availability or
+eligibility. A failed batch yields to other eligible cells until the state changes.
 
 Each order starts with its pickup cell and the first H3 ring (6 neighbors).
 The second ring adds 12 cells when five minutes or less remain until pickup
@@ -163,7 +184,7 @@ modeled paths.
 
 Choose **1× · Real time** to play one simulated second per real second, or
 choose a faster rate up to 4,000× to review the whole day. Replay speed
-scales the recorded clock. Dispatch and route timestamps have millisecond
+scales the recorded clock. Each dispatch darkens its cell and the shade fades until the next dispatch in that cell. Dispatch and route timestamps have millisecond
 resolution. Each dispatch records its measured solve time in milliseconds.
 The timing table uses the recorded arrival, pickup readiness, assignment,
 and completed handoff timestamps up to the current replay time. Ready-to-assigned
@@ -176,14 +197,14 @@ where they are available at shift start or as soon as their last route ends.
 
 | Time interval | Orders | Mean | P50 | P95 | P99 | Max |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Arrival to assignment | 11,890 | 17 min 8.5 s | 12 min 8 s | 53 min 44 s | 1 h 28 min 18 s | 2 h 51 min 55.5 s |
-| Ready to assignment | 11,890 | 6 min 2.5 s | 0 s | 35 min 49 s | 1 h 12 min 55 s | 2 h 39 min 47.5 s |
-| Arrival to completed delivery | 11,890 | 41 min 24.9 s | 37 min 54 s | 1 h 18 min 26 s | 1 h 53 min 53 s | 3 h 11 min 52.5 s |
+| Arrival to assignment | 11,975 | 5 min 54.6 s | 3 min 36 s | 19 min 55 s | 31 min 13 s | 1 h 43 min 5 s |
+| Ready to assignment | 11,975 | 21.7 s | 0 s | 44 s | 10 min 51 s | 1 h 13 min 23 s |
+| Arrival to completed delivery | 11,975 | 32 min 34.3 s | 32 min 31 s | 50 min 31 s | 1 h 0 min 25 s | 2 h 8 min 32 s |
 
-The queue peaked at 730 waiting orders at 22:11:28. At midnight,
-110 orders were still waiting for assignment. The second ring supplied
-couriers for 2,690 orders and the third for 1,542 orders. Couriers arrived before preparation finished
-at 3,979 pickups, with a median wait of 5 min 45.5 s among those pickups.
+The queue peaked at 388 waiting orders at 22:04:32. At midnight,
+25 orders were still waiting for assignment. The second ring supplied
+couriers for 1,216 orders and the third for 428 orders. Couriers arrived before preparation finished
+at 7,871 pickups, with a median wait of 7 min 12 s among those pickups.
 
 Set `--workers=12` to activate twelve macro hexes. The default is eight
 and the maximum is sixteen. Increasing the count adds adjoining hexes,

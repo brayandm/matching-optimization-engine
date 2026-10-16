@@ -100,12 +100,24 @@ def verify_benchmarks(directory):
         require((int(row["within_45"]) * 100 >= 95 * orders) == (placed[1] <= 2700),
                 "Service P95 disagrees with the on-time total")
 
+    fleet_files = []
+    for fleet in (6000, 7000, 8000):
+        names = [f"fleet-sweep/{fleet}/{suite}.csv" for suite in ("pairs", "mip")]
+        fleet_pairs, fleet_mip = (read_csv(directory / name) for name in names)
+        validate_group(fleet_pairs, PAIRS, f"fleet {fleet} pairs")
+        validate_group(fleet_mip, MIP, f"fleet {fleet} MIP")
+        rows = fleet_pairs + fleet_mip
+        require(all(int(row["orders"]) == 120_000 and int(row["couriers"]) == fleet for row in rows)
+                and len({workload_signature(row) for row in rows}) == 1,
+                f"Invalid or mismatched workload for fleet {fleet}")
+        fleet_files.extend(names)
+
     html = (directory / "index.html").read_text(encoding="utf-8")
-    for fragment in ("pairs", "mip", "controlled", "candidate-study", "service-study", "comparison", "conclusion"):
+    for fragment in ("fleet-sweep", "fleet-6000", "fleet-7000", "fleet-8000", "pairs", "mip", "controlled", "candidate-study", "service-study", "comparison", "conclusion"):
         require(f'id="{fragment}"' in html, f"Report is missing the {fragment} section")
     digest = sha256()
     for name in ("scale-pairs.csv", "scale-mip.csv", "study-1.csv", "study-2.csv",
-                 "study-3.csv", "candidate-coverage.csv", "service-study.csv"):
+                 "study-3.csv", "candidate-coverage.csv", "service-study.csv", *fleet_files):
         require(f'href="{name}"' in html, f"Report is missing the download for {name}")
         digest.update((directory / name).read_bytes())
     require(f'name="benchmark-data-sha256" content="{digest.hexdigest()}"' in html,
@@ -114,12 +126,12 @@ def verify_benchmarks(directory):
 
 def verify_replay(path):
     data = json.loads(path.read_text(encoding="utf-8"))
-    require(data["version"] == 7, "Replay schema is incompatible with the viewer")
+    require(data["version"] == 8, "Replay schema is incompatible with the viewer")
     courier_by_id = {entry["id"]: entry for entry in data["couriers"]}
     order_by_id = {entry["id"]: entry for entry in data["orders"]}
     require(len(courier_by_id) == len(data["couriers"]), "Duplicate courier IDs")
     require(len(order_by_id) == len(data["orders"]), "Duplicate order IDs")
-    territory_ids = {entry["id"] for entry in data["territories"]}
+    territory_cells = {entry["id"]: set(entry["children"]) for entry in data["territories"]}
     cell_ids = {entry["id"] for entry in data["cells"]}
     require(all(len(entry["children"]) == 7 and set(entry["children"]) <= cell_ids
                 for entry in data["territories"]), "A territory references invalid cells")
@@ -167,9 +179,19 @@ def verify_replay(path):
             and len(order_by_id) == len(delivered) + data["pendingOrders"], "Replay totals disagree")
 
     references = []
+    previous_at = -1
+    workers_at_time = set()
     for dispatch in data["dispatches"]:
-        require(dispatch["worker"] in territory_ids and dispatch["cell"] in cell_ids,
-                "Dispatch references an unknown worker or cell")
+        worker = dispatch["worker"]
+        at = dispatch["at"]
+        require(dispatch["cell"] in territory_cells.get(worker, ()),
+                "Dispatch references a cell outside its worker zone")
+        require(previous_at <= at < 86_400, "Dispatch timestamps are out of order or past midnight")
+        if at != previous_at:
+            workers_at_time.clear()
+        require(worker not in workers_at_time, "Worker dispatched twice in one round")
+        workers_at_time.add(worker)
+        previous_at = at
         for index in dispatch["routes"]:
             require(0 <= index < len(data["routes"])
                     and data["routes"][index]["started"] == dispatch["at"], "Invalid route reference")

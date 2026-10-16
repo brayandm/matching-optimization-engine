@@ -1174,13 +1174,13 @@ class DispatchExample {
 ## Barcelona example
 
 The [Barcelona example](https://brayandm.github.io/matching-optimization-engine/benchmarks/replay/)
-simulates one day with 12,000 order arrivals, 500 courier shifts, and eight
-workers. Each worker visits its seven H3 cells in a fixed clockwise cycle
-starting at the center. Each dispatch round lasts at least 500 simulated
-milliseconds, including visits to empty cells. The solver gives ready orders an extra priority bonus when comparing
-solutions with equal coverage. The CP-SAT recording assigned 11,890
-of 12,000 orders. Median times were 12 min 8 s
-to assignment and 37 min 54 s to completed delivery. The courier search expands from one H3 ring to two within five minutes
+simulates one day with 12,000 order arrivals, 800 courier shifts, and eight
+workers. Each worker checks its eligible H3 cells in descending order of
+pending orders, then reorders them for the next pass. Dispatch rounds advance by the time they take to compute, and the map
+shades the processed cells. The solver gives ready orders an extra priority
+bonus when comparing solutions with equal coverage. The CP-SAT recording
+assigned 11,975 of 12,000 orders. Median times were 3 min 36 s
+to assignment and 32 min 31 s to completed delivery. The courier search expands from one H3 ring to two within five minutes
 of readiness, and to three if the order is ready and nobody is free closer. Pickup preparation takes
 five to thirty simulated minutes.
 The replay shows fleet and timing metrics by worker zone. The

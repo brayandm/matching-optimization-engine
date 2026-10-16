@@ -20,7 +20,7 @@ final class BarcelonaRoutes {
   private static final int MAX_EXTRA_SECONDS = 480;
   private static final int PICKUP_HANDOFF_SECONDS = 35;
   private static final int DROPOFF_HANDOFF_SECONDS = 45;
-  private static final int MAX_PICKUP_WAIT_SECONDS = 10 * 60;
+  static final int MAX_PICKUP_WAIT_SECONDS = 10 * 60;
   private final long seed;
   private final boolean preferOnTime;
 

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="benchmark-data-sha256" content="dd7c0f0638d8993d4c3166a1d97cda9010af24f334e3e61a1a987c03334cf56e">
+  <meta name="benchmark-data-sha256" content="0865c5f35cbee64c1c7e247217f7d163cc7750792d41fee87fff35317d2e36f6">
   <title>Matching at scale · Matching Optimization Engine</title>
   <link rel="stylesheet" href="../style.css">
   <link rel="stylesheet" href="../site-nav.css">
@@ -12,22 +12,175 @@
   <header class="product-header" data-site-page="benchmarks"><div class="product-header__inner"><a class="product-header__brand" href="../">Matching Optimization Engine</a><nav class="product-header__menu" aria-label="Documentation"><a href="../">Home</a><a href="../benchmarks/replay/model.html">Delivery model</a><a href="../benchmarks/replay/">Barcelona example</a><a href="../benchmarks/" aria-current="page">Benchmarks</a><a href="../api/">Java API</a><a href="https://github.com/brayandm/matching-optimization-engine">GitHub</a></nav></div></header>
   <main class="container benchmark-results">
     <h1 class="page-title">Matching at scale</h1>
-    <p class="study-question">When each simulation delivers all the same orders, how does grouping deliveries
-      affect total courier time and when the last order is delivered?</p>
-    <p>Six solvers dispatch the same simulated day with 120,000 orders,
-      5,000 courier shifts, and 271 contiguous H3 cells.
-      Orders appear throughout the day, with lunch and dinner peaks. Couriers can start a new route
-      after their previous one finishes while their shift is still active. At midnight,
-      1,626 reserve couriers become available to clear unfinished demand.
-      Every run ends after the final delivery. The fleet experiment also measures 6,500 and 8,000 shifts
-      and compares the baseline with an ETA-aware routing policy.</p>
+    <p class="study-question">How do six solvers handle the same demand with 6,000, 7,000 and 8,000 courier shifts?</p>
+    <p>The fleet comparison covers 18 full-day runs across 271 H3 cells. Select a fleet to compare all
+      six solvers. Earlier experiments appear below under their original workload and scheduling rules.</p>
     <nav class="study-links" aria-label="Study sections">
-      <a href="#methodology">Methodology</a><a href="#service-study">Fleet and delivery ETA</a><a href="#pairs">Simple pairs</a><a href="#mip">Grouped MIP</a>
-      <a href="#controlled">Controlled study</a><a href="#candidate-study">Candidate sensitivity</a>
-      <a href="#comparison">Final comparison</a><a href="#conclusion">Conclusion</a>
+      <a href="#fleet-sweep">Fleet comparison</a><a href="#methodology">Earlier methodology</a>
+      <a href="#service-study">Earlier ETA study</a><a href="#pairs">5,000-shift pairs</a>
+      <a href="#mip">5,000-shift grouped MIP</a><a href="#controlled">Controlled study</a>
+      <a href="#candidate-study">Candidate sensitivity</a>
+      <a href="#comparison">Earlier comparison</a><a href="#conclusion">Earlier conclusion</a>
     </nav>
+<section id="fleet-sweep" aria-labelledby="fleet-sweep-title">
+    <h2 id="fleet-sweep-title">Fleet-size comparison</h2>
+    <p>Six solvers dispatch the same 120,000 orders at each fleet size. The benchmark uses
+      ranked cell passes, a fixed simulated clock, and the same reserve policy.</p>
+    <p>Up to 3 trials ran concurrently on the same host. CPU timings can reflect contention. Courier time includes reserve returns. Delivery times end at the completed handoff.</p>
+    <h3>Best P95 from order placement</h3>
+    <div class="table-scroll" tabindex="0" role="region" aria-label="P95 comparison by fleet size">
+      <table>
+        <thead><tr><th scope="col">Shifts</th><th scope="col">Simple pairs</th><th scope="col">Grouped routes</th></tr></thead>
+        <tbody><tr><th scope="row">8,000</th><td>~2 h 9 min</td><td>50 min 36 s</td></tr><tr><th scope="row">7,000</th><td>~3 h 22 min</td><td>59 min 41 s</td></tr><tr><th scope="row">6,000</th><td>~5 h 56 min</td><td>~1 h 38 min</td></tr></tbody>
+      </table>
+    </div>
+    <div role="tablist" aria-label="Fleet size" hidden><button type="button" role="tab" id="tab-8000" aria-controls="fleet-8000">8,000 shifts</button><button type="button" role="tab" id="tab-7000" aria-controls="fleet-7000">7,000 shifts</button><button type="button" role="tab" id="tab-6000" aria-controls="fleet-6000">6,000 shifts</button></div>
+
+      <section role="tabpanel" tabindex="0" id="fleet-8000" aria-labelledby="tab-8000">
+        <h2>8,000 regular shifts</h2>
+        <h3>Simple pairs</h3>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Delivery and cost metrics">
+        <table>
+          <colgroup span="1"></colgroup><colgroup span="3"></colgroup>
+          <colgroup span="3"></colgroup><colgroup span="3"></colgroup>
+          <thead>
+            <tr><th scope="col" rowspan="2">Solver</th>
+              <th scope="colgroup" colspan="3">Order placed → delivered</th>
+              <th scope="colgroup" colspan="3">Order ready → delivered</th>
+              <th scope="col" rowspan="2">Courier time (h)</th>
+              <th scope="col" rowspan="2">Mean per cell (h)</th>
+              <th scope="col" rowspan="2">After midnight</th></tr>
+            <tr><th scope="col">P50</th><th scope="col">P95</th><th scope="col">P99</th><th scope="col">P50</th><th scope="col">P95</th><th scope="col">P99</th></tr>
+          </thead>
+          <tbody><tr><th scope="row">Hopcroft–Karp</th><td>37 min 49 s</td><td>~2 h 19 min</td><td>4 h 19 min</td><td>17 min 45 s</td><td>~2 h 2 min</td><td>~3 h 59 min</td><td>48,266.50</td><td>178.11</td><td>9,055</td></tr><tr><th scope="row">Hungarian</th><td>36 min 45 s</td><td>~2 h 9 min</td><td>~4 h 1 min</td><td>16 min 32 s</td><td>~1 h 52 min</td><td>~3 h 41 min</td><td>47,567.58</td><td>175.53</td><td>8,401</td></tr><tr><th scope="row">Min-cost max-flow</th><td>36 min 45 s</td><td>~2 h 10 min</td><td>~4 h 1 min</td><td>16 min 30 s</td><td>~1 h 53 min</td><td>~3 h 42 min</td><td>47,547.03</td><td>175.45</td><td>8,376</td></tr></tbody>
+        </table>
+      </div>
+        <p><a href="fleet-sweep/8000/pairs.csv">Download pair results</a></p>
+        <h3>Grouped routes</h3>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Delivery and cost metrics">
+        <table>
+          <colgroup span="1"></colgroup><colgroup span="3"></colgroup>
+          <colgroup span="3"></colgroup><colgroup span="3"></colgroup>
+          <thead>
+            <tr><th scope="col" rowspan="2">Solver</th>
+              <th scope="colgroup" colspan="3">Order placed → delivered</th>
+              <th scope="colgroup" colspan="3">Order ready → delivered</th>
+              <th scope="col" rowspan="2">Courier time (h)</th>
+              <th scope="col" rowspan="2">Mean per cell (h)</th>
+              <th scope="col" rowspan="2">After midnight</th></tr>
+            <tr><th scope="col">P50</th><th scope="col">P95</th><th scope="col">P99</th><th scope="col">P50</th><th scope="col">P95</th><th scope="col">P99</th></tr>
+          </thead>
+          <tbody><tr><th scope="row">SCIP</th><td>32 min 38 s</td><td>50 min 36 s</td><td>59 min 49 s</td><td>13 min 50 s</td><td>28 min 51 s</td><td>38 min 11 s</td><td>40,644.75</td><td>149.98</td><td>2,920</td></tr><tr><th scope="row">CP-SAT</th><td>32 min 38 s</td><td>50 min 36 s</td><td>59 min 29 s</td><td>13 min 50 s</td><td>28 min 50 s</td><td>38 min 9 s</td><td>40,643.19</td><td>149.97</td><td>2,930</td></tr><tr><th scope="row">HiGHS</th><td>32 min 36 s</td><td>50 min 39 s</td><td>59 min 34 s</td><td>13 min 51 s</td><td>28 min 48 s</td><td>38 min 22 s</td><td>40,662.65</td><td>150.05</td><td>2,924</td></tr></tbody>
+        </table>
+      </div>
+        <p><a href="fleet-sweep/8000/mip.csv">Download grouped results</a></p>
+      </section>
+      <section role="tabpanel" tabindex="0" id="fleet-7000" aria-labelledby="tab-7000">
+        <h2>7,000 regular shifts</h2>
+        <h3>Simple pairs</h3>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Delivery and cost metrics">
+        <table>
+          <colgroup span="1"></colgroup><colgroup span="3"></colgroup>
+          <colgroup span="3"></colgroup><colgroup span="3"></colgroup>
+          <thead>
+            <tr><th scope="col" rowspan="2">Solver</th>
+              <th scope="colgroup" colspan="3">Order placed → delivered</th>
+              <th scope="colgroup" colspan="3">Order ready → delivered</th>
+              <th scope="col" rowspan="2">Courier time (h)</th>
+              <th scope="col" rowspan="2">Mean per cell (h)</th>
+              <th scope="col" rowspan="2">After midnight</th></tr>
+            <tr><th scope="col">P50</th><th scope="col">P95</th><th scope="col">P99</th><th scope="col">P50</th><th scope="col">P95</th><th scope="col">P99</th></tr>
+          </thead>
+          <tbody><tr><th scope="row">Hopcroft–Karp</th><td>42 min 57 s</td><td>~3 h 40 min</td><td>~6 h 11 min</td><td>22 min 44 s</td><td>~3 h 22 min</td><td>~5 h 50 min</td><td>48,033.08</td><td>177.24</td><td>13,145</td></tr><tr><th scope="row">Hungarian</th><td>41 min 10 s</td><td>~3 h 26 min</td><td>~5 h 53 min</td><td>20 min 47 s</td><td>~3 h 9 min</td><td>~5 h 33 min</td><td>47,264.39</td><td>174.41</td><td>12,433</td></tr><tr><th scope="row">Min-cost max-flow</th><td>41 min 14 s</td><td>~3 h 22 min</td><td>~5 h 50 min</td><td>20 min 50 s</td><td>~3 h 4 min</td><td>~5 h 30 min</td><td>47,233.29</td><td>174.29</td><td>12,363</td></tr></tbody>
+        </table>
+      </div>
+        <p><a href="fleet-sweep/7000/pairs.csv">Download pair results</a></p>
+        <h3>Grouped routes</h3>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Delivery and cost metrics">
+        <table>
+          <colgroup span="1"></colgroup><colgroup span="3"></colgroup>
+          <colgroup span="3"></colgroup><colgroup span="3"></colgroup>
+          <thead>
+            <tr><th scope="col" rowspan="2">Solver</th>
+              <th scope="colgroup" colspan="3">Order placed → delivered</th>
+              <th scope="colgroup" colspan="3">Order ready → delivered</th>
+              <th scope="col" rowspan="2">Courier time (h)</th>
+              <th scope="col" rowspan="2">Mean per cell (h)</th>
+              <th scope="col" rowspan="2">After midnight</th></tr>
+            <tr><th scope="col">P50</th><th scope="col">P95</th><th scope="col">P99</th><th scope="col">P50</th><th scope="col">P95</th><th scope="col">P99</th></tr>
+          </thead>
+          <tbody><tr><th scope="row">SCIP</th><td>34 min 21 s</td><td>59 min 52 s</td><td>~1 h 26 min</td><td>15 min 11 s</td><td>40 min 18 s</td><td>~1 h 10 min</td><td>38,040.29</td><td>140.37</td><td>3,691</td></tr><tr><th scope="row">CP-SAT</th><td>34 min 19 s</td><td>59 min 41 s</td><td>~1 h 27 min</td><td>15 min 11 s</td><td>40 min 10 s</td><td>~1 h 10 min</td><td>38,022.93</td><td>140.31</td><td>3,737</td></tr><tr><th scope="row">HiGHS</th><td>34 min 14 s</td><td>59 min 58 s</td><td>~1 h 30 min</td><td>15 min 5 s</td><td>40 min 20 s</td><td>~1 h 13 min</td><td>38,101.17</td><td>140.59</td><td>3,838</td></tr></tbody>
+        </table>
+      </div>
+        <p><a href="fleet-sweep/7000/mip.csv">Download grouped results</a></p>
+      </section>
+      <section role="tabpanel" tabindex="0" id="fleet-6000" aria-labelledby="tab-6000">
+        <h2>6,000 regular shifts</h2>
+        <h3>Simple pairs</h3>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Delivery and cost metrics">
+        <table>
+          <colgroup span="1"></colgroup><colgroup span="3"></colgroup>
+          <colgroup span="3"></colgroup><colgroup span="3"></colgroup>
+          <thead>
+            <tr><th scope="col" rowspan="2">Solver</th>
+              <th scope="colgroup" colspan="3">Order placed → delivered</th>
+              <th scope="colgroup" colspan="3">Order ready → delivered</th>
+              <th scope="col" rowspan="2">Courier time (h)</th>
+              <th scope="col" rowspan="2">Mean per cell (h)</th>
+              <th scope="col" rowspan="2">After midnight</th></tr>
+            <tr><th scope="col">P50</th><th scope="col">P95</th><th scope="col">P99</th><th scope="col">P50</th><th scope="col">P95</th><th scope="col">P99</th></tr>
+          </thead>
+          <tbody><tr><th scope="row">Hopcroft–Karp</th><td>51 min 2 s</td><td>~6 h 57 min</td><td>~10 h 41 min</td><td>32 min 23 s</td><td>~6 h 40 min</td><td>~10 h 23 min</td><td>48,470.35</td><td>178.86</td><td>20,289</td></tr><tr><th scope="row">Hungarian</th><td>51 min 28 s</td><td>~5 h 56 min</td><td>~9 h 30 min</td><td>32 min 20 s</td><td>~5 h 39 min</td><td>~9 h 12 min</td><td>47,290.32</td><td>174.50</td><td>18,545</td></tr><tr><th scope="row">Min-cost max-flow</th><td>51 min 49 s</td><td>~5 h 57 min</td><td>~9 h 28 min</td><td>32 min 49 s</td><td>~5 h 40 min</td><td>~9 h 9 min</td><td>47,340.16</td><td>174.69</td><td>18,706</td></tr></tbody>
+        </table>
+      </div>
+        <p><a href="fleet-sweep/6000/pairs.csv">Download pair results</a></p>
+        <h3>Grouped routes</h3>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Delivery and cost metrics">
+        <table>
+          <colgroup span="1"></colgroup><colgroup span="3"></colgroup>
+          <colgroup span="3"></colgroup><colgroup span="3"></colgroup>
+          <thead>
+            <tr><th scope="col" rowspan="2">Solver</th>
+              <th scope="colgroup" colspan="3">Order placed → delivered</th>
+              <th scope="colgroup" colspan="3">Order ready → delivered</th>
+              <th scope="col" rowspan="2">Courier time (h)</th>
+              <th scope="col" rowspan="2">Mean per cell (h)</th>
+              <th scope="col" rowspan="2">After midnight</th></tr>
+            <tr><th scope="col">P50</th><th scope="col">P95</th><th scope="col">P99</th><th scope="col">P50</th><th scope="col">P95</th><th scope="col">P99</th></tr>
+          </thead>
+          <tbody><tr><th scope="row">SCIP</th><td>37 min 12 s</td><td>~1 h 41 min</td><td>~2 h 25 min</td><td>17 min 34 s</td><td>~1 h 23 min</td><td>~2 h 8 min</td><td>35,559.37</td><td>131.22</td><td>6,392</td></tr><tr><th scope="row">CP-SAT</th><td>37 min 10 s</td><td>~1 h 41 min</td><td>~2 h 24 min</td><td>17 min 34 s</td><td>~1 h 24 min</td><td>~2 h 8 min</td><td>35,553.28</td><td>131.19</td><td>6,424</td></tr><tr><th scope="row">HiGHS</th><td>37 min 10 s</td><td>~1 h 38 min</td><td>~2 h 21 min</td><td>17 min 31 s</td><td>~1 h 20 min</td><td>~2 h 4 min</td><td>35,569.82</td><td>131.25</td><td>6,280</td></tr></tbody>
+        </table>
+      </div>
+        <p><a href="fleet-sweep/6000/mip.csv">Download grouped results</a></p>
+      </section>
+  </section>
+  <script>
+    const tablist = document.querySelector('#fleet-sweep [role=tablist]');
+    const tabs = Array.from(tablist.querySelectorAll('[role=tab]'));
+    function select(index, focus = false) {
+      tabs.forEach((tab, i) => {
+        tab.setAttribute('aria-selected', String(i === index));
+        tab.tabIndex = i === index ? 0 : -1;
+        document.getElementById(tab.getAttribute('aria-controls')).hidden = i !== index;
+      });
+      if (focus) tabs[index].focus();
+    }
+    tabs.forEach((tab, i) => {
+      tab.addEventListener('click', () => select(i));
+      tab.addEventListener('keydown', (event) => {
+        const next = { ArrowLeft:(i + tabs.length - 1) % tabs.length,
+          ArrowRight:(i + 1) % tabs.length, Home:0, End:tabs.length - 1 }[event.key];
+        if (next === undefined) return;
+        event.preventDefault();
+        select(next, true);
+      });
+    });
+    select(0);
+    tablist.hidden = false;
+  </script>
     <section aria-labelledby="methodology">
-      <h2 id="methodology">Methodology</h2>
+      <h2 id="methodology">Earlier experiments</h2>
+      <p>The original solver comparison below uses 5,000 regular shifts and the earlier fixed cell rotation. The ETA study changes route scoring within that earlier dispatch model.</p>
       <p>Every trial uses seed 0, the same courier shifts, the same order locations and arrival
         times, and a fixed 1-second simulated clock step. Eight workers
         rotate through their geographic zones, propose routes in parallel, and claim them in worker order.
@@ -44,10 +197,10 @@
         deliveries. Delivery times end when the drop-off handoff is complete. P50, P95 and P99 use
         the nearest-rank method and are calculated separately from order placement and order readiness. Simulation time covers candidate generation, solves, claims and simulated events.
         Solve P95 measures the individual matching calls. Both use actual computer time.</p>
-      <p>The CSVs are measured snapshots. This report has one full-scale run per solver and three smaller
+      <p>The CSVs are measured snapshots. The original comparison has one full-scale run per solver and three smaller
         repeats per controlled configuration. Rerun the benchmark to measure changes to the engine or the host.</p>
       <p>The synthetic workload has 24 orders per scheduled shift.
-        The default load keeps the Barcelona example’s ratio and scales both counts by ten.
+        The earlier load was based on 12,000 orders and 500 shifts scaled up tenfold.
         Glovo publishes monthly courier counts across its markets and
         describes tracking active couriers and orders for dispatch. Those figures do not give a daily
         order-to-courier ratio for this region. <a href="https://about.glovoapp.com/">Glovo fleet figures</a> ·

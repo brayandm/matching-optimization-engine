@@ -149,3 +149,20 @@ tasks.register<JavaExec>("regionalService") {
     maxHeapSize = providers.gradleProperty("courierHeap").orElse("3g").get()
     workingDir = projectDir
 }
+
+tasks.register("regionalBenchmarkRuntime") {
+    group = "verification"
+    description = "Writes the JVM and classpath used by the regional sweep script."
+    dependsOn(tasks.classes)
+    val runtime = sourceSets.main.get().runtimeClasspath
+    dependsOn(runtime)
+    val launcher = javaToolchains.launcherFor(java.toolchain)
+    val manifest = layout.buildDirectory.file("regional-benchmark-runtime.txt")
+    val output = providers.gradleProperty("regionalRuntimeFile").map { file(it) }
+        .orElse(manifest.map { it.asFile })
+    doLast {
+        val target = output.get()
+        target.parentFile.mkdirs()
+        target.writeText("${launcher.get().executablePath.asFile.absolutePath}\n${runtime.asPath}\n")
+    }
+}

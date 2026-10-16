@@ -28,6 +28,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 
@@ -56,11 +57,31 @@ class BarcelonaDayTest {
   }
 
   @Test
-  void waitsAtLeastHalfASecondAndHonorsSlowerRounds() {
-    assertEquals(500, BarcelonaDay.roundDurationMillis(4_000_000));
-    assertEquals(500, BarcelonaDay.roundDurationMillis(500_000_000));
+  void roundsMeasuredWorkUpOnlyToTheReplayClockResolution() {
+    assertEquals(1, BarcelonaDay.roundDurationMillis(1));
+    assertEquals(4, BarcelonaDay.roundDurationMillis(4_000_000));
     assertEquals(501, BarcelonaDay.roundDurationMillis(500_000_001));
-    assertEquals(735, BarcelonaDay.roundDurationMillis(735_000_000));
+  }
+
+  @Test
+  void visitsEachEligibleCellOnceBeforeRankingAgain() throws Exception {
+    var cells = new BarcelonaMap(1).rotation(0);
+    var busiest = cells.get(0);
+    var small = cells.get(1);
+    var blocked = cells.get(2);
+    var emptied = cells.get(3);
+    var counts =
+        new HashMap<>(Map.of(busiest.id(), 30, small.id(), 5, blocked.id(), 100, emptied.id(), 10));
+    var pass = new BarcelonaDay.CellPass(cells);
+    Predicate<Cell> eligible = cell -> cell != blocked;
+
+    assertEquals(busiest, pass.next(cell -> counts.getOrDefault(cell.id(), 0), eligible));
+    counts.put(emptied.id(), 0);
+    assertEquals(small, pass.next(cell -> counts.getOrDefault(cell.id(), 0), eligible));
+    counts.put(small.id(), 40);
+    assertEquals(small, pass.next(cell -> counts.getOrDefault(cell.id(), 0), eligible));
+    assertEquals(busiest, pass.next(cell -> counts.getOrDefault(cell.id(), 0), eligible));
+    assertNull(pass.next(cell -> 0, eligible));
   }
 
   @Test
@@ -397,35 +418,22 @@ class BarcelonaDayTest {
     assertTrue(recording.acceptedOrders() > 0);
     assertEquals(recording.orders().size(), recording.acceptedOrders() + recording.pendingOrders());
     for (var dispatch : recording.dispatches()) {
-      assertEquals(
-          recording
-              .territories()
-              .get(dispatch.worker())
-              .children()
-              .get((int) (dispatch.round() % 7)),
-          dispatch.cell());
+      assertTrue(
+          recording.territories().get(dispatch.worker()).children().contains(dispatch.cell()));
+      assertTrue(dispatch.at() < BarcelonaDay.DAY);
     }
     for (var order : recording.orders()) {
       int preparation = order.ready() - order.appears();
       assertTrue(preparation >= 5 * 60 && preparation <= 30 * 60);
     }
-    assertEquals(500, recording.minRoundMillis());
-    long elapsedOverrun = 0;
-    long firstRound = 0;
-    for (var overrun : recording.roundOverruns()) {
-      assertTrue(overrun.round() >= firstRound);
-      assertEquals(overrun.round() * 500 + elapsedOverrun, overrun.atMillis());
-      assertTrue(overrun.endsAtMillis() - overrun.atMillis() > 500);
-      elapsedOverrun += overrun.endsAtMillis() - overrun.atMillis() - 500;
-      firstRound = overrun.round() + 1;
-    }
+    assertEquals(0, recording.minRoundMillis());
+    var workersAtTime = new HashSet<Integer>();
+    double previousAt = -1;
     for (var dispatch : recording.dispatches()) {
-      long delay =
-          recording.roundOverruns().stream()
-              .filter(overrun -> overrun.round() < dispatch.round())
-              .mapToLong(overrun -> overrun.endsAtMillis() - overrun.atMillis() - 500)
-              .sum();
-      assertEquals(dispatch.round() * 500 + delay, Math.round(dispatch.at() * 1_000));
+      assertTrue(dispatch.at() >= previousAt);
+      if (dispatch.at() > previousAt) workersAtTime.clear();
+      assertTrue(workersAtTime.add(dispatch.worker()));
+      previousAt = dispatch.at();
     }
 
     var orders = new HashSet<Integer>();

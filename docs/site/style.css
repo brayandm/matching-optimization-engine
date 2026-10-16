@@ -246,3 +246,23 @@ code span { color: #9bcaff; }
 }
 .service-details { margin-block: .75rem; }
 .service-details summary { cursor: pointer; font-weight: 650; }
+
+#fleet-sweep [role=tablist]:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  margin-block: 1.5rem;
+}
+#fleet-sweep [role=tab] {
+  font: inherit;
+  padding: .5rem .85rem;
+  border: 1px solid var(--site-border);
+  border-radius: .4rem;
+  background: var(--site-surface);
+  color: var(--site-ink);
+  cursor: pointer;
+}
+#fleet-sweep [role=tab][aria-selected=true] {
+  background: var(--site-accent);
+  color: white;
+}

@@ -742,6 +742,23 @@ def render_service_study():
 """
 
 
+FLEET_SIZES = (6000, 7000, 8000)
+
+
+def render_published_fleet():
+    from regional_sweep import SUITES, read_trial, render_sweep
+
+    paths = {
+        (fleet, suite): f"fleet-sweep/{fleet}/{suite}.csv"
+        for fleet in FLEET_SIZES for suite in SUITES
+    }
+    results = {
+        (fleet, suite): read_trial(SITE / path, 120_000, fleet, suite)
+        for (fleet, suite), path in paths.items()
+    }
+    return render_sweep(120_000, FLEET_SIZES, results, jobs=3, link_prefix="fleet-sweep/"), paths.values()
+
+
 def main():
     benchmark_index = (SITE / "index.html").read_text(encoding="utf-8")
     header = next(line for line in benchmark_index.splitlines() if 'data-site-page="benchmarks"' in line)
@@ -754,6 +771,7 @@ def main():
     candidate_study = render_candidate_study()
     comparison = render_comparison(pair_rows, mip_rows)
     service_study = render_service_study()
+    fleet_sweep, fleet_files = render_published_fleet()
     pairs = render_suite(
         pair_rows, "pairs.csv", "Simple pair assignments",
         "One courier serves one order per route. Hopcroft–Karp optimizes coverage. "
@@ -766,7 +784,7 @@ def main():
     )
     digest = sha256()
     for name in ("scale-pairs.csv", "scale-mip.csv", "study-1.csv", "study-2.csv",
-                 "study-3.csv", "candidate-coverage.csv", SERVICE_CSV):
+                 "study-3.csv", "candidate-coverage.csv", SERVICE_CSV, *fleet_files):
         digest.update((SITE / name).read_bytes())
     html = f"""<!doctype html>
 <html lang="en">
@@ -782,22 +800,20 @@ def main():
 {header}
   <main class="container benchmark-results">
     <h1 class="page-title">Matching at scale</h1>
-    <p class="study-question">When each simulation delivers all the same orders, how does grouping deliveries
-      affect total courier time and when the last order is delivered?</p>
-    <p>Six solvers dispatch the same simulated day with {int(workload["orders"]):,} orders,
-      {int(workload["couriers"]):,} courier shifts, and {int(workload["cells"]):,} contiguous H3 cells.
-      Orders appear throughout the day, with lunch and dinner peaks. Couriers can start a new route
-      after their previous one finishes while their shift is still active. At midnight,
-      {int(workload["reserve_couriers"]):,} reserve couriers become available to clear unfinished demand.
-      Every run ends after the final delivery. The fleet experiment also measures 6,500 and 8,000 shifts
-      and compares the baseline with an ETA-aware routing policy.</p>
+    <p class="study-question">How do six solvers handle the same demand with 6,000, 7,000 and 8,000 courier shifts?</p>
+    <p>The fleet comparison covers 18 full-day runs across 271 H3 cells. Select a fleet to compare all
+      six solvers. Earlier experiments appear below under their original workload and scheduling rules.</p>
     <nav class="study-links" aria-label="Study sections">
-      <a href="#methodology">Methodology</a><a href="#service-study">Fleet and delivery ETA</a><a href="#pairs">Simple pairs</a><a href="#mip">Grouped MIP</a>
-      <a href="#controlled">Controlled study</a><a href="#candidate-study">Candidate sensitivity</a>
-      <a href="#comparison">Final comparison</a><a href="#conclusion">Conclusion</a>
+      <a href="#fleet-sweep">Fleet comparison</a><a href="#methodology">Earlier methodology</a>
+      <a href="#service-study">Earlier ETA study</a><a href="#pairs">5,000-shift pairs</a>
+      <a href="#mip">5,000-shift grouped MIP</a><a href="#controlled">Controlled study</a>
+      <a href="#candidate-study">Candidate sensitivity</a>
+      <a href="#comparison">Earlier comparison</a><a href="#conclusion">Earlier conclusion</a>
     </nav>
+{fleet_sweep}
     <section aria-labelledby="methodology">
-      <h2 id="methodology">Methodology</h2>
+      <h2 id="methodology">Earlier experiments</h2>
+      <p>The original solver comparison below uses 5,000 regular shifts and the earlier fixed cell rotation. The ETA study changes route scoring within that earlier dispatch model.</p>
       <p>Every trial uses seed {workload["seed"]}, the same courier shifts, the same order locations and arrival
         times, and a fixed {int(workload["round_ms"]) / 1000:g}-second simulated clock step. Eight workers
         rotate through their geographic zones, propose routes in parallel, and claim them in worker order.
@@ -814,10 +830,10 @@ def main():
         deliveries. Delivery times end when the drop-off handoff is complete. P50, P95 and P99 use
         the nearest-rank method and are calculated separately from order placement and order readiness. Simulation time covers candidate generation, solves, claims and simulated events.
         Solve P95 measures the individual matching calls. Both use actual computer time.</p>
-      <p>The CSVs are measured snapshots. This report has one full-scale run per solver and three smaller
+      <p>The CSVs are measured snapshots. The original comparison has one full-scale run per solver and three smaller
         repeats per controlled configuration. Rerun the benchmark to measure changes to the engine or the host.</p>
       <p>The synthetic workload has {int(workload["orders"]) / int(workload["couriers"]):g} orders per scheduled shift.
-        The default load keeps the Barcelona example’s ratio and scales both counts by ten.
+        The earlier load was based on 12,000 orders and 500 shifts scaled up tenfold.
         Glovo publishes monthly courier counts across its markets and
         describes tracking active couriers and orders for dispatch. Those figures do not give a daily
         order-to-courier ratio for this region. <a href="https://about.glovoapp.com/">Glovo fleet figures</a> ·

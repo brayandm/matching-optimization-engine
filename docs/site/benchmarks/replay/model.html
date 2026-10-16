@@ -26,7 +26,7 @@
 
     <section id="workload" aria-labelledby="workload-title">
       <h2 id="workload-title">Synthetic workload</h2>
-      <p>The default recording simulates 12,000 orders and 500 courier shifts over one day. The seed controls separate random streams for orders and couriers. Order arrivals use hourly weights with lunch and dinner peaks, then a uniformly sampled second within the chosen hour. Each order is ready to collect 5–30 minutes after arrival.</p>
+      <p>The default recording simulates 12,000 orders and 800 courier shifts over one day. The seed controls separate random streams for orders and couriers. Order arrivals use hourly weights with lunch and dinner peaks, then a uniformly sampled second within the chosen hour. Each order is ready to collect 5–30 minutes after arrival.</p>
       <p>The replay uses eight contiguous service areas by default and supports up to 16. Each worker owns the seven dispatch cells (H3 resolution 8) of one parent cell (H3 resolution 7). The map outlines the union of those seven dispatch cells. The urban mask uses ESA WorldCover to screen out macro hexes with substantial water or vegetation and snap sample locations to built-up pixels. Pickup cells and shift origins are weighted toward central Barcelona. Drop-off cells come from an adjacent-cell walk of up to eight steps within the active area. The generator samples street-scale coordinates from the resulting cells.</p>
       <p>Courier shifts follow a weighted schedule with a larger dinner cohort and a start offset of up to 45 minutes for shifts that start after midnight. Each courier gets a modeled travel speed of 14, 19, or 24 km/h.</p>
       <a href="https://esa-worldcover.org/en/data-access">ESA WorldCover land-cover data</a>
@@ -47,7 +47,7 @@
 
     <section id="dispatch" aria-labelledby="dispatch-title">
       <h2 id="dispatch-title">Dispatch scope</h2>
-      <p>Each worker visits the center cell first and then moves clockwise through the surrounding cells. Parallel rounds start at least 500 simulated milliseconds apart. A longer round delays the next one until it finishes. Workers still advance through empty cells.</p>
+      <p>Each worker ranks its cells from most to fewest pending orders at the start of a pass. It checks each cell at most once in that pass and skips cells without pending orders or a nearby free courier. After the pass, it ranks the cells again using their current queues. The next parallel round starts after the time spent dispatching. If there is no eligible work, the clock jumps to the next event that can change availability or eligibility. Each calculation darkens its cell and the shade fades over time.</p>
       <p>For each visit, the simulator takes up to 12 pending orders, starting with ready orders in the active cell and using arrival order within each readiness group. If there is room, it adds orders from adjacent cells in the same worker territory using the same priority.</p>
       <ul>
         <li><strong>More than five minutes until ready.</strong> Search the pickup cell and ring 1 (six neighboring cells).</li>

@@ -86,7 +86,7 @@ function orderTimings(events, count) {
 }
 
 function startDay(data) {
-  if (data.version !== 7 || !data.territories.length ||
+  if (![7, 8].includes(data.version) || !data.territories.length ||
       data.territories.some(({children}) => children?.length !== 7)) {
     throw new Error("Unsupported or empty Barcelona recording");
   }
@@ -117,6 +117,8 @@ function startDay(data) {
   const workerBounds = new Map();
   const buttons = new Map();
   const perWorker = Array.from({length: workerCount}, () => []);
+  const perCell = new Map(data.cells.map((cell) => [cell.id, []]));
+  const dispatchPulses = new Map();
   const perCourier = Array.from({length: data.couriers.length}, () => []);
   const assignment = new Map();
   const pickedUpAt = new Map();
@@ -132,7 +134,10 @@ function startDay(data) {
     timings[order.zone][metric].push(event);
   }
   const routeZones = data.routes.map((route) => data.orders[route.orders[0]].zone);
-  for (const dispatch of data.dispatches) perWorker[dispatch.worker].push(dispatch);
+  for (const dispatch of data.dispatches) {
+    perWorker[dispatch.worker].push(dispatch);
+    perCell.get(dispatch.cell).push(dispatch);
+  }
   data.routes.forEach((route, id) => {
     perCourier[route.courier].push(route);
     for (const order of route.orders) {
@@ -161,7 +166,6 @@ function startDay(data) {
   let selectedFrame = "";
   let logKey = "";
   let timingKey = "";
-  let dispatchFrame = "";
   const timingCells = Object.fromEntries(timingMetrics.map((metric) =>
     [metric, document.querySelectorAll(`[data-timing="${metric}"]`)]));
   let frame = 0;
@@ -314,54 +318,57 @@ function startDay(data) {
     });
   }
 
-  function dispatchRoundAt(time) {
-    const millis = Math.floor(time * 1_000 + 1e-6);
-    const overrun = data.roundOverruns[lastAt(data.roundOverruns, millis, "atMillis")];
-    if (!overrun) return Math.floor(millis / data.minRoundMillis);
-    if (millis < overrun.endsAtMillis) return overrun.round;
-    return overrun.round + 1 + Math.floor((millis - overrun.endsAtMillis) / data.minRoundMillis);
+  function renderDispatchPulses() {
+    // Stretch the simulated fade at high playback speeds so the activity stays visible.
+    const fadeSeconds = Math.max(2.5, state.speed * .3);
+    for (const [id, history] of perCell) {
+      const cell = cells.get(id);
+      const event = selectedTerritory(cell.zone) ? history[lastAt(history, state.time, "at")] : null;
+      const strength = event ? Math.max(0, 1 - (state.time - event.at) / fadeSeconds) : 0;
+      const level = Math.round(strength * 50) / 50;
+      const pulse = dispatchPulses.get(id);
+      if (level && pulse?.level !== level) {
+        const color = workerColor(cell.zone);
+        const style = { opacity: .95 * level, fillOpacity: .50 * level };
+        if (pulse) {
+          pulse.layer.setStyle(style);
+          pulse.level = level;
+        } else {
+          const position = data.territories[cell.zone].children.indexOf(id) + 1;
+          const layer = L.polygon(cell.boundary.map(latLng), {
+            pane: "cells", color, weight: 3, fillColor: color, ...style,
+          }).bindTooltip(`Worker ${cell.zone + 1} · Dispatch cell ${position}/7`)
+            .on("click", () => selectTerritory(cell.zone)).addTo(cellLayers);
+          dispatchPulses.set(id, {layer, level});
+        }
+      } else if (!level && pulse) {
+        cellLayers.removeLayer(pulse.layer);
+        dispatchPulses.delete(id);
+      }
+    }
   }
 
   function renderDispatch() {
-    const round = state.time >= 86400 ? null : dispatchRoundAt(state.time);
-    const position = round === null ? null : round % 7;
-    const key = `${state.territory}:${round}`;
-    if (dispatchFrame !== key) {
-      dispatchFrame = key;
-      cellLayers.clearLayers();
-      if (position !== null) {
-        for (const territory of data.territories) {
-          if (!selectedTerritory(territory.id)) continue;
-          const cell = cells.get(territory.children[position]);
-          const color = workerColor(territory.id);
-          L.polygon(cell.boundary.map(latLng), { pane: "cells", color, weight: 3,
-            opacity: .95, fillColor: color, fillOpacity: .50 })
-            .bindTooltip(`Worker ${territory.id + 1} · Dispatch cell ${position + 1}/7`)
-            .on("click", () => selectTerritory(territory.id)).addTo(cellLayers);
-        }
-      }
-    }
-
-    if (round === null) {
+    renderDispatchPulses();
+    if (state.time >= 86400) {
       setText($("worker-info"), "Dispatch closed at midnight.");
       return;
     }
-    const activity = `Checking cell ${position + 1}/7`;
     if (state.territory === null) {
-      setText($("worker-info"), `${activity} · Select a worker for dispatch details.`);
+      setText($("worker-info"), "Shading marks recent dispatches. Select a worker for details.");
       return;
     }
     const history = perWorker[state.territory];
-    const recent = history[lastAt(history, round - 1, "round")];
+    const recent = history[lastAt(history, state.time, "at")];
     if (!recent) {
-      setText($("worker-info"), activity);
+      setText($("worker-info"), "This worker has not dispatched yet.");
       return;
     }
     const lastCell = data.territories[state.territory].children.indexOf(recent.cell) + 1;
     const result = recent.status === "NO_FEASIBLE_ROUTE"
       ? "No route within the pickup wait limit"
       : `${recent.candidates} candidate routes · ${recent.solveMs.toFixed(1)} ms solver · ${recent.conflicts} conflicts`;
-    setText($("worker-info"), `${activity} · Last dispatch in cell ${lastCell}/7 at ${clock(recent.at)} · ${recent.expandedOrders} orders searched beyond ring 1 · ${recent.outerRingOrders} reached ring 3 · ${result}`);
+    setText($("worker-info"), `Last dispatch in cell ${lastCell}/7 at ${clock(recent.at)} · ${recent.expandedOrders} orders searched beyond ring 1 · ${recent.outerRingOrders} reached ring 3 · ${result}`);
   }
 
   function arrow(from, to, color) {
@@ -538,8 +545,8 @@ function startDay(data) {
       if (now - drawn > 120 || state.time === data.duration) {
         render();
         drawn = now;
-      } else if (state.speed <= 10) {
-        renderDispatch();
+      } else {
+        renderDispatchPulses();
       }
       if (state.time >= data.duration) setPlaying(false);
     }
@@ -548,7 +555,7 @@ function startDay(data) {
 
   data.routes.forEach((route, id) => { route.id = id; });
   $("timeline").max = data.duration;
-  setText($("dispatch-cadence"), `Workers advance every ${data.minRoundMillis} ms or after a longer solve. Courier search expands to ring 2 within ${durationLabel(data.expandBeforeReadySeconds)} of readiness. A ready order can reach ring 3 if nobody is closer.`);
+  setText($("dispatch-cadence"), `Workers rank their cells by pending orders at the start of each pass and check each eligible cell once. Each dispatch briefly darkens its cell. Courier search expands to ring 2 within ${durationLabel(data.expandBeforeReadySeconds)} of readiness. A ready order can reach ring 3 if nobody is closer.`);
   const solverLabel = { CP_SAT: "CP-SAT", HIGHS: "HiGHS" }[data.solver] ?? data.solver.replaceAll("_", " ");
   setText($("recording"), `${solverLabel} · ${formatNumber.format(data.orders.length)} arrivals · ${formatNumber.format(data.acceptedOrders)} assigned · ${formatNumber.format(data.pendingOrders)} waiting at midnight · ${formatNumber.format(data.couriers.length)} courier shifts`);
   $("play").addEventListener("click", () => setPlaying(!state.playing));

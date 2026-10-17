@@ -117,12 +117,11 @@ def render_sweep(orders, fleets, results, jobs, link_prefix=""):
         <p><a href="{link_prefix}{fleet}/mip.csv">Download grouped results</a></p>
       </section>''')
         best_labels = []
-        for rows in (pairs, mip):
-            best = min(float(row["delivery_p95_s"]) for row in rows)
-            best_labels.append(chart_label(best, "s"))
-        summary.append(
-            f'<tr><th scope="row">{fleet:,}</th><td>{best_labels[0]}</td><td>{best_labels[1]}</td></tr>'
-        )
+        for metric in ("delivery_p95_s", "ready_delivery_p95_s"):
+            for rows in (pairs, mip):
+                best = min(float(row[metric]) for row in rows)
+                best_labels.append(f'<td>{chart_label(best, "s")}</td>')
+        summary.append(f'<tr><th scope="row">{fleet:,}</th>{"".join(best_labels)}</tr>')
     timing = ("Trials ran sequentially." if jobs == 1
               else f"Up to {jobs} trials ran concurrently on the same host. CPU timings can reflect contention.")
     return f'''<section id="fleet-sweep" aria-labelledby="fleet-sweep-title">
@@ -130,10 +129,19 @@ def render_sweep(orders, fleets, results, jobs, link_prefix=""):
     <p>Six solvers dispatch the same {orders:,} orders at each fleet size. The benchmark uses
       ranked cell passes, a fixed simulated clock, and the same reserve policy.</p>
     <p>{timing} Courier time includes reserve returns. Delivery times end at the completed handoff.</p>
-    <h3>Best P95 from order placement</h3>
-    <div class="table-scroll" tabindex="0" role="region" aria-label="P95 comparison by fleet size">
+    <h3 id="fleet-p95-title">Best delivery P95 by fleet size</h3>
+    <p>Total time includes preparation. Ready to delivered starts when the order is ready for pickup.
+      Each column shows the lowest P95 in its solver family, so the two clocks can have different winners.</p>
+    <div class="table-scroll" tabindex="0" role="region" aria-labelledby="fleet-p95-title">
       <table>
-        <thead><tr><th scope="col">Shifts</th><th scope="col">Simple pairs</th><th scope="col">Grouped routes</th></tr></thead>
+        <colgroup span="1"></colgroup><colgroup span="2"></colgroup><colgroup span="2"></colgroup>
+        <thead>
+          <tr><th scope="col" rowspan="2">Shifts</th>
+            <th scope="colgroup" colspan="2">Total · Order placed → delivered</th>
+            <th scope="colgroup" colspan="2">Order ready → delivered</th></tr>
+          <tr><th scope="col">Simple pairs</th><th scope="col">Grouped routes</th>
+            <th scope="col">Simple pairs</th><th scope="col">Grouped routes</th></tr>
+        </thead>
         <tbody>{''.join(summary)}</tbody>
       </table>
     </div>

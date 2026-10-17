@@ -14,24 +14,33 @@
     <h1 class="page-title">Matching at scale</h1>
     <p class="study-question">How do six solvers handle the same demand with 6,000, 7,000 and 8,000 courier shifts?</p>
     <p>The fleet comparison covers 18 full-day runs across 271 H3 cells. Select a fleet to compare all
-      six solvers. Earlier experiments appear below under their original workload and scheduling rules.</p>
+      six solvers.</p>
     <nav class="study-links" aria-label="Study sections">
-      <a href="#fleet-sweep">Fleet comparison</a><a href="#methodology">Earlier methodology</a>
-      <a href="#service-study">Earlier ETA study</a><a href="#pairs">5,000-shift pairs</a>
+      <a href="#fleet-sweep">Fleet comparison</a>
+      <a href="#service-study">Delivery ETA study</a><a href="#pairs">5,000-shift pairs</a>
       <a href="#mip">5,000-shift grouped MIP</a><a href="#controlled">Controlled study</a>
       <a href="#candidate-study">Candidate sensitivity</a>
-      <a href="#comparison">Earlier comparison</a><a href="#conclusion">Earlier conclusion</a>
+      <a href="#comparison">5,000-shift comparison</a><a href="#conclusion">5,000-shift conclusion</a>
     </nav>
 <section id="fleet-sweep" aria-labelledby="fleet-sweep-title">
     <h2 id="fleet-sweep-title">Fleet-size comparison</h2>
     <p>Six solvers dispatch the same 120,000 orders at each fleet size. The benchmark uses
       ranked cell passes, a fixed simulated clock, and the same reserve policy.</p>
     <p>Up to 3 trials ran concurrently on the same host. CPU timings can reflect contention. Courier time includes reserve returns. Delivery times end at the completed handoff.</p>
-    <h3>Best P95 from order placement</h3>
-    <div class="table-scroll" tabindex="0" role="region" aria-label="P95 comparison by fleet size">
+    <h3 id="fleet-p95-title">Best delivery P95 by fleet size</h3>
+    <p>Total time includes preparation. Ready to delivered starts when the order is ready for pickup.
+      Each column shows the lowest P95 in its solver family, so the two clocks can have different winners.</p>
+    <div class="table-scroll" tabindex="0" role="region" aria-labelledby="fleet-p95-title">
       <table>
-        <thead><tr><th scope="col">Shifts</th><th scope="col">Simple pairs</th><th scope="col">Grouped routes</th></tr></thead>
-        <tbody><tr><th scope="row">8,000</th><td>~2 h 9 min</td><td>50 min 36 s</td></tr><tr><th scope="row">7,000</th><td>~3 h 22 min</td><td>59 min 41 s</td></tr><tr><th scope="row">6,000</th><td>~5 h 56 min</td><td>~1 h 38 min</td></tr></tbody>
+        <colgroup span="1"></colgroup><colgroup span="2"></colgroup><colgroup span="2"></colgroup>
+        <thead>
+          <tr><th scope="col" rowspan="2">Shifts</th>
+            <th scope="colgroup" colspan="2">Total · Order placed → delivered</th>
+            <th scope="colgroup" colspan="2">Order ready → delivered</th></tr>
+          <tr><th scope="col">Simple pairs</th><th scope="col">Grouped routes</th>
+            <th scope="col">Simple pairs</th><th scope="col">Grouped routes</th></tr>
+        </thead>
+        <tbody><tr><th scope="row">8,000</th><td>~2 h 9 min</td><td>50 min 36 s</td><td>~1 h 52 min</td><td>28 min 48 s</td></tr><tr><th scope="row">7,000</th><td>~3 h 22 min</td><td>59 min 41 s</td><td>~3 h 4 min</td><td>40 min 10 s</td></tr><tr><th scope="row">6,000</th><td>~5 h 56 min</td><td>~1 h 38 min</td><td>~5 h 39 min</td><td>~1 h 20 min</td></tr></tbody>
       </table>
     </div>
     <div role="tablist" aria-label="Fleet size" hidden><button type="button" role="tab" id="tab-8000" aria-controls="fleet-8000">8,000 shifts</button><button type="button" role="tab" id="tab-7000" aria-controls="fleet-7000">7,000 shifts</button><button type="button" role="tab" id="tab-6000" aria-controls="fleet-6000">6,000 shifts</button></div>
@@ -178,34 +187,6 @@
     select(0);
     tablist.hidden = false;
   </script>
-    <section aria-labelledby="methodology">
-      <h2 id="methodology">Earlier experiments</h2>
-      <p>The original solver comparison below uses 5,000 regular shifts and the earlier fixed cell rotation. The ETA study changes route scoring within that earlier dispatch model.</p>
-      <p>Every trial uses seed 0, the same courier shifts, the same order locations and arrival
-        times, and a fixed 1-second simulated clock step. Eight workers
-        rotate through their geographic zones, propose routes in parallel, and claim them in worker order.
-        The report checks a fingerprint of all scheduled inputs across the six trials.</p>
-      <p>Order preparation takes 5–30 simulated minutes. The same route planner, nearby-cell searches, and
-        wait and detour rules apply to both families. Each solver call has a 100 ms budget. At midnight, six
-        reserve couriers per cell begin serving the backlog under the same solver and routing rules.
-        Regular couriers finish routes already in progress. Reserve couriers return to their base cell after each
-        route. The time of an order’s drop-off determines whether it was delivered before or after midnight.</p>
-      <p>Chart labels use ~ for rounded durations. The tables and CSV retain finer precision.</p>
-      <p>Total courier time sums modeled route durations and reserve returns to base, including the final return.
-        Route durations include travel, pickup waits, and handoffs. A pooled route contributes its duration once.
-        Mean courier time per cell divides by all service cells. Mean courier time per order divides by completed
-        deliveries. Delivery times end when the drop-off handoff is complete. P50, P95 and P99 use
-        the nearest-rank method and are calculated separately from order placement and order readiness. Simulation time covers candidate generation, solves, claims and simulated events.
-        Solve P95 measures the individual matching calls. Both use actual computer time.</p>
-      <p>The CSVs are measured snapshots. The original comparison has one full-scale run per solver and three smaller
-        repeats per controlled configuration. Rerun the benchmark to measure changes to the engine or the host.</p>
-      <p>The synthetic workload has 24 orders per scheduled shift.
-        The earlier load was based on 12,000 orders and 500 shifts scaled up tenfold.
-        Glovo publishes monthly courier counts across its markets and
-        describes tracking active couriers and orders for dispatch. Those figures do not give a daily
-        order-to-courier ratio for this region. <a href="https://about.glovoapp.com/">Glovo fleet figures</a> ·
-        <a href="https://about.glovoapp.com/algorithms/">Glovo dispatch model</a></p>
-    </section>
 
     <section id="service-study" aria-labelledby="service-study-title">
       <h2 id="service-study-title">Fleet size and the 45-minute target</h2>

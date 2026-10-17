@@ -47,7 +47,7 @@
 
     <section id="dispatch" aria-labelledby="dispatch-title">
       <h2 id="dispatch-title">Dispatch scope</h2>
-      <p>Each worker ranks its cells from most to fewest pending orders at the start of a pass. It checks each cell at most once in that pass and skips cells without pending orders or a nearby free courier. After the pass, it ranks the cells again using their current queues. The next parallel round starts after the time spent dispatching. If there is no eligible work, the clock jumps to the next event that can change availability or eligibility. Each calculation darkens its cell and the shade fades over time.</p>
+      <p>Each worker ranks its cells from most to fewest pending orders at the start of a pass. It checks each cell at most once in that pass and skips cells without pending orders or a nearby free courier. After the pass, it ranks the cells again using their current queues. In Barcelona, the next parallel round starts after the time spent dispatching. If there is no eligible work, the clock jumps to the next event that can change availability or eligibility. Each calculation darkens its cell and the shade fades over time. The regional benchmark uses the same ranked passes on a fixed one-second simulated clock.</p>
       <p>For each visit, the simulator takes up to 12 pending orders, starting with ready orders in the active cell and using arrival order within each readiness group. If there is room, it adds orders from adjacent cells in the same worker territory using the same priority.</p>
       <ul>
         <li><strong>More than five minutes until ready.</strong> Search the pickup cell and ring 1 (six neighboring cells).</li>
@@ -66,12 +66,8 @@
         <li>Keep single-order routes and, per anchor, up to two pair groups and one triple group. Each retained group contributes up to two courier routes. Groups already retained are deduplicated.</li>
       </ol>
       <p>For example, one candidate can be courier <code>C7</code> with orders <code>O21</code> and <code>O38</code>. Its stops could be <code>pickup O21 → pickup O38 → drop off O21 → drop off O38</code>. If O38 would require a 12-minute wait at pickup, that sequence is discarded. Another stop sequence or courier can still provide a valid candidate.</p>
-      <p>The <a href="../#service-study">fleet and delivery ETA experiment</a> compares this distance-based
-        baseline with a policy that ranks eligible couriers by predicted direct drop-off completion.
-        For a group, the shortlist uses the latest of its individual direct estimates before enumerating
-        feasible stop sequences. The test uses the same geographic scope, including the third-ring fallback
-        when a ready order has no free courier within two rings.</p>
-      <p>Optimality applies to the candidates retained for the batch. The benchmark’s <a href="../#candidate-study">candidate sensitivity experiment</a> measures how much the six-courier limit can reduce maximum pair coverage, especially when orders share a pickup.</p>
+      <p>The solver receives the routes retained for that batch. The three pair solvers receive only
+        single-order routes. The grouped solvers can also select routes carrying two or three orders.</p>
     </section>
 
     <section id="cost" aria-labelledby="cost-title">
@@ -84,22 +80,26 @@
         <dd>A courier leaves the pickup 35 seconds after both arrival and readiness. A drop-off takes 45 seconds after arrival.</dd>
         <dt>Candidate cost</dt>
         <dd>Total seconds from route start to the last drop-off handoff, rounded to whole seconds. This includes travel, preparation wait, pickups, and drop-offs.</dd>
-        <dt>Experimental delivery ETA cost</dt>
-        <dd>Route duration plus the sum of each drop-off’s seconds beyond 45 minutes from placement.
-          Each order has its own deadline. This soft penalty can change the best stop sequence or
-          favor a different courier while preserving the primary objective of order coverage.</dd>
       </dl>
     </section>
 
     <section id="selection" aria-labelledby="selection-title">
       <h2 id="selection-title">Selection and claims</h2>
-      <p><code>MAXIMIZE_RIGHT_COVERAGE_THEN_MINIMIZE_COST</code> first maximizes the number of assigned orders. At equal coverage, it minimizes candidate cost after right-node priority bonuses. Each order gets one second of priority per second relative to a later arrival and an extra 5,000 seconds once ready. The published replay uses CP-SAT with a 100 ms solve limit. If route generation yields no feasible candidates, the round skips the solver.</p>
-      <p>Workers can propose routes for the same courier in parallel. Each worker attempts a manual claim for each selected route. A conflict leaves that route unclaimed and the worker continues with the remaining selections. A successful claim removes the orders from their queues and makes the courier busy. The courier re-enters the index at the last drop-off if the shift is still active, and can finish an already assigned route after shift end.</p>
+      <p>All solvers maximize the number of assigned orders. Hungarian, min-cost max-flow, SCIP, CP-SAT,
+        and HiGHS then minimize route cost adjusted by order priority. Each order gets one second of
+        priority per second relative to a later arrival and an extra 5,000 seconds once ready. The
+        Barcelona replay uses CP-SAT. Solver calls have a 100 ms limit. Batches without feasible route
+        candidates skip the solver.</p>
+      <p>Workers can propose routes for the same courier in parallel. In Barcelona, workers attempt manual claims in parallel. In the benchmark, claims run in worker order. A conflict leaves that route unclaimed and the worker continues with the remaining selections. A successful claim removes the orders from their queues and makes the courier busy. The courier re-enters the index at the last drop-off if the shift is still active, and can finish an already assigned route after shift end.</p>
     </section>
     <section id="scaling" aria-labelledby="scaling-title">
       <h2 id="scaling-title">Scaling across zones</h2>
       <p>The engine supports concurrent access. Workers can solve overlapping batches in parallel, including where courier searches cross zone boundaries. An atomic claim confirms the courier and all orders in the route together. In this unit-capacity model, only one of two competing claims can succeed when they share a courier or an order.</p>
-      <p>Work per solve depends on local node density and the number of candidate routes. The <a href="../">benchmarks</a> measure matching over a larger synthetic day with evenly distributed pickup cells. In the <a href="./">Barcelona example</a>, workers dispatch orders as they arrive over a simulated day.</p>
+      <p>The <a href="../#fleet-sweep">regional benchmark</a> compares all six solvers at 6,000,
+        7,000 and 8,000 regular shifts with the same 120,000 orders across 271 contiguous H3 cells.
+        Pickup cells and shift origins are sampled uniformly over the region. At midnight, six reserve
+        couriers per cell join to clear remaining orders and return to base between routes. In the
+        <a href="./">Barcelona replay</a>, dispatch closes at midnight and assigned routes may finish later.</p>
     </section>
   </main>
 </body>

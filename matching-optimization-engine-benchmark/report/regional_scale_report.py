@@ -802,43 +802,15 @@ def main():
     <h1 class="page-title">Matching at scale</h1>
     <p class="study-question">How do six solvers handle the same demand with 6,000, 7,000 and 8,000 courier shifts?</p>
     <p>The fleet comparison covers 18 full-day runs across 271 H3 cells. Select a fleet to compare all
-      six solvers. Earlier experiments appear below under their original workload and scheduling rules.</p>
+      six solvers.</p>
     <nav class="study-links" aria-label="Study sections">
-      <a href="#fleet-sweep">Fleet comparison</a><a href="#methodology">Earlier methodology</a>
-      <a href="#service-study">Earlier ETA study</a><a href="#pairs">5,000-shift pairs</a>
+      <a href="#fleet-sweep">Fleet comparison</a>
+      <a href="#service-study">Delivery ETA study</a><a href="#pairs">5,000-shift pairs</a>
       <a href="#mip">5,000-shift grouped MIP</a><a href="#controlled">Controlled study</a>
       <a href="#candidate-study">Candidate sensitivity</a>
-      <a href="#comparison">Earlier comparison</a><a href="#conclusion">Earlier conclusion</a>
+      <a href="#comparison">5,000-shift comparison</a><a href="#conclusion">5,000-shift conclusion</a>
     </nav>
 {fleet_sweep}
-    <section aria-labelledby="methodology">
-      <h2 id="methodology">Earlier experiments</h2>
-      <p>The original solver comparison below uses 5,000 regular shifts and the earlier fixed cell rotation. The ETA study changes route scoring within that earlier dispatch model.</p>
-      <p>Every trial uses seed {workload["seed"]}, the same courier shifts, the same order locations and arrival
-        times, and a fixed {int(workload["round_ms"]) / 1000:g}-second simulated clock step. Eight workers
-        rotate through their geographic zones, propose routes in parallel, and claim them in worker order.
-        The report checks a fingerprint of all scheduled inputs across the six trials.</p>
-      <p>Order preparation takes 5–30 simulated minutes. The same route planner, nearby-cell searches, and
-        wait and detour rules apply to both families. Each solver call has a 100 ms budget. At midnight, six
-        reserve couriers per cell begin serving the backlog under the same solver and routing rules.
-        Regular couriers finish routes already in progress. Reserve couriers return to their base cell after each
-        route. The time of an order’s drop-off determines whether it was delivered before or after midnight.</p>
-      <p>Chart labels use ~ for rounded durations. The tables and CSV retain finer precision.</p>
-      <p>Total courier time sums modeled route durations and reserve returns to base, including the final return.
-        Route durations include travel, pickup waits, and handoffs. A pooled route contributes its duration once.
-        Mean courier time per cell divides by all service cells. Mean courier time per order divides by completed
-        deliveries. Delivery times end when the drop-off handoff is complete. P50, P95 and P99 use
-        the nearest-rank method and are calculated separately from order placement and order readiness. Simulation time covers candidate generation, solves, claims and simulated events.
-        Solve P95 measures the individual matching calls. Both use actual computer time.</p>
-      <p>The CSVs are measured snapshots. The original comparison has one full-scale run per solver and three smaller
-        repeats per controlled configuration. Rerun the benchmark to measure changes to the engine or the host.</p>
-      <p>The synthetic workload has {int(workload["orders"]) / int(workload["couriers"]):g} orders per scheduled shift.
-        The earlier load was based on 12,000 orders and 500 shifts scaled up tenfold.
-        Glovo publishes monthly courier counts across its markets and
-        describes tracking active couriers and orders for dispatch. Those figures do not give a daily
-        order-to-courier ratio for this region. <a href="https://about.glovoapp.com/">Glovo fleet figures</a> ·
-        <a href="https://about.glovoapp.com/algorithms/">Glovo dispatch model</a></p>
-    </section>
 {service_study}{pairs}{mip}{controlled}{candidate_study}{comparison}
   </main>
 </body>

@@ -2,9 +2,19 @@
 
 const $ = (id) => document.getElementById(id);
 const WORKER_COLORS = ["#9f3f53", "#225eaa", "#9d6415", "#6846a4", "#237f72", "#b24515", "#4d6f20", "#995284"];
+const ROUTE_COLORS = [
+  "#154d9c", "#086c62", "#653aa3", "#962d5a", "#9a4612",
+  "#17627c", "#4c641d", "#a1323b", "#4949a0", "#68502d",
+];
 
 function workerColor(id) {
   return WORKER_COLORS[id] ?? `hsl(${(id * 137.508) % 360} 65% 35%)`;
+}
+
+function routeColor(id) {
+  // Mix the route ID so consecutive assignments don't follow the palette order.
+  const hash = Math.imul(id + 1, 0x9e3779b1);
+  return ROUTE_COLORS[((hash ^ (hash >>> 16)) >>> 0) % ROUTE_COLORS.length];
 }
 const CITY_COLOR = "#396283";
 const formatDuration = new Intl.NumberFormat("en", {maximumFractionDigits: 1});
@@ -107,12 +117,25 @@ function startDay(data) {
     $("basemap-status").hidden = tilesLoaded > 0 || !$("basemap").checked;
   });
   tiles.addTo(map);
-  for (const [pane, z] of [["territories", 410], ["cells", 420], ["points", 430], ["journeys", 440]]) {
+  for (const [pane, z] of [
+    ["territories", 410], ["cells", 420], ["assignments", 425],
+    ["points", 430], ["journeys", 440], ["selected-courier", 445], ["journey-stops", 450],
+  ]) {
     map.createPane(pane).style.zIndex = z;
   }
+  // Leaflet keeps its canvas elements mounted even after the visible paths are removed.
+  for (const pane of ["assignments", "journeys", "selected-courier"]) {
+    map.getPane(pane).style.pointerEvents = "none";
+  }
   const cellLayers = L.layerGroup().addTo(map);
+  const assignmentLayers = L.layerGroup().addTo(map);
+  const routeTraces = new Map();
   const pointLayers = L.layerGroup().addTo(map);
   const selectedLayers = L.layerGroup().addTo(map);
+  const selectedCourier = L.circleMarker([0, 0], {
+    pane: "selected-courier", radius: 9, weight: 3, color: "white",
+    fillColor: "#fbbf24", fillOpacity: 1, interactive: false,
+  });
   const cells = new Map(data.cells.map((cell) => [cell.id, cell]));
   const workerBounds = new Map();
   const buttons = new Map();
@@ -225,7 +248,9 @@ function startDay(data) {
   function syncMarker(next, key, point, style, tooltip, onClick) {
     let marker = markers.get(key);
     if (!marker) {
-      marker = L.circleMarker(latLng(point), { pane: "points", ...style }).bindTooltip(tooltip);
+      marker = L.circleMarker(latLng(point), {
+        pane: "points", radius: 5, weight: 1.4, color: "white", fillOpacity: 1, ...style,
+      }).bindTooltip(tooltip);
       if (onClick) marker.on("click", onClick);
       marker.addTo(pointLayers);
     } else {
@@ -260,8 +285,7 @@ function startDay(data) {
       else counts.pending++;
       if (pickupsDrawn >= 1000 || !mapBounds.contains(latLng(order.pickup))) continue;
       const style = {
-        radius: 3, weight: 1, color: "#fff",
-        fillColor: preparing ? "#8051a8" : "#cf7810", fillOpacity: .8,
+        fillColor: preparing ? "#8051a8" : "#cf7810",
       };
       const phase = preparing ? "Preparing" : "Waiting pickup";
       syncMarker(next, `o${order.id}:${phase}`, order.pickup, style,
@@ -283,13 +307,15 @@ function startDay(data) {
       const point = active ? unitPosition(route, time) : last?.point || courier.origin;
       if (!mapBounds.contains(latLng(point))) continue;
       if (active) {
-        syncMarker(next, `r${route.id}`, point, { radius: 5, weight: 1.4, color: "white",
-          fillColor: "#008476", fillOpacity: 1 }, `Courier ${courier.id + 1} · ${route.orders.length} orders`,
+        syncMarker(next, `r${route.id}`, point, { fillColor: "#008476" },
+          `Courier ${courier.id + 1} · ${route.orders.length} orders`,
         () => chooseRoute(route));
       } else {
-        syncMarker(next, `c${courier.id}`, point, { radius: 3, weight: 1, color: "#fff",
-          fillColor: "#175cbb", fillOpacity: .8 },
-        `Courier ${courier.id + 1} · Shift ${clock(courier.start)}–${clock(courier.end)}`);
+        syncMarker(next, `c${courier.id}`, point, { fillColor: "#175cbb" },
+        `Courier ${courier.id + 1} · Shift ${clock(courier.start)}–${clock(courier.end)}`, () => {
+          const latest = entries[lastAt(entries, state.time, "started")];
+          if (latest) chooseRoute(latest, false);
+        });
       }
     }
     for (const marker of markers.values()) pointLayers.removeLayer(marker);
@@ -371,6 +397,53 @@ function startDay(data) {
     setText($("worker-info"), `Last dispatch in cell ${lastCell}/7 at ${clock(recent.at)} · ${recent.expandedOrders} orders searched beyond ring 1 · ${recent.outerRingOrders} reached ring 3 · ${result}`);
   }
 
+  function renderAssignments() {
+    const time = state.time;
+    const fadeSeconds = Math.max(12, state.speed * .7);
+    const visible = new Set();
+    for (const entries of perCourier) {
+      const route = entries[lastAt(entries, time, "started")];
+      if (!route || route.finished <= time || route === state.route ||
+          !selectedTerritory(routeZones[route.id])) continue;
+      visible.add(route.id);
+      const strength = Math.max(0, 1 - (time - route.started) / fadeSeconds);
+      const level = Math.round(strength * 16) / 16;
+      let trace = routeTraces.get(route.id);
+      if (!trace) {
+        const color = routeColor(route.id);
+        let previous = route.origin;
+        const path = [latLng(previous)];
+        for (const stop of route.stops) {
+          path.push(latLng(legBend(previous, stop.point).bend), latLng(stop.point));
+          previous = stop.point;
+        }
+        const line = L.polyline(path, { pane: "assignments", color, interactive: false });
+        const stops = [route.origin, ...route.stops.map((stop) => stop.point)].map((point) => L.circleMarker(latLng(point), {
+          pane: "assignments", radius: 3, stroke: false, fillColor: color, interactive: false,
+        }));
+        const layer = L.layerGroup([line]).addTo(assignmentLayers);
+        trace = { layer, line, stops, level: null };
+        routeTraces.set(route.id, trace);
+      }
+      if (trace.level === level) continue;
+      trace.line.setStyle({ weight: .85 + 2.45 * level, opacity: .20 + .75 * level });
+      for (const stop of trace.stops) {
+        if (level) {
+          stop.setStyle({ fillOpacity: .9 * level });
+          if (!trace.layer.hasLayer(stop)) trace.layer.addLayer(stop);
+        } else {
+          trace.layer.removeLayer(stop);
+        }
+      }
+      trace.level = level;
+    }
+    for (const [id, trace] of routeTraces) {
+      if (visible.has(id)) continue;
+      assignmentLayers.removeLayer(trace.layer);
+      routeTraces.delete(id);
+    }
+  }
+
   function arrow(from, to, color) {
     const dLat = (to.lat - from.lat) * 111320;
     const dLng = (to.lng - from.lng) * 83600;
@@ -393,24 +466,39 @@ function startDay(data) {
     return stop ? `${status} · Waiting for preparation until ${clock(data.orders[stop.order].ready)}` : status;
   }
 
+  function renderSelectedCourier() {
+    const route = state.route;
+    const time = state.time;
+    if (!route || time < route.started || time >= route.finished) {
+      selectedCourier.remove();
+      return;
+    }
+    const atStop = route.stops.some((stop) => stop.arrival <= time && time < stop.departure);
+    selectedCourier.setLatLng(latLng(unitPosition(route, time)));
+    selectedCourier.setRadius(atStop ? 16 : 9);
+    if (!map.hasLayer(selectedCourier)) selectedCourier.addTo(map);
+  }
+
   function renderSelected() {
     const route = state.route;
+    renderSelectedCourier();
     const key = route ? String(route.id) : "";
     if (selectedFrame === key) {
       if (route) setText($("courier-state"), courierStatus(route, state.time));
       return;
     }
     selectedFrame = key;
+    $("exit-route").hidden = !route;
     selectedLayers.clearLayers();
     const details = $("route-details");
     details.replaceChildren();
     if (!route) {
       const message = document.createElement("p");
-      setText(message, "Select a route or an active courier to inspect the stops.");
+      setText(message, "Select a route or a courier with an assignment to inspect the numbered stops.");
       details.append(message);
       return;
     }
-    const color = workerColor(routeZones[route.id]);
+    const color = routeColor(route.id);
     const courier = data.couriers[route.courier];
     const title = document.createElement("div");
     title.className = "route-summary";
@@ -422,8 +510,27 @@ function startDay(data) {
     setText(courierState, courierStatus(route, state.time));
     const stops = document.createElement("ol");
     stops.className = "stop-list";
+    stops.start = 0;
+    function showStop(point, time) {
+      setPlaying(false);
+      seek(time);
+      map.panTo(latLng(point));
+    }
+    const startItem = document.createElement("li");
+    const startTime = document.createElement("time");
+    setText(startItem, "Route start");
+    setText(startTime, clock(route.started));
+    startItem.append(startTime);
+    startItem.addEventListener("click", () => showStop(route.origin, route.started));
+    stops.append(startItem);
     let previous = route.origin;
     const stopsAtPoint = new Map();
+    function recordStop(point, number, arrival) {
+      const key = `${point.lat}:${point.lng}`;
+      if (!stopsAtPoint.has(key)) stopsAtPoint.set(key, { point, visits: [] });
+      stopsAtPoint.get(key).visits.push({ number, arrival });
+    }
+    recordStop(route.origin, 0, route.started);
     route.stops.forEach((stop, index) => {
       const { bend } = legBend(previous, stop.point);
       const path = [previous, bend, stop.point].map(latLng);
@@ -433,18 +540,7 @@ function startDay(data) {
         .addTo(selectedLayers);
       arrow(previous, bend, color);
       arrow(bend, stop.point, color);
-      L.circleMarker(latLng(stop.point), { pane: "journeys", radius: 8, color: "white", weight: 2,
-        fillColor: color, fillOpacity: 1 }).bindTooltip(`Stop ${index + 1} · ${clock(stop.arrival)}`)
-        .addTo(selectedLayers);
-      const pointKey = `${stop.point.lat}:${stop.point.lng}`;
-      const visits = stopsAtPoint.get(pointKey) || 0;
-      stopsAtPoint.set(pointKey, visits + 1);
-      const side = visits % 2 === 0 ? 1 : -1;
-      const offset = side * (13 + Math.floor(visits / 2) * 17);
-      L.marker(latLng(stop.point), { pane: "journeys", interactive: false, icon: L.divIcon({
-        className: "stop-number", iconSize: [19, 19], iconAnchor: [9 - offset, 9],
-        html: `<span style="--stop:${color}">${index + 1}</span>`,
-      }) }).addTo(selectedLayers);
+      recordStop(stop.point, index + 1, stop.arrival);
       previous = stop.point;
       const item = document.createElement("li");
       const time = document.createElement("time");
@@ -460,13 +556,18 @@ function startDay(data) {
         setText(timing, `Ready ${clock(ready)}${wait ? ` · ${durationLabel(wait)} prep wait` : ""}`);
         item.append(timing);
       }
-      item.addEventListener("click", () => {
-        setPlaying(false);
-        seek(stop.arrival);
-        map.panTo(latLng(stop.point));
-      });
+      item.addEventListener("click", () => showStop(stop.point, stop.arrival));
       stops.append(item);
     });
+    for (const { point, visits } of stopsAtPoint.values()) {
+      const label = visits.map(({ number }) => number).join("·");
+      const size = 22 + 6 * (label.length - 1);
+      const tooltip = visits.map(({ number, arrival }) => `Stop ${number} · ${clock(arrival)}`).join("<br>");
+      L.marker(latLng(point), { pane: "journey-stops", icon: L.divIcon({
+        className: "stop-number", iconSize: [size, size], iconAnchor: [size / 2, size / 2],
+        html: `<span style="--stop:${color}">${label}</span>`,
+      }) }).bindTooltip(tooltip).addTo(selectedLayers);
+    }
     details.append(title, shift, courierState, stops);
   }
 
@@ -506,12 +607,20 @@ function startDay(data) {
     list.replaceChildren(fragment);
   }
 
-  function chooseRoute(route) {
+  function chooseRoute(route, jumpToStart = true) {
     setPlaying(false);
     state.route = route;
     fit(route);
-    if (state.time < route.started || state.time > route.finished) seek(route.started);
+    if (jumpToStart && (state.time < route.started || state.time > route.finished)) seek(route.started);
     else render();
+  }
+
+  function exitRoute() {
+    if (!state.route) return;
+    state.route = null;
+    fit();
+    render();
+    $("fit-city").focus({preventScroll: true});
   }
 
   function render() {
@@ -520,6 +629,7 @@ function startDay(data) {
     $("timeline").setAttribute("aria-valuetext", timestamp);
     setText($("clock"), timestamp);
     renderMap();
+    renderAssignments();
     renderTimings();
     renderDispatch();
     renderSelected();
@@ -547,6 +657,8 @@ function startDay(data) {
         drawn = now;
       } else {
         renderDispatchPulses();
+        renderAssignments();
+        if (state.route) renderSelectedCourier();
       }
       if (state.time >= data.duration) setPlaying(false);
     }
@@ -559,6 +671,15 @@ function startDay(data) {
   const solverLabel = { CP_SAT: "CP-SAT", HIGHS: "HiGHS" }[data.solver] ?? data.solver.replaceAll("_", " ");
   setText($("recording"), `${solverLabel} · ${formatNumber.format(data.orders.length)} arrivals · ${formatNumber.format(data.acceptedOrders)} assigned · ${formatNumber.format(data.pendingOrders)} waiting at midnight · ${formatNumber.format(data.couriers.length)} courier shifts`);
   $("play").addEventListener("click", () => setPlaying(!state.playing));
+  const skipButtons = document.querySelectorAll("[data-skip]");
+  const skipLength = () => 10 * state.speed;
+  for (const button of skipButtons) {
+    button.addEventListener("click", () => {
+      frame = 0;
+      seek(state.time + Number(button.dataset.skip) * skipLength());
+      if (state.playing && state.time >= data.duration) setPlaying(false);
+    });
+  }
   $("restart").addEventListener("click", () => {
     setPlaying(false);
     if (state.route) {
@@ -574,16 +695,24 @@ function startDay(data) {
   function updateSpeed() {
     state.speed = Number($("speed").value);
     frame = 0;
+    const skipLabel = durationLabel(skipLength());
+    for (const button of skipButtons) {
+      const backwards = button.dataset.skip === "-1";
+      setText(button, backwards ? `← ${skipLabel}` : `${skipLabel} →`);
+      button.setAttribute("aria-label", `Skip ${backwards ? "back" : "forward"} ${skipLabel} in simulated time`);
+    }
     setText($("clock"), clock(state.time, state.speed === 1));
     setText($("speed-scale"), state.speed === 1
       ? "Real time · 1 simulated second per real second"
       : `${durationLabel(state.speed)} simulated per real second`);
+    renderAssignments();
   }
   $("speed").addEventListener("change", updateSpeed);
   updateSpeed();
   $("territory").addEventListener("change", (event) =>
     selectTerritory(event.target.value === "all" ? null : Number(event.target.value)));
   $("fit-city").addEventListener("click", () => fit());
+  $("exit-route").addEventListener("click", exitRoute);
   $("pooled-only").addEventListener("change", renderLog);
   $("basemap").addEventListener("change", () => {
     if ($("basemap").checked) tiles.addTo(map);
@@ -611,6 +740,11 @@ function startDay(data) {
     });
   }
   document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && state.route) {
+      event.preventDefault();
+      exitRoute();
+      return;
+    }
     if (event.target !== document.body || event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.key === " ") {
       event.preventDefault();

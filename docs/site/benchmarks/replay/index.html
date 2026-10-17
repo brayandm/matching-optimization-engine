@@ -18,7 +18,7 @@
     <section class="intro">
       <div>
         <h1 class="page-title">Barcelona example</h1>
-        <p>Follow a synthetic day across H3 worker zones, each with seven dispatch cells. Select a route to see its pickups and drop-offs in order.</p>
+        <p>New assignments appear as dark lines with circular stops, then fade to a thin trace during the route. Select a courier to see their route and numbered stops.</p>
       </div>
     </section>
     <section class="workspace" id="workspace" aria-busy="true">
@@ -70,6 +70,7 @@
           <label>Territory <select id="territory"><option value="all">All workers</option></select></label>
           <div class="map-actions">
             <label class="checkbox"><input type="checkbox" id="basemap" checked> Street map</label>
+            <button type="button" class="secondary" id="exit-route" aria-keyshortcuts="Escape" hidden>Exit route</button>
             <button type="button" class="secondary" id="fit-city">Fit territory</button>
             <button type="button" class="secondary" id="fullscreen">Full screen</button>
           </div>
@@ -88,12 +89,16 @@
           <span><i class="swatch preparing"></i> Preparing</span>
           <span><i class="swatch pickup"></i> Waiting pickup</span>
           <span><i class="swatch accepted"></i> Courier on route</span>
-          <span><i class="swatch zone"></i> Cell being checked</span>
+          <span><i class="swatch zone"></i> Recently checked cell</span>
         </div>
         <p id="basemap-status" role="status" hidden>Street tiles are unavailable for this view. The dispatch map and routes are still available.</p>
         <div class="playback" aria-label="Playback controls" inert>
           <div class="transport">
             <button type="button" id="play" class="primary">▶ Play</button>
+            <div class="jump" role="group" aria-label="Skip playback">
+              <button type="button" class="secondary" data-skip="-1" aria-label="Skip back 10 seconds">← 10 s</button>
+              <button type="button" class="secondary" data-skip="1" aria-label="Skip forward 10 seconds">10 s →</button>
+            </div>
             <button type="button" id="restart" class="secondary">Restart</button>
             <div class="jump" aria-label="Jump to time">
               <button type="button" class="secondary" data-hour="8">08:00</button>

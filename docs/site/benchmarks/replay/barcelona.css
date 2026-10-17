@@ -64,9 +64,9 @@
 .stop-list time { font-variant-numeric: tabular-nums; color: var(--muted); margin-left: .3rem; }
 .pickup-timing { display: block; color: var(--muted); font-variant-numeric: tabular-nums; }
 .route-summary { display: flex; gap: .35rem; justify-content: space-between; align-items: baseline; font-size: .8rem; }
-.stop-number { background: transparent; border: 0; pointer-events: none; }
+.stop-number { background: transparent; border: 0; }
 .stop-number span {
-  display: grid; place-items: center; width: 19px; height: 19px; border-radius: 50%;
+  display: grid; place-items: center; width: 100%; height: 100%; border-radius: 50%;
   border: 1.5px solid white; background: var(--stop); color: white; font-size: .68rem;
   font-weight: 750; line-height: 1; box-shadow: 0 1px 3px #16283a44;
 }

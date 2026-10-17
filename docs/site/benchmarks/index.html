@@ -583,6 +583,15 @@
     </section>
     <section id="conclusion" class="study-conclusion" aria-labelledby="conclusion-title">
       <h2 id="conclusion-title">Conclusion</h2>
+
+      <p><strong>Recommended solver for grouped routes: CP-SAT.</strong>
+        At 8,000 shifts, CP-SAT recorded a P95 of 50 min 36 s
+        from placement and 28 min 50 s from readiness. Its readiness P95 was
+        2 s above the best grouped result.
+        CP-SAT processed the day in ~4 min 12 s, versus
+        ~9 min 47 s to ~10 min 15 s for SCIP and HiGHS.
+        Those trials ran concurrently on one host. The timings are observed results for this setup.</p>
+      <h3>Family comparison at 5,000 shifts</h3>
       <p><strong>Winner on customer delivery time.</strong> Grouped MIP had the shortest P95 after readiness at ~1 h 10 min. The strongest result from the other family was ~5 h 41 min, a gap of ~4 h 32 min (79.6% shorter).</p>
       <p>We compare each family’s fastest run by ready-to-delivered P95, with P99 and P50 as tie-breakers.
         Each row below reports all results for that run, including the total courier time and the last delivery.</p>

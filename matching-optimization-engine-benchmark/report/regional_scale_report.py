@@ -322,7 +322,25 @@ def order_cost_label(row):
     return f'{float(row["order_mean_cost_s"]) / 60:,.3f}'
 
 
-def render_comparison(pairs, mip):
+def render_solver_recommendation(rows):
+    cp_sat = next(row for row in rows if row["solver"] == "CP_SAT")
+    peers = [row for row in rows if row is not cp_sat]
+    elapsed = float(cp_sat["dispatch_s"])
+    peer_times = sorted(float(row["dispatch_s"]) for row in peers)
+    placed = float(cp_sat["delivery_p95_s"])
+    ready = float(cp_sat["ready_delivery_p95_s"])
+    readiness_gap = ready - min(float(row["ready_delivery_p95_s"]) for row in rows)
+    return f"""
+      <p><strong>Recommended solver for grouped routes: CP-SAT.</strong>
+        At {int(cp_sat["couriers"]):,} shifts, CP-SAT recorded a P95 of {chart_label(placed, "s")}
+        from placement and {chart_label(ready, "s")} from readiness. Its readiness P95 was
+        {chart_label(readiness_gap, "s")} above the best grouped result.
+        CP-SAT processed the day in {chart_label(elapsed, "s")}, versus
+        {chart_label(peer_times[0], "s")} to {chart_label(peer_times[-1], "s")} for SCIP and HiGHS.
+        Those trials ran concurrently on one host. The timings are observed results for this setup.</p>"""
+
+
+def render_comparison(pairs, mip, recommendation):
     def ranking_key(row):
         return tuple(float(row[f"ready_delivery_{percentile}_s"]) for percentile in ("p95", "p99", "p50"))
 
@@ -397,6 +415,8 @@ def render_comparison(pairs, mip):
     </section>
     <section id="conclusion" class="study-conclusion" aria-labelledby="conclusion-title">
       <h2 id="conclusion-title">Conclusion</h2>
+{recommendation}
+      <h3>Family comparison at {int(pair["couriers"]):,} shifts</h3>
       <p><strong>Winner on customer delivery time.</strong> {service_result}</p>
       <p>We compare each family’s fastest run by ready-to-delivered P95, with P99 and P50 as tie-breakers.
         Each row below reports all results for that run, including the total courier time and the last delivery.</p>
@@ -756,7 +776,8 @@ def render_published_fleet():
         (fleet, suite): read_trial(SITE / path, 120_000, fleet, suite)
         for (fleet, suite), path in paths.items()
     }
-    return render_sweep(120_000, FLEET_SIZES, results, jobs=3, link_prefix="fleet-sweep/"), paths.values()
+    sweep = render_sweep(120_000, FLEET_SIZES, results, jobs=3, link_prefix="fleet-sweep/")
+    return sweep, paths.values(), results[8000, "mip"]
 
 
 def main():
@@ -769,9 +790,9 @@ def main():
     workload = rows[0]
     controlled = render_controlled_study()
     candidate_study = render_candidate_study()
-    comparison = render_comparison(pair_rows, mip_rows)
     service_study = render_service_study()
-    fleet_sweep, fleet_files = render_published_fleet()
+    fleet_sweep, fleet_files, reference_grouped = render_published_fleet()
+    comparison = render_comparison(pair_rows, mip_rows, render_solver_recommendation(reference_grouped))
     pairs = render_suite(
         pair_rows, "pairs.csv", "Simple pair assignments",
         "One courier serves one order per route. Hopcroft–Karp optimizes coverage. "

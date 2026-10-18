@@ -809,6 +809,11 @@ function startDay(data) {
       setPlaying(!state.playing);
     }
   });
+  map.getContainer().addEventListener("dblclick", (event) => {
+    if (!state.route || event.target.closest(".leaflet-control")) return;
+    event.stopPropagation();
+    exitRoute();
+  }, { capture: true });
   map.on("moveend", renderMap);
   fit();
   new ResizeObserver(() => {

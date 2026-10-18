@@ -6,6 +6,9 @@ const ROUTE_COLORS = [
   "#154d9c", "#086c62", "#653aa3", "#962d5a", "#9a4612",
   "#17627c", "#4c641d", "#a1323b", "#4949a0", "#68502d",
 ];
+const ASSIGNMENT_HOLD_SECONDS = 5;
+const ASSIGNMENT_FADE_SECONDS = 5;
+const ASSIGNMENT_VISIBLE_SECONDS = ASSIGNMENT_HOLD_SECONDS + ASSIGNMENT_FADE_SECONDS;
 
 function workerColor(id) {
   return WORKER_COLORS[id] ?? `hsl(${(id * 137.508) % 360} 65% 35%)`;
@@ -119,12 +122,12 @@ function startDay(data) {
   tiles.addTo(map);
   for (const [pane, z] of [
     ["territories", 410], ["cells", 420], ["assignments", 425],
-    ["points", 430], ["journeys", 440], ["selected-courier", 445], ["journey-stops", 450],
+    ["points", 430], ["assignment-details", 435], ["journeys", 440], ["selected-courier", 445], ["journey-stops", 450],
   ]) {
     map.createPane(pane).style.zIndex = z;
   }
   // Leaflet keeps its canvas elements mounted even after the visible paths are removed.
-  for (const pane of ["assignments", "journeys", "selected-courier"]) {
+  for (const pane of ["assignments", "assignment-details", "journeys", "selected-courier"]) {
     map.getPane(pane).style.pointerEvents = "none";
   }
   const cellLayers = L.layerGroup().addTo(map);
@@ -185,6 +188,8 @@ function startDay(data) {
   }
 
   const state = { time: 13 * 3600, territory: null, route: null, speed: Number($("speed").value), playing: false };
+  // Each segment converts simulated timestamps to seconds of playback at its speed.
+  const playbackSegments = [{ start: state.time, elapsed: 0, speed: state.speed }];
   let markers = new Map();
   let selectedFrame = "";
   let logKey = "";
@@ -264,7 +269,7 @@ function startDay(data) {
     const counts = { unassigned: 0, preparing: 0, pending: 0, onDelivery: 0, free: 0, onRoute: 0, delivered: 0 };
     const unassignedByZone = new Array(workerCount).fill(0);
     const mapBounds = map.getBounds().pad(.09);
-    let orderMarkersDrawn = 0;
+    let ordersDrawn = 0;
     for (const order of data.orders) {
       if (order.appears > time) continue;
       const route = assignment.get(order.id);
@@ -276,32 +281,42 @@ function startDay(data) {
         continue;
       }
       const pickedUp = pickedUpAt.get(order.id) <= time;
-      let phase, color;
+      let pickupPhase, pickupColor;
       if (!assigned) {
         counts.unassigned++;
-        phase = "Unassigned";
-        color = "#657382";
+        pickupPhase = "Unassigned";
+        pickupColor = "#657382";
       } else if (pickedUp) {
         counts.onDelivery++;
-        phase = "Drop-off";
-        color = "#a32e48";
       } else if (time < order.ready) {
         counts.preparing++;
-        phase = "Preparing";
-        color = "#8051a8";
+        pickupPhase = "Preparing";
+        pickupColor = "#8051a8";
       } else {
         counts.pending++;
-        phase = "Waiting pickup";
-        color = "#cf7810";
+        pickupPhase = "Waiting pickup";
+        pickupColor = "#cf7810";
       }
-      const point = pickedUp ? order.dropOff : order.pickup;
-      if (orderMarkersDrawn >= 1000 || !mapBounds.contains(latLng(point))) continue;
-      const status = pickedUp
-        ? `Picked up ${clock(pickedUpAt.get(order.id))}`
-        : `Arrived ${clock(order.appears)} · Pickup ready ${clock(order.ready)}`;
-      syncMarker(next, `o${order.id}:${phase}`, point, { fillColor: color },
-        `Order ${order.id + 1} · ${phase} · ${status}`, assigned ? () => chooseRoute(route) : undefined);
-      orderMarkersDrawn++;
+      if (ordersDrawn >= 1000) continue;
+      const showPickup = !pickedUp && mapBounds.contains(latLng(order.pickup));
+      const showDropOff = mapBounds.contains(latLng(order.dropOff));
+      if (!showPickup && !showDropOff) continue;
+      ordersDrawn++;
+      const orderLabel = `Order ${order.id + 1}`;
+      const arrived = `Arrived ${clock(order.appears)}`;
+      const onClick = assigned ? () => chooseRoute(route, true) : undefined;
+      if (showPickup) {
+        syncMarker(next, `pickup:${order.id}:${pickupPhase}`, order.pickup, { fillColor: pickupColor },
+          `${orderLabel} · Pickup · ${pickupPhase} · ${arrived} · Ready ${clock(order.ready)}`, onClick);
+      }
+      if (showDropOff) {
+        const phase = assigned ? "Waiting for delivery" : "Unassigned";
+        const fillColor = assigned ? "#a32e48" : "#657382";
+        const assignedAt = assigned ? ` · Assigned ${clock(route.started)}` : "";
+        const pickup = pickedUp ? ` · Picked up ${clock(pickedUpAt.get(order.id))}` : "";
+        syncMarker(next, `drop-off:${order.id}:${phase}:${pickedUp}`, order.dropOff, { fillColor },
+          `${orderLabel} · Drop-off · ${phase} · ${arrived}${assignedAt}${pickup}`, onClick);
+      }
     }
 
     for (const courier of data.couriers) {
@@ -406,44 +421,41 @@ function startDay(data) {
     setText($("worker-info"), `Last dispatch in cell ${lastCell}/7 at ${clock(recent.at)} · ${recent.expandedOrders} orders searched beyond ring 1 · ${recent.outerRingOrders} reached ring 3 · ${result}`);
   }
 
+  function playbackSeconds(time, segment) {
+    return segment.elapsed + (time - segment.start) / segment.speed;
+  }
+
   function renderAssignments() {
-    const time = state.time;
-    const fadeSeconds = Math.max(12, state.speed * .7);
+    const now = playbackSeconds(state.time, playbackSegments.at(-1));
+    const cutoff = now - ASSIGNMENT_VISIBLE_SECONDS;
+    const cutoffSegmentIndex = Math.max(0, lastAt(playbackSegments, cutoff, "elapsed"));
+    playbackSegments.splice(0, cutoffSegmentIndex);
+    const cutoffSegment = playbackSegments[0];
+    const after = cutoffSegment.start + (cutoff - cutoffSegment.elapsed) * cutoffSegment.speed;
     const visible = new Set();
-    for (const entries of perCourier) {
-      const route = entries[lastAt(entries, time, "started")];
-      if (!route || route.finished <= time || route === state.route ||
-          !selectedTerritory(routeZones[route.id])) continue;
+    for (let i = lastAt(data.routes, state.time, "started"); i >= 0; i--) {
+      const route = data.routes[i];
+      if (route.started <= after) break;
+      if (route === state.route || !selectedTerritory(routeZones[i])) continue;
+      const segment = playbackSegments[Math.max(0, lastAt(playbackSegments, route.started, "start"))];
+      const age = now - playbackSeconds(route.started, segment);
+      const fadeElapsed = Math.max(0, age - ASSIGNMENT_HOLD_SECONDS);
+      const level = Math.ceil(100 * Math.max(0, 1 - fadeElapsed / ASSIGNMENT_FADE_SECONDS)) / 100;
+      if (!level) continue;
       visible.add(route.id);
-      const strength = Math.max(0, 1 - (time - route.started) / fadeSeconds);
-      const level = Math.round(strength * 16) / 16;
       let trace = routeTraces.get(route.id);
       if (!trace) {
         const color = routeColor(route.id);
-        let previous = route.origin;
-        const path = [latLng(previous)];
-        for (const stop of route.stops) {
-          path.push(latLng(legBend(previous, stop.point).bend), latLng(stop.point));
-          previous = stop.point;
-        }
-        const line = L.polyline(path, { pane: "assignments", color, interactive: false });
-        const stops = [route.origin, ...route.stops.map((stop) => stop.point)].map((point) => L.circleMarker(latLng(point), {
-          pane: "assignments", radius: 3, stroke: false, fillColor: color, interactive: false,
-        }));
-        const layer = L.layerGroup([line]).addTo(assignmentLayers);
-        trace = { layer, line, stops, level: null };
+        const { path, casing, line } = routeGeometry(route, color, "assignments");
+        const details = routeDetails(route, path, color, "assignment-details", "assignment-details");
+        const layer = L.layerGroup([casing, line, ...details]).addTo(assignmentLayers);
+        trace = { layer, casing, line, details, level: null };
         routeTraces.set(route.id, trace);
       }
       if (trace.level === level) continue;
-      trace.line.setStyle({ weight: .85 + 2.45 * level, opacity: .20 + .75 * level });
-      for (const stop of trace.stops) {
-        if (level) {
-          stop.setStyle({ fillOpacity: .9 * level });
-          if (!trace.layer.hasLayer(stop)) trace.layer.addLayer(stop);
-        } else {
-          trace.layer.removeLayer(stop);
-        }
-      }
+      trace.line.setStyle({ weight: .85 + 3.15 * level, opacity: .95 * level });
+      trace.casing.setStyle({ weight: 7 * level, opacity: .92 * level });
+      for (const marker of trace.details) marker.setOpacity(level);
       trace.level = level;
     }
     for (const [id, trace] of routeTraces) {
@@ -453,16 +465,68 @@ function startDay(data) {
     }
   }
 
-  function arrow(from, to, color) {
+  function routePath(route) {
+    const path = [route.origin];
+    for (const stop of route.stops) {
+      path.push(legBend(path.at(-1), stop.point).bend, stop.point);
+    }
+    return path;
+  }
+
+  function routeGeometry(route, color, pane) {
+    const path = routePath(route);
+    const coordinates = path.map(latLng);
+    const casing = L.polyline(coordinates, { pane, color: "white", weight: 7, opacity: .92, interactive: false });
+    const line = L.polyline(coordinates, { pane, color, weight: 4, opacity: .95, interactive: false });
+    return { path, casing, line };
+  }
+
+  function routeArrow(from, to, color, pane) {
     const dLat = (to.lat - from.lat) * 111320;
     const dLng = (to.lng - from.lng) * 83600;
-    if (Math.hypot(dLat, dLng) < 70) return;
+    if (Math.hypot(dLat, dLng) < 70) return null;
     const angle = Math.atan2(-dLat, dLng) * 180 / Math.PI;
     const position = [(from.lat + to.lat) / 2, (from.lng + to.lng) / 2];
-    L.marker(position, { pane: "journeys", interactive: false, icon: L.divIcon({
+    return L.marker(position, { pane, interactive: false, keyboard: false, icon: L.divIcon({
       className: "direction-icon", iconSize: [15, 15], iconAnchor: [7, 7],
       html: `<span style="transform: rotate(${angle}deg);--arrow:${color}">➜</span>`,
-    }) }).addTo(selectedLayers);
+    }) });
+  }
+
+  function routeDetails(route, path, color, arrowPane, stopPane, interactive = false) {
+    const markers = [];
+    for (let i = 1; i < path.length; i++) {
+      const arrow = routeArrow(path[i - 1], path[i], color, arrowPane);
+      if (arrow) markers.push(arrow);
+    }
+    const stops = [
+      { point: route.origin, arrival: route.started, kind: "Route start" },
+      ...route.stops.map((stop) => ({
+        ...stop, kind: stop.kind === "PICKUP" ? "Pickup" : "Drop-off",
+      })),
+    ];
+    const stopsAtPoint = new Map();
+    stops.forEach(({ point, arrival, kind }, number) => {
+      const key = `${point.lat}:${point.lng}`;
+      if (!stopsAtPoint.has(key)) stopsAtPoint.set(key, { point, visits: [] });
+      stopsAtPoint.get(key).visits.push({ number, arrival, kind });
+    });
+    for (const { point, visits } of stopsAtPoint.values()) {
+      const label = visits.map(({ number }) => number).join("·");
+      const size = 22 + 6 * (label.length - 1);
+      const marker = L.marker(latLng(point), { pane: stopPane, interactive,
+        keyboard: interactive, zIndexOffset: 1000, icon: L.divIcon({
+          className: "stop-number", iconSize: [size, size], iconAnchor: [size / 2, size / 2],
+          html: `<span style="--stop:${color}">${label}</span>`,
+        }),
+      });
+      if (interactive) {
+        marker.bindTooltip(visits.map(({ number, arrival, kind }) =>
+          `Stop ${number} · ${kind} · ${clock(arrival)}`).join("<br>"));
+      }
+      markers.push(marker);
+    }
+    return markers;
   }
 
   function courierStatus(route, time) {
@@ -532,26 +596,14 @@ function startDay(data) {
     startItem.append(startTime);
     startItem.addEventListener("click", () => showStop(route.origin, route.started));
     stops.append(startItem);
-    let previous = route.origin;
-    const stopsAtPoint = new Map();
-    function recordStop(point, number, arrival, kind) {
-      const key = `${point.lat}:${point.lng}`;
-      if (!stopsAtPoint.has(key)) stopsAtPoint.set(key, { point, visits: [] });
-      stopsAtPoint.get(key).visits.push({ number, arrival, kind });
+    const { path, casing, line } = routeGeometry(route, color, "journeys");
+    casing.addTo(selectedLayers);
+    line.addTo(selectedLayers);
+    for (const marker of routeDetails(route, path, color, "journeys", "journey-stops", true)) {
+      marker.addTo(selectedLayers);
     }
-    recordStop(route.origin, 0, route.started, "Route start");
-    route.stops.forEach((stop, index) => {
-      const { bend } = legBend(previous, stop.point);
-      const path = [previous, bend, stop.point].map(latLng);
-      L.polyline(path, { pane: "journeys", color: "white", weight: 7, opacity: .92, interactive: false })
-        .addTo(selectedLayers);
-      L.polyline(path, { pane: "journeys", color, weight: 4, opacity: .95, interactive: false })
-        .addTo(selectedLayers);
-      arrow(previous, bend, color);
-      arrow(bend, stop.point, color);
+    for (const stop of route.stops) {
       const kind = stop.kind === "PICKUP" ? "Pickup" : "Drop-off";
-      recordStop(stop.point, index + 1, stop.arrival, kind);
-      previous = stop.point;
       const item = document.createElement("li");
       const time = document.createElement("time");
       setText(item, `${kind} · Order ${stop.order + 1}`);
@@ -568,15 +620,6 @@ function startDay(data) {
       }
       item.addEventListener("click", () => showStop(stop.point, stop.arrival));
       stops.append(item);
-    });
-    for (const { point, visits } of stopsAtPoint.values()) {
-      const label = visits.map(({ number }) => number).join("·");
-      const size = 22 + 6 * (label.length - 1);
-      const tooltip = visits.map(({ number, arrival, kind }) => `Stop ${number} · ${kind} · ${clock(arrival)}`).join("<br>");
-      L.marker(latLng(point), { pane: "journey-stops", icon: L.divIcon({
-        className: "stop-number", iconSize: [size, size], iconAnchor: [size / 2, size / 2],
-        html: `<span style="--stop:${color}">${label}</span>`,
-      }) }).bindTooltip(tooltip).addTo(selectedLayers);
     }
     details.append(title, shift, courierState, stops);
   }
@@ -617,9 +660,12 @@ function startDay(data) {
     list.replaceChildren(fragment);
   }
 
-  function chooseRoute(route) {
+  function chooseRoute(route, fitRoute = false) {
     state.route = route;
     render();
+    if (fitRoute) {
+      map.fitBounds(L.latLngBounds(routePath(route).map(latLng)), { padding: [24, 24], maxZoom: 16, animate: false });
+    }
   }
 
   function exitRoute() {
@@ -644,6 +690,7 @@ function startDay(data) {
 
   function seek(time) {
     state.time = Math.max(0, Math.min(time, data.duration));
+    playbackSegments.splice(0, playbackSegments.length, { start: state.time, elapsed: 0, speed: state.speed });
     render();
   }
 
@@ -699,7 +746,12 @@ function startDay(data) {
     seek(Number(event.target.value));
   });
   function updateSpeed() {
-    state.speed = Number($("speed").value);
+    const speed = Number($("speed").value);
+    if (speed !== state.speed) {
+      const elapsed = playbackSeconds(state.time, playbackSegments.at(-1));
+      playbackSegments.push({ start: state.time, elapsed, speed });
+      state.speed = speed;
+    }
     frame = 0;
     const skipLabel = durationLabel(skipLength());
     for (const button of skipButtons) {

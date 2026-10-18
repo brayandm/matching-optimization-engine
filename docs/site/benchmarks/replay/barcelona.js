@@ -164,7 +164,7 @@ function startDay(data) {
   data.routes.forEach((route, id) => {
     perCourier[route.courier].push(route);
     for (const order of route.orders) {
-      assignment.set(order, route.started);
+      assignment.set(order, route);
       const {appears, ready} = data.orders[order];
       addTiming("assigned", order, route.started, route.started - appears);
       const at = Math.max(route.started, ready);
@@ -226,11 +226,9 @@ function startDay(data) {
     buttons.set(territory.id, { button, detail });
   }
 
-  function fit(route = null) {
-    const bounds = route
-      ? L.latLngBounds([latLng(route.origin), ...route.stops.map((stop) => latLng(stop.point))])
-      : state.territory === null ? allBounds : workerBounds.get(state.territory);
-    map.fitBounds(bounds, { padding: [24, 24], maxZoom: route ? 16 : 15, animate: false });
+  function fit() {
+    const bounds = state.territory === null ? allBounds : workerBounds.get(state.territory);
+    map.fitBounds(bounds, { padding: [24, 24], maxZoom: 15, animate: false });
   }
 
   function selectTerritory(id) {
@@ -263,34 +261,47 @@ function startDay(data) {
   function renderMap() {
     const time = state.time;
     const next = new Map();
-    const counts = { preparing: 0, pending: 0, onDelivery: 0, free: 0, onRoute: 0, delivered: 0 };
+    const counts = { unassigned: 0, preparing: 0, pending: 0, onDelivery: 0, free: 0, onRoute: 0, delivered: 0 };
     const unassignedByZone = new Array(workerCount).fill(0);
     const mapBounds = map.getBounds().pad(.09);
-    let pickupsDrawn = 0;
+    let orderMarkersDrawn = 0;
     for (const order of data.orders) {
       if (order.appears > time) continue;
-      if (!(assignment.get(order.id) <= time)) unassignedByZone[order.zone]++;
+      const route = assignment.get(order.id);
+      const assigned = route && route.started <= time;
+      if (!assigned) unassignedByZone[order.zone]++;
       if (!selectedTerritory(order.zone)) continue;
       if (deliveredAt.get(order.id) <= time) {
         counts.delivered++;
         continue;
       }
-      if (pickedUpAt.get(order.id) <= time) {
+      const pickedUp = pickedUpAt.get(order.id) <= time;
+      let phase, color;
+      if (!assigned) {
+        counts.unassigned++;
+        phase = "Unassigned";
+        color = "#657382";
+      } else if (pickedUp) {
         counts.onDelivery++;
-        continue;
+        phase = "Drop-off";
+        color = "#a32e48";
+      } else if (time < order.ready) {
+        counts.preparing++;
+        phase = "Preparing";
+        color = "#8051a8";
+      } else {
+        counts.pending++;
+        phase = "Waiting pickup";
+        color = "#cf7810";
       }
-
-      const preparing = time < order.ready;
-      if (preparing) counts.preparing++;
-      else counts.pending++;
-      if (pickupsDrawn >= 1000 || !mapBounds.contains(latLng(order.pickup))) continue;
-      const style = {
-        fillColor: preparing ? "#8051a8" : "#cf7810",
-      };
-      const phase = preparing ? "Preparing" : "Waiting pickup";
-      syncMarker(next, `o${order.id}:${phase}`, order.pickup, style,
-        `Order ${order.id + 1} · ${phase} · Arrived ${clock(order.appears)} · Pickup ready ${clock(order.ready)}`);
-      pickupsDrawn++;
+      const point = pickedUp ? order.dropOff : order.pickup;
+      if (orderMarkersDrawn >= 1000 || !mapBounds.contains(latLng(point))) continue;
+      const status = pickedUp
+        ? `Picked up ${clock(pickedUpAt.get(order.id))}`
+        : `Arrived ${clock(order.appears)} · Pickup ready ${clock(order.ready)}`;
+      syncMarker(next, `o${order.id}:${phase}`, point, { fillColor: color },
+        `Order ${order.id + 1} · ${phase} · ${status}`, assigned ? () => chooseRoute(route) : undefined);
+      orderMarkersDrawn++;
     }
 
     for (const courier of data.couriers) {
@@ -312,14 +323,12 @@ function startDay(data) {
         () => chooseRoute(route));
       } else {
         syncMarker(next, `c${courier.id}`, point, { fillColor: "#175cbb" },
-        `Courier ${courier.id + 1} · Shift ${clock(courier.start)}–${clock(courier.end)}`, () => {
-          const latest = entries[lastAt(entries, state.time, "started")];
-          if (latest) chooseRoute(latest, false);
-        });
+          `Courier ${courier.id + 1} · Shift ${clock(courier.start)}–${clock(courier.end)}`);
       }
     }
     for (const marker of markers.values()) pointLayers.removeLayer(marker);
     markers = next;
+    setText($("unassigned-count"), formatNumber.format(counts.unassigned));
     setText($("preparing-count"), formatNumber.format(counts.preparing));
     setText($("pending-count"), formatNumber.format(counts.pending));
     setText($("on-delivery-count"), formatNumber.format(counts.onDelivery));
@@ -494,7 +503,7 @@ function startDay(data) {
     details.replaceChildren();
     if (!route) {
       const message = document.createElement("p");
-      setText(message, "Select a route or a courier with an assignment to inspect the numbered stops.");
+      setText(message, "Select a route or a courier on route to inspect the numbered stops.");
       details.append(message);
       return;
     }
@@ -525,12 +534,12 @@ function startDay(data) {
     stops.append(startItem);
     let previous = route.origin;
     const stopsAtPoint = new Map();
-    function recordStop(point, number, arrival) {
+    function recordStop(point, number, arrival, kind) {
       const key = `${point.lat}:${point.lng}`;
       if (!stopsAtPoint.has(key)) stopsAtPoint.set(key, { point, visits: [] });
-      stopsAtPoint.get(key).visits.push({ number, arrival });
+      stopsAtPoint.get(key).visits.push({ number, arrival, kind });
     }
-    recordStop(route.origin, 0, route.started);
+    recordStop(route.origin, 0, route.started, "Route start");
     route.stops.forEach((stop, index) => {
       const { bend } = legBend(previous, stop.point);
       const path = [previous, bend, stop.point].map(latLng);
@@ -540,11 +549,12 @@ function startDay(data) {
         .addTo(selectedLayers);
       arrow(previous, bend, color);
       arrow(bend, stop.point, color);
-      recordStop(stop.point, index + 1, stop.arrival);
+      const kind = stop.kind === "PICKUP" ? "Pickup" : "Drop-off";
+      recordStop(stop.point, index + 1, stop.arrival, kind);
       previous = stop.point;
       const item = document.createElement("li");
       const time = document.createElement("time");
-      setText(item, `${stop.kind === "PICKUP" ? "Pickup" : "Drop-off"} · Order ${stop.order + 1}`);
+      setText(item, `${kind} · Order ${stop.order + 1}`);
       const leg = stop.legMeters === undefined ? "" : ` · ${formatNumber.format(stop.legMeters)} m`;
       setText(time, `${clock(stop.arrival)}${leg}`);
       item.append(time);
@@ -562,7 +572,7 @@ function startDay(data) {
     for (const { point, visits } of stopsAtPoint.values()) {
       const label = visits.map(({ number }) => number).join("·");
       const size = 22 + 6 * (label.length - 1);
-      const tooltip = visits.map(({ number, arrival }) => `Stop ${number} · ${clock(arrival)}`).join("<br>");
+      const tooltip = visits.map(({ number, arrival, kind }) => `Stop ${number} · ${kind} · ${clock(arrival)}`).join("<br>");
       L.marker(latLng(point), { pane: "journey-stops", icon: L.divIcon({
         className: "stop-number", iconSize: [size, size], iconAnchor: [size / 2, size / 2],
         html: `<span style="--stop:${color}">${label}</span>`,
@@ -607,18 +617,14 @@ function startDay(data) {
     list.replaceChildren(fragment);
   }
 
-  function chooseRoute(route, jumpToStart = true) {
-    setPlaying(false);
+  function chooseRoute(route) {
     state.route = route;
-    fit(route);
-    if (jumpToStart && (state.time < route.started || state.time > route.finished)) seek(route.started);
-    else render();
+    render();
   }
 
   function exitRoute() {
     if (!state.route) return;
     state.route = null;
-    fit();
     render();
     $("fit-city").focus({preventScroll: true});
   }

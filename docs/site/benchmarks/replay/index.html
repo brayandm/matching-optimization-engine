@@ -18,13 +18,14 @@
     <section class="intro">
       <div>
         <h1 class="page-title">Barcelona example</h1>
-        <p>New assignments appear as dark lines with circular stops, then fade to a thin trace during the route. Select a courier to see their route and numbered stops.</p>
+        <p>New assignments appear as dark lines with circular stops, then fade to a thin trace during the route. Select a courier on route or an assigned order to see its numbered stops.</p>
       </div>
     </section>
     <section class="workspace" id="workspace" aria-busy="true">
       <aside class="inspector" aria-label="Replay analytics and dispatch" inert>
         <section class="analytics" aria-labelledby="latency-title">
           <dl class="counters" aria-label="Order and courier statuses in the selected area">
+            <div><dt>Unassigned</dt><dd id="unassigned-count">—</dd></div>
             <div><dt>Preparing</dt><dd id="preparing-count">—</dd></div>
             <div><dt>Waiting pickup</dt><dd id="pending-count">—</dd></div>
             <div><dt>On delivery</dt><dd id="on-delivery-count">—</dd></div>
@@ -86,10 +87,11 @@
         </div>
         <div class="map-legend" aria-label="Map symbols">
           <span><i class="swatch courier"></i> Available courier</span>
+          <span><i class="swatch accepted"></i> Courier on route</span>
+          <span><i class="swatch unassigned"></i> Unassigned order</span>
           <span><i class="swatch preparing"></i> Preparing</span>
           <span><i class="swatch pickup"></i> Waiting pickup</span>
-          <span><i class="swatch accepted"></i> Courier on route</span>
-          <span><i class="swatch zone"></i> Recently checked cell</span>
+          <span><i class="swatch drop-off"></i> Drop-off</span>
         </div>
         <p id="basemap-status" role="status" hidden>Street tiles are unavailable for this view. The dispatch map and routes are still available.</p>
         <div class="playback" aria-label="Playback controls" inert>

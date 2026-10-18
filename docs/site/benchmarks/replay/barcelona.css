@@ -20,6 +20,8 @@
 .counters div:nth-child(odd) { border-left: 0; }
 .counters div:nth-child(n + 3) { border-top: 1px solid var(--hairline); }
 .swatch.preparing { background: #8051a8; }
+.swatch.unassigned { background: #657382; }
+.swatch.drop-off { background: #a32e48; }
 .timings { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: .79rem; font-variant-numeric: tabular-nums; }
 .timings th, .timings td { text-align: right; padding: .32rem .25rem; border-bottom: 1px solid var(--hairline); }
 .timings thead th { color: var(--muted); font-weight: 600; }

@@ -105,6 +105,22 @@ function startDay(data) {
   }
   const workerCount = data.territories.length;
   const map = L.map("map", { preferCanvas: true, minZoom: 9, maxZoom: 19, zoomSnap: .25, zoomControl: false, trackResize: false });
+  const RouteArrow = L.Marker.extend({
+    update() {
+      L.Marker.prototype.update.call(this);
+      const arrow = this.getElement()?.firstElementChild;
+      if (!arrow) return this;
+
+      // Leaflet rounds the line vertices and marker anchor separately at each zoom.
+      const [from, to] = this.options.segment.map((point) => map.latLngToLayerPoint(point));
+      const midpoint = from.add(to).divideBy(2);
+      const offset = midpoint.subtract(map.latLngToLayerPoint(this.getLatLng()));
+      arrow.style.setProperty("--arrow-x", `${offset.x}px`);
+      arrow.style.setProperty("--arrow-y", `${offset.y}px`);
+      arrow.style.setProperty("--angle", `${Math.atan2(to.y - from.y, to.x - from.x)}rad`);
+      return this;
+    },
+  });
   L.control.zoom({ position: "topright" }).addTo(map);
   const tiles = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
     maxNativeZoom: 19, maxZoom: 19, referrerPolicy: "strict-origin-when-cross-origin",
@@ -122,12 +138,13 @@ function startDay(data) {
   tiles.addTo(map);
   for (const [pane, z] of [
     ["territories", 410], ["cells", 420], ["assignments", 425],
-    ["points", 430], ["assignment-details", 435], ["journeys", 440], ["selected-courier", 445], ["journey-stops", 450],
+    ["points", 430], ["assignment-details", 435], ["journeys", 440], ["journey-arrows", 442],
+    ["selected-courier", 445], ["journey-stops", 450],
   ]) {
     map.createPane(pane).style.zIndex = z;
   }
   // Leaflet keeps its canvas elements mounted even after the visible paths are removed.
-  for (const pane of ["assignments", "assignment-details", "journeys", "selected-courier"]) {
+  for (const pane of ["assignments", "assignment-details", "journeys", "journey-arrows", "selected-courier"]) {
     map.getPane(pane).style.pointerEvents = "none";
   }
   const cellLayers = L.layerGroup().addTo(map);
@@ -476,28 +493,27 @@ function startDay(data) {
   function routeGeometry(route, color, pane) {
     const path = routePath(route);
     const coordinates = path.map(latLng);
-    const casing = L.polyline(coordinates, { pane, color: "white", weight: 7, opacity: .92, interactive: false });
-    const line = L.polyline(coordinates, { pane, color, weight: 4, opacity: .95, interactive: false });
+    const casing = L.polyline(coordinates, { pane, color: "white", weight: 7, opacity: .92, interactive: false, smoothFactor: 0 });
+    const line = L.polyline(coordinates, { pane, color, weight: 4, opacity: .95, interactive: false, smoothFactor: 0 });
     return { path, casing, line };
-  }
-
-  function routeArrow(from, to, color, pane) {
-    const dLat = (to.lat - from.lat) * 111320;
-    const dLng = (to.lng - from.lng) * 83600;
-    if (Math.hypot(dLat, dLng) < 70) return null;
-    const angle = Math.atan2(-dLat, dLng) * 180 / Math.PI;
-    const position = [(from.lat + to.lat) / 2, (from.lng + to.lng) / 2];
-    return L.marker(position, { pane, interactive: false, keyboard: false, icon: L.divIcon({
-      className: "direction-icon", iconSize: [15, 15], iconAnchor: [7, 7],
-      html: `<span style="transform: rotate(${angle}deg);--arrow:${color}">➜</span>`,
-    }) });
   }
 
   function routeDetails(route, path, color, arrowPane, stopPane, interactive = false) {
     const markers = [];
-    for (let i = 1; i < path.length; i++) {
-      const arrow = routeArrow(path[i - 1], path[i], color, arrowPane);
-      if (arrow) markers.push(arrow);
+    for (let i = 0; i + 2 < path.length; i += 2) {
+      const [start, bend, end] = path.slice(i, i + 3);
+      const from = map.project(latLng(start), 0);
+      const turn = map.project(latLng(bend), 0);
+      const to = map.project(latLng(end), 0);
+      const firstIsLonger = from.distanceTo(turn) >= turn.distanceTo(to);
+      if (map.distance(latLng(bend), latLng(firstIsLonger ? start : end)) < 70) continue;
+      const [a, b] = firstIsLonger ? [from, turn] : [turn, to];
+      const position = map.unproject(a.add(b).divideBy(2), 0);
+      const segment = (firstIsLonger ? [start, bend] : [bend, end]).map(latLng);
+      markers.push(new RouteArrow(position, { pane: arrowPane, segment, interactive: false, keyboard: false, icon: L.divIcon({
+        className: "direction-icon", iconSize: [20, 20], iconAnchor: [10, 10],
+        html: `<span aria-hidden="true" style="--arrow:${color}"></span>`,
+      }) }));
     }
     const stops = [
       { point: route.origin, arrival: route.started, kind: "Route start" },
@@ -599,7 +615,7 @@ function startDay(data) {
     const { path, casing, line } = routeGeometry(route, color, "journeys");
     casing.addTo(selectedLayers);
     line.addTo(selectedLayers);
-    for (const marker of routeDetails(route, path, color, "journeys", "journey-stops", true)) {
+    for (const marker of routeDetails(route, path, color, "journey-arrows", "journey-stops", true)) {
       marker.addTo(selectedLayers);
     }
     for (const stop of route.stops) {

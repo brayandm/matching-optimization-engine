@@ -73,7 +73,21 @@
   font-weight: 750; line-height: 1; box-shadow: 0 1px 3px #16283a44;
 }
 .direction-icon { background: transparent; border: 0; pointer-events: none; }
-.direction-icon span { display: block; line-height: 1; font-size: 15px; font-weight: 900; color: var(--arrow); text-shadow: 0 0 3px white; }
+.direction-icon span {
+  display: grid; place-items: center; width: 100%; height: 100%;
+  transform: translate(var(--arrow-x, 0px), var(--arrow-y, 0px)) rotate(var(--angle, 0deg));
+}
+.direction-icon span::before, .direction-icon span::after {
+  content: ""; grid-area: 1 / 1; width: 14px; height: 20px; translate: -3px;
+}
+.direction-icon span::before {
+  background: white;
+  clip-path: polygon(18% 0, 100% 50%, 18% 100%, 0 78%, 42% 50%, 0 22%);
+}
+.direction-icon span::after {
+  background: var(--arrow);
+  clip-path: polygon(19% 7%, 89% 50%, 19% 93%, 9% 79%, 53% 50%, 9% 21%);
+}
 .model { padding-block: var(--site-section-space) 3rem; line-height: 1.6; }
 .model > :not(h1) { max-width: 52rem; }
 .model > p { color: var(--muted); font-size: 1.08rem; }

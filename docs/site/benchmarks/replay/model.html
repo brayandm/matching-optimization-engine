@@ -50,7 +50,7 @@
 
     <section id="dispatch" aria-labelledby="dispatch-title">
       <h2 id="dispatch-title">Dispatch scope</h2>
-      <p>Each worker ranks its cells from most to fewest pending orders at the start of a pass. It checks each cell at most once in that pass and skips cells without pending orders or a nearby free courier. After the pass, it ranks the cells again using their current queues. In Barcelona, the next parallel round starts after the time spent dispatching. If there is no eligible work, the clock jumps to the next event that can change availability or eligibility. Each calculation darkens its cell and the shade fades over time. The regional benchmark uses the same ranked passes on a fixed one-second simulated clock.</p>
+      <p>Each worker ranks its cells from most to fewest pending pickups at the start of a pass. In Barcelona, it checks each cell that still has unassigned pickups once per pass. The replay darkens the cell even when the check finds no available courier. The next parallel round starts after the time spent dispatching. Once all pending cells have been tried without further assignments, the clock jumps to the next event that can change availability or eligibility. The regional benchmark checks cells with nearby free couriers on a fixed one-second simulated clock.</p>
       <p>For each visit, the simulator takes up to 12 pending orders, starting with ready orders in the active cell and using arrival order within each readiness group. If there is room, it adds orders from adjacent cells in the same worker territory using the same priority.</p>
       <ul>
         <li><strong>More than five minutes until ready.</strong> Search the pickup cell and ring 1 (six neighboring cells).</li>
@@ -75,7 +75,7 @@
 
     <section id="cost" aria-labelledby="cost-title">
       <h2 id="cost-title">Distance, timing, and cost</h2>
-      <p>The simulator converts coordinate differences into local east and north distances and projects them onto a rotated Manhattan grid. The base distance in metres is <code>|0.8 × east + 0.6 × north| + |0.8 × north − 0.6 × east|</code>, rounded to the nearest metre. A separate function divides the leg distance by the courier’s speed, applies a seeded traffic delay, and rounds the travel time up to a second. The delay adds 0–10% outside rush hour and 15–40% for legs departing during simulated rush hours (08:00–10:00, 13:00–15:00, and 19:00–22:00). The route direction, departure hour, and simulation seed determine the draw.</p>
+      <p>The simulator converts coordinate differences into local east and north distances and projects them onto a rotated Manhattan grid. The base distance is the sum of the absolute offsets along the two grid axes, rounded to the nearest metre. A separate function divides the leg distance by the courier’s speed, applies a seeded traffic delay, and rounds the travel time up to a second. The delay adds 0–10% outside rush hour and 15–40% for legs departing during simulated rush hours (08:00–10:00, 13:00–15:00, and 19:00–22:00). The route direction, departure hour, and simulation seed determine the draw.</p>
       <dl class="model-entities">
         <dt>Pickup preparation wait</dt>
         <dd><code>max(0, ready time − courier arrival)</code>, checked separately at each pickup.</dd>

@@ -9,6 +9,10 @@ const ROUTE_COLORS = [
 const ASSIGNMENT_HOLD_SECONDS = 5;
 const ASSIGNMENT_FADE_SECONDS = 5;
 const ASSIGNMENT_VISIBLE_SECONDS = ASSIGNMENT_HOLD_SECONDS + ASSIGNMENT_FADE_SECONDS;
+// Visual grid fitted to the directions of Gran Via and Carrer de Tarragona.
+const STREET_GRID_ANGLE = Math.PI / 4;
+const STREET_GRID_COS = Math.cos(STREET_GRID_ANGLE);
+const STREET_GRID_SIN = Math.sin(STREET_GRID_ANGLE);
 
 function workerColor(id) {
   return WORKER_COLORS[id] ?? `hsl(${(id * 137.508) % 360} 65% 35%)`;
@@ -54,9 +58,12 @@ function unitPosition(route, now) {
 function legBend(from, to) {
   const east = (to.lng - from.lng) * 83600;
   const north = (to.lat - from.lat) * 111320;
-  const first = .8 * east + .6 * north;
-  const second = .8 * north - .6 * east;
-  const bend = { lat: from.lat + .6 * first / 111320, lng: from.lng + .8 * first / 83600 };
+  const first = STREET_GRID_COS * east + STREET_GRID_SIN * north;
+  const second = STREET_GRID_COS * north - STREET_GRID_SIN * east;
+  const bend = {
+    lat: from.lat + STREET_GRID_SIN * first / 111320,
+    lng: from.lng + STREET_GRID_COS * first / 83600,
+  };
   return { bend, split: Math.abs(first) / (Math.abs(first) + Math.abs(second) || 1) };
 }
 
@@ -99,7 +106,7 @@ function orderTimings(events, count) {
 }
 
 function startDay(data) {
-  if (![7, 8].includes(data.version) || !data.territories.length ||
+  if (![7, 8, 9].includes(data.version) || !data.territories.length ||
       data.territories.some(({children}) => children?.length !== 7)) {
     throw new Error("Unsupported or empty Barcelona recording");
   }
@@ -177,7 +184,12 @@ function startDay(data) {
     timings[order.zone][metric].push(event);
   }
   const routeZones = data.routes.map((route) => data.orders[route.orders[0]].zone);
-  for (const dispatch of data.dispatches) {
+  for (const entry of data.dispatches) {
+    let dispatch = entry;
+    if (Array.isArray(entry)) {
+      const [at, , worker, cell, , expandedOrders, outerRingOrders] = entry;
+      dispatch = { at, worker, cell, expandedOrders, outerRingOrders, status: "NO_NEARBY_COURIER" };
+    }
     perWorker[dispatch.worker].push(dispatch);
     perCell.get(dispatch.cell).push(dispatch);
   }
@@ -386,12 +398,13 @@ function startDay(data) {
   }
 
   function renderDispatchPulses() {
-    // Stretch the simulated fade at high playback speeds so the activity stays visible.
-    const fadeSeconds = Math.max(2.5, state.speed * .3);
+    const holdSeconds = state.speed * .25;
+    const fadeSeconds = Math.max(2.5, state.speed * .75);
     for (const [id, history] of perCell) {
       const cell = cells.get(id);
       const event = selectedTerritory(cell.zone) ? history[lastAt(history, state.time, "at")] : null;
-      const strength = event ? Math.max(0, 1 - (state.time - event.at) / fadeSeconds) : 0;
+      const age = event ? state.time - event.at : Infinity;
+      const strength = Math.max(0, 1 - Math.max(0, age - holdSeconds) / fadeSeconds);
       const level = Math.round(strength * 50) / 50;
       const pulse = dispatchPulses.get(id);
       if (level && pulse?.level !== level) {
@@ -404,7 +417,7 @@ function startDay(data) {
           const position = data.territories[cell.zone].children.indexOf(id) + 1;
           const layer = L.polygon(cell.boundary.map(latLng), {
             pane: "cells", color, weight: 3, fillColor: color, ...style,
-          }).bindTooltip(`Worker ${cell.zone + 1} · Dispatch cell ${position}/7`)
+          }).bindTooltip(`Worker ${cell.zone + 1} · Pickup cell ${position}/7`)
             .on("click", () => selectTerritory(cell.zone)).addTo(cellLayers);
           dispatchPulses.set(id, {layer, level});
         }
@@ -422,20 +435,21 @@ function startDay(data) {
       return;
     }
     if (state.territory === null) {
-      setText($("worker-info"), "Shading marks recent dispatches. Select a worker for details.");
+      setText($("worker-info"), "Shading marks recent pickup-cell checks. Select a worker for details.");
       return;
     }
     const history = perWorker[state.territory];
     const recent = history[lastAt(history, state.time, "at")];
     if (!recent) {
-      setText($("worker-info"), "This worker has not dispatched yet.");
+      setText($("worker-info"), "This worker has not checked a pickup cell yet.");
       return;
     }
     const lastCell = data.territories[state.territory].children.indexOf(recent.cell) + 1;
-    const result = recent.status === "NO_FEASIBLE_ROUTE"
-      ? "No route within the pickup wait limit"
-      : `${recent.candidates} candidate routes · ${recent.solveMs.toFixed(1)} ms solver · ${recent.conflicts} conflicts`;
-    setText($("worker-info"), `Last dispatch in cell ${lastCell}/7 at ${clock(recent.at)} · ${recent.expandedOrders} orders searched beyond ring 1 · ${recent.outerRingOrders} reached ring 3 · ${result}`);
+    const result = {
+      NO_NEARBY_COURIER: "No available courier in range",
+      NO_FEASIBLE_ROUTE: "No route within the pickup wait limit",
+    }[recent.status] ?? `${recent.candidates} candidate routes · ${recent.solveMs.toFixed(1)} ms solver · ${recent.conflicts} conflicts`;
+    setText($("worker-info"), `Last check in pickup cell ${lastCell}/7 at ${clock(recent.at)} · ${recent.expandedOrders} orders searched beyond ring 1 · ${recent.outerRingOrders} reached ring 3 · ${result}`);
   }
 
   function playbackSeconds(time, segment) {
@@ -736,7 +750,7 @@ function startDay(data) {
 
   data.routes.forEach((route, id) => { route.id = id; });
   $("timeline").max = data.duration;
-  setText($("dispatch-cadence"), `Workers rank their cells by pending orders at the start of each pass and check each eligible cell once. Each dispatch briefly darkens its cell. Courier search expands to ring 2 within ${durationLabel(data.expandBeforeReadySeconds)} of readiness. A ready order can reach ring 3 if nobody is closer.`);
+  setText($("dispatch-cadence"), `Workers rank pickup cells by unassigned orders at the start of each pass. A check darkens the cell even when no courier is in range. Courier search expands to ring 2 within ${durationLabel(data.expandBeforeReadySeconds)} of readiness. A ready order can reach ring 3 if nobody is closer.`);
   const solverLabel = { CP_SAT: "CP-SAT", HIGHS: "HiGHS" }[data.solver] ?? data.solver.replaceAll("_", " ");
   setText($("recording"), `${solverLabel} · ${formatNumber.format(data.orders.length)} arrivals · ${formatNumber.format(data.acceptedOrders)} assigned · ${formatNumber.format(data.pendingOrders)} waiting at midnight · ${formatNumber.format(data.couriers.length)} courier shifts`);
   $("play").addEventListener("click", () => setPlaying(!state.playing));

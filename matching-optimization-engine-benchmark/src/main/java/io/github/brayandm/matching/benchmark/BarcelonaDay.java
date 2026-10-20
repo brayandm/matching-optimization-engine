@@ -1,6 +1,9 @@
 package io.github.brayandm.matching.benchmark;
 
 import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonSerializer;
 import io.github.brayandm.matching.benchmark.BarcelonaMap.Cell;
 import io.github.brayandm.matching.benchmark.BarcelonaMap.Point;
 import io.github.brayandm.matching.benchmark.BarcelonaRoutes.Available;
@@ -80,7 +83,7 @@ final class BarcelonaDay {
   private final Set<Integer> claimedOrders = new HashSet<>();
 
   BarcelonaDay(Config config) throws IOException {
-    this(config, new BarcelonaMap(config.workers()), 0);
+    this(config, new BarcelonaMap(config.workers()), 0, false, BarcelonaMap.StreetGrid.EIXAMPLE);
   }
 
   BarcelonaDay(Config config, BarcelonaMap map, int reservePerCell) {
@@ -88,9 +91,18 @@ final class BarcelonaDay {
   }
 
   BarcelonaDay(Config config, BarcelonaMap map, int reservePerCell, boolean preferOnTime) {
+    this(config, map, reservePerCell, preferOnTime, BarcelonaMap.StreetGrid.REGIONAL);
+  }
+
+  private BarcelonaDay(
+      Config config,
+      BarcelonaMap map,
+      int reservePerCell,
+      boolean preferOnTime,
+      BarcelonaMap.StreetGrid grid) {
     this.map = map;
     this.config = config;
-    planner = new BarcelonaRoutes(config.seed(), preferOnTime);
+    planner = new BarcelonaRoutes(config.seed(), preferOnTime, grid);
     engine.createLeftHashIndex("cell", Available::cell);
     engine.createRightHashIndex("cell", Order::cell);
     var random = new SplittableRandom(config.seed());
@@ -120,8 +132,15 @@ final class BarcelonaDay {
     var recording = new BarcelonaDay(config).run();
     var output = config.output().toAbsolutePath().normalize();
     Files.createDirectories(output.getParent());
+    var defaultJson = new Gson();
+    JsonSerializer<Dispatch> dispatchJson =
+        (dispatch, type, context) ->
+            dispatch.status().equals("NO_NEARBY_COURIER")
+                ? dispatch.compactCourierCheck()
+                : defaultJson.toJsonTree(dispatch);
+    var json = new GsonBuilder().registerTypeAdapter(Dispatch.class, dispatchJson).create();
     try (var writer = Files.newBufferedWriter(output, StandardCharsets.UTF_8)) {
-      new Gson().toJson(recording, writer);
+      json.toJson(recording, writer);
       writer.newLine();
     }
     System.out.printf(
@@ -210,7 +229,7 @@ final class BarcelonaDay {
         int previousDispatches = dispatches.size();
         int previousRoutes = routes.size();
         long start = System.nanoTime();
-        if (!pending.isEmpty() && !free.isEmpty()) {
+        if (!pending.isEmpty() && (!fixedClock || !free.isEmpty())) {
           dispatch(workers, now, round, fixedClock, stalledCells, cellPasses);
         }
         if (fixedClock) {
@@ -247,7 +266,7 @@ final class BarcelonaDay {
                         Long.toHexString(cell.id()), cell.zone(), cell.point(), cell.boundary()))
             .toList();
     return new Recording(
-        8,
+        9,
         config.solver().name(),
         fixedRoundMillis,
         config.maxOrders(),
@@ -356,7 +375,7 @@ final class BarcelonaDay {
                     },
                     candidate ->
                         !stalledCells.contains(candidate.id())
-                            && hasNearbyCourier(candidate, now, availableCells));
+                            && (!fixedClock || hasNearbyCourier(candidate, now, availableCells)));
         if (cell != null) {
           proposed.add(workers.get(zone).submit(() -> propose(cell, now, availableCells, opened)));
         }
@@ -433,6 +452,18 @@ final class BarcelonaDay {
             .map(free::get)
             .filter(java.util.Objects::nonNull)
             .toList();
+    if (couriers.isEmpty()) {
+      return new Proposal(
+          cell,
+          orders.size(),
+          expandedOrders,
+          outerRingOrders,
+          0,
+          List.of(),
+          "NO_NEARBY_COURIER",
+          0,
+          null);
+    }
     var candidates =
         planner.candidates(
             orders,
@@ -772,7 +803,20 @@ final class BarcelonaDay {
       String status,
       double solveMs,
       List<Integer> routes,
-      int conflicts) {}
+      int conflicts) {
+    // Checks without couriers omit their empty solver fields to keep the replay small.
+    JsonArray compactCourierCheck() {
+      var check = new JsonArray(7);
+      check.add(at);
+      check.add(round);
+      check.add(worker);
+      check.add(cell);
+      check.add(orders);
+      check.add(expandedOrders);
+      check.add(outerRingOrders);
+      return check;
+    }
+  }
 
   record Recording(
       int version,

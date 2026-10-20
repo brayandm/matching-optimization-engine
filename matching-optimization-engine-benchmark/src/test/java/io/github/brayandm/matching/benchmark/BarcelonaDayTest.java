@@ -406,6 +406,29 @@ class BarcelonaDayTest {
   }
 
   @Test
+  void checksEveryPendingPickupCellWithoutAvailableCouriers() throws Exception {
+    var config =
+        new BarcelonaDay.Config(
+            25, 0, 8, 3, 300, 100, 4271, AlgorithmPolicy.CP_SAT, Path.of("unused"));
+    var recording = new BarcelonaDay(config).run();
+
+    assertEquals(config.orders(), recording.pendingOrders());
+    assertTrue(recording.routes().isEmpty());
+    for (var dispatch : recording.dispatches()) {
+      assertEquals("NO_NEARBY_COURIER", dispatch.status());
+      assertEquals(0, dispatch.candidates());
+    }
+    for (var order : recording.orders()) {
+      assertTrue(
+          recording.dispatches().stream()
+              .anyMatch(
+                  dispatch ->
+                      dispatch.cell().equals(Long.toHexString(order.cell()))
+                          && dispatch.at() >= order.appears()));
+    }
+  }
+
+  @Test
   void runsExpandedTerritoriesWithoutOverlappingCourierRoutesOrDuplicateOrders() throws Exception {
     var config =
         new BarcelonaDay.Config(
@@ -456,7 +479,12 @@ class BarcelonaDayTest {
         assertTrue(h3.gridDisk(order.cell(), radius).contains(origin));
       }
       double totalPickupWait = 0;
+      var previousPoint = route.origin();
       for (var stop : route.stops()) {
+        double north = Math.abs(stop.point().lat() - previousPoint.lat()) * 111_320;
+        double east = Math.abs(stop.point().lng() - previousPoint.lng()) * 83_600;
+        assertEquals(Math.round(Math.sqrt(2) * Math.max(north, east)), stop.legMeters());
+        previousPoint = stop.point();
         if (stop.kind().equals("PICKUP")) {
           int ready = recording.orders().get(stop.order()).ready();
           assertEquals(Math.max(ready, stop.arrival()) + 35, stop.departure());

@@ -1,6 +1,7 @@
 package io.github.brayandm.matching.benchmark;
 
 import io.github.brayandm.matching.benchmark.BarcelonaMap.Point;
+import io.github.brayandm.matching.benchmark.BarcelonaMap.StreetGrid;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -23,14 +24,20 @@ final class BarcelonaRoutes {
   static final int MAX_PICKUP_WAIT_SECONDS = 10 * 60;
   private final long seed;
   private final boolean preferOnTime;
+  private final StreetGrid grid;
 
   BarcelonaRoutes(long seed) {
     this(seed, false);
   }
 
   BarcelonaRoutes(long seed, boolean preferOnTime) {
+    this(seed, preferOnTime, StreetGrid.REGIONAL);
+  }
+
+  BarcelonaRoutes(long seed, boolean preferOnTime, StreetGrid grid) {
     this.seed = seed;
     this.preferOnTime = preferOnTime;
+    this.grid = grid;
   }
 
   List<Route> candidates(
@@ -69,13 +76,13 @@ final class BarcelonaRoutes {
         var companions =
             orders.stream()
                 .filter(order -> order.id() != anchor.id())
-                .filter(order -> anchor.pickup().manhattan(order.pickup()) <= 1_500)
-                .filter(order -> anchor.dropOff().manhattan(order.dropOff()) <= 2_500)
+                .filter(order -> distance(anchor.pickup(), order.pickup()) <= 1_500)
+                .filter(order -> distance(anchor.dropOff(), order.dropOff()) <= 2_500)
                 .sorted(
                     Comparator.comparingLong(
                         order ->
-                            anchor.pickup().manhattan(order.pickup())
-                                + anchor.dropOff().manhattan(order.dropOff())))
+                            distance(anchor.pickup(), order.pickup())
+                                + distance(anchor.dropOff(), order.dropOff())))
                 .limit(COMPANIONS)
                 .toList();
         var pairs = new ArrayList<List<Route>>();
@@ -159,7 +166,7 @@ final class BarcelonaRoutes {
               Comparator.<Available>comparingLong(
                       courier ->
                           orders.stream()
-                              .mapToLong(order -> courier.point().manhattan(order.pickup()))
+                              .mapToLong(order -> distance(courier.point(), order.pickup()))
                               .min()
                               .orElseThrow())
                   .thenComparingInt(Available::id));
@@ -217,7 +224,7 @@ final class BarcelonaRoutes {
   }
 
   long distance(Point from, Point to) {
-    return from.manhattan(to);
+    return from.manhattan(to, grid);
   }
 
   static long legKey(Point origin, Point destination) {

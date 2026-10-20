@@ -273,12 +273,30 @@ final class BarcelonaMap {
 
   private record UrbanHex(String parent, double[][] points) {}
 
+  enum StreetGrid {
+    REGIONAL(.8, .6),
+    EIXAMPLE(Math.sqrt(.5), Math.sqrt(.5));
+
+    private final double cos;
+    private final double sin;
+
+    StreetGrid(double cos, double sin) {
+      this.cos = cos;
+      this.sin = sin;
+    }
+  }
+
   record Point(double lat, double lng) {
     long manhattan(Point other) {
+      return manhattan(other, StreetGrid.REGIONAL);
+    }
+
+    long manhattan(Point other, StreetGrid grid) {
       double north = (other.lat - lat) * 111_320;
       double east = (other.lng - lng) * 83_600;
-      // Approximate trips on Barcelona's rotated street grid.
-      return Math.round(Math.abs(.8 * east + .6 * north) + Math.abs(.8 * north - .6 * east));
+      return Math.round(
+          Math.abs(grid.cos * east + grid.sin * north)
+              + Math.abs(grid.cos * north - grid.sin * east));
     }
   }
 }

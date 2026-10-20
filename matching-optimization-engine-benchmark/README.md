@@ -144,12 +144,12 @@ has time remaining.
 
 Each worker owns seven H3 resolution 8 cells grouped by their common H3
 resolution 7 parent. At the start of a pass, each worker orders its cells
-by pending orders, highest first. It skips any cell whose queue is empty
-or which has no nearby free courier at its turn. After checking each cell
-once, it reorders them to start the next pass. Workers compute in parallel and the next round starts after the measured
-dispatch time, rounded up to milliseconds. When nothing can be dispatched,
-the replay clock jumps to the next event that can change availability or
-eligibility. A failed batch yields to other eligible cells until the state changes.
+by pending pickups, highest first. Each cell that still has unassigned pickups
+gets a courier search. After the pass, the worker ranks cells again. Workers
+compute in parallel and the next round starts after the measured dispatch time,
+rounded up to milliseconds. Once all pending cells have been tried without
+further assignments, the replay clock jumps to the next event that can change
+availability or eligibility.
 
 Each order starts with its pickup cell and the first H3 ring (6 neighbors).
 The second ring adds 12 cells when five minutes or less remain until pickup
@@ -176,7 +176,7 @@ The solver maximizes orders covered, then minimizes priority-adjusted
 route cost. The cost is the duration of the entire route in seconds,
 including pickup preparation waits and handoffs. Priority reduces that cost
 by one point per second of relative queue time and 5,000 points once ready.
-The model computes Manhattan distance in metres on a rotated grid.
+The model computes Manhattan distance in metres on a 45°/135° grid.
 It then converts distance to travel time using the courier’s speed and adds
 a seeded delay of 0–10% outside rush hour or 15–40% during simulated rush
 hours (08:00–10:00, 13:00–15:00, and 19:00–22:00). The map traces the
@@ -184,8 +184,9 @@ modeled paths.
 
 Choose **1× · Real time** to play one simulated second per real second, or
 choose a faster rate up to 4,000× to review the whole day. Replay speed
-scales the recorded clock. Each dispatch darkens its cell and the shade fades until the next dispatch in that cell. Dispatch and route timestamps have millisecond
-resolution. Each dispatch records its measured solve time in milliseconds.
+scales the recorded clock. Each pickup-cell check darkens its hexagon briefly,
+including checks that find no courier in range. Check and route timestamps have
+millisecond resolution. Checks that reach the solver record its measured solve time in milliseconds.
 The timing table uses the recorded arrival, pickup readiness, assignment,
 and completed handoff timestamps up to the current replay time. Ready-to-assigned
 counts zero if a courier was already assigned when the pickup became ready. It shows the mean, nearest-rank P50/P95/P99, maximum, and
@@ -197,19 +198,22 @@ where they are available at shift start or as soon as their last route ends.
 
 | Time interval | Orders | Mean | P50 | P95 | P99 | Max |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Arrival to assignment | 11,975 | 5 min 54.6 s | 3 min 36 s | 19 min 55 s | 31 min 13 s | 1 h 43 min 5 s |
-| Ready to assignment | 11,975 | 21.7 s | 0 s | 44 s | 10 min 51 s | 1 h 13 min 23 s |
-| Arrival to completed delivery | 11,975 | 32 min 34.3 s | 32 min 31 s | 50 min 31 s | 1 h 0 min 25 s | 2 h 8 min 32 s |
+| Arrival to assignment | 11,971 | 6 min 19.4 s | 3 min 53 s | 21 min 16 s | 36 min 13 s | 1 h 32 min 51 s |
+| Ready to assignment | 11,971 | 38.2 s | 0 s | 2 min 7 s | 18 min 50 s | 1 h 16 min 3 s |
+| Arrival to completed delivery | 11,971 | 32 min 52.5 s | 32 min 42 s | 51 min 25 s | 1 h 3 min 41 s | 2 h 7 min 35 s |
 
-The queue peaked at 388 waiting orders at 22:04:32. At midnight,
-25 orders were still waiting for assignment. The second ring supplied
-couriers for 1,216 orders and the third for 428 orders. Couriers arrived before preparation finished
-at 7,871 pickups, with a median wait of 7 min 12 s among those pickups.
+The queue peaked at 389 waiting orders at 21:58:40. At midnight,
+29 orders were still waiting for assignment. The second ring supplied
+couriers for 1,209 orders and the third for 339 orders. Couriers arrived before preparation finished
+at 7,798 pickups, with a median wait of 7 min 23 s among those pickups.
 
 Set `--workers=12` to activate twelve macro hexes. The default is eight
 and the maximum is sixteen. Increasing the count adds adjoining hexes,
 with one worker per hex and seven dispatch cells per worker. The replay is
 stored as plain UTF-8 JSON and the page loads it directly.
+In recording version 9, a dispatch entry of the form
+`[at, round, worker, cell, orders, expandedOrders, outerRingOrders]`
+records a check that found no courier in range.
 
 Options are `--orders`, `--couriers`, `--workers`,
 `--max-orders`, `--expand-before-ready-seconds`, `--limit-ms`, `--seed`, `--solver`,

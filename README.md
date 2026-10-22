@@ -1177,8 +1177,8 @@ The [Barcelona example](https://brayandm.github.io/matching-optimization-engine/
 simulates one day with 12,000 order arrivals, 800 courier shifts, and eight
 workers. Each worker checks H3 cells with unassigned pickups in descending
 queue order, then reorders them for the next pass. Dispatch rounds advance by
-the time they take to compute. The map shades each checked pickup cell,
-including those with no free courier in range. The solver gives ready orders an extra priority
+the time they take to compute. The map pulses over cells with unassigned
+pickups at the same pace at every replay speed. The solver gives ready orders an extra priority
 bonus when comparing solutions with equal coverage. The CP-SAT recording
 assigned 11,971 of 12,000 orders. Median times were 3 min 53 s
 to assignment and 32 min 42 s to completed delivery. The courier search expands from one H3 ring to two within five minutes

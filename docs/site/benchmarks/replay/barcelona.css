@@ -31,6 +31,13 @@
 #timing-note { font-size: .72rem; }
 .map-panel { grid-area: map; height: var(--panel-height); }
 .map-area { flex: 1 1 0; height: auto; min-height: 0; }
+.unassigned-pickup-cell {
+  animation: pickup-cell-pulse 1.5s ease-in-out infinite alternate;
+}
+@keyframes pickup-cell-pulse {
+  from { fill-opacity: .50; }
+  to { fill-opacity: .12; }
+}
 #territory { width: min(12rem, 55vw); }
 #load-status {
   position: absolute; inset: 0; z-index: 500; display: grid; place-items: center;

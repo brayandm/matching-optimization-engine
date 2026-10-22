@@ -154,7 +154,7 @@ function startDay(data) {
   for (const pane of ["assignments", "assignment-details", "journeys", "journey-arrows", "selected-courier"]) {
     map.getPane(pane).style.pointerEvents = "none";
   }
-  const cellLayers = L.layerGroup().addTo(map);
+  const cellRenderer = L.svg({ pane: "cells" });
   const assignmentLayers = L.layerGroup().addTo(map);
   const routeTraces = new Map();
   const pointLayers = L.layerGroup().addTo(map);
@@ -167,8 +167,7 @@ function startDay(data) {
   const workerBounds = new Map();
   const buttons = new Map();
   const perWorker = Array.from({length: workerCount}, () => []);
-  const perCell = new Map(data.cells.map((cell) => [cell.id, []]));
-  const dispatchPulses = new Map();
+  const pickupCells = new Map();
   const perCourier = Array.from({length: data.couriers.length}, () => []);
   const assignment = new Map();
   const pickedUpAt = new Map();
@@ -191,7 +190,6 @@ function startDay(data) {
       dispatch = { at, worker, cell, expandedOrders, outerRingOrders, status: "NO_NEARBY_COURIER" };
     }
     perWorker[dispatch.worker].push(dispatch);
-    perCell.get(dispatch.cell).push(dispatch);
   }
   data.routes.forEach((route, id) => {
     perCourier[route.courier].push(route);
@@ -237,8 +235,11 @@ function startDay(data) {
     const bounds = polygon.getBounds();
     for (const id of territory.children) {
       const child = L.polygon(cells.get(id).boundary.map(latLng), {
-        pane: "cells", color, weight: 1.4, opacity: .64, dashArray: "4 4", fill: false, interactive: false,
+        renderer: cellRenderer, color, weight: 1.4, opacity: .64, dashArray: "4 4",
+        fillOpacity: 0, interactive: false,
       }).addTo(map);
+      // Orders store numeric cell IDs, while territory children use the same IDs in hexadecimal.
+      pickupCells.set(Number.parseInt(id, 16), child);
       bounds.extend(child.getBounds());
     }
     workerBounds.set(territory.id, bounds);
@@ -297,6 +298,7 @@ function startDay(data) {
     const next = new Map();
     const counts = { unassigned: 0, preparing: 0, pending: 0, onDelivery: 0, free: 0, onRoute: 0, delivered: 0 };
     const unassignedByZone = new Array(workerCount).fill(0);
+    const unassignedPickupCells = new Set();
     const mapBounds = map.getBounds().pad(.09);
     let ordersDrawn = 0;
     for (const order of data.orders) {
@@ -313,6 +315,7 @@ function startDay(data) {
       let pickupPhase, pickupColor;
       if (!assigned) {
         counts.unassigned++;
+        unassignedPickupCells.add(order.cell);
         pickupPhase = "Unassigned";
         pickupColor = "#657382";
       } else if (pickedUp) {
@@ -372,6 +375,9 @@ function startDay(data) {
     }
     for (const marker of markers.values()) pointLayers.removeLayer(marker);
     markers = next;
+    for (const [id, cell] of pickupCells) {
+      cell.getElement()?.classList.toggle("unassigned-pickup-cell", unassignedPickupCells.has(id));
+    }
     setText($("unassigned-count"), formatNumber.format(counts.unassigned));
     setText($("preparing-count"), formatNumber.format(counts.preparing));
     setText($("pending-count"), formatNumber.format(counts.pending));
@@ -397,45 +403,13 @@ function startDay(data) {
     });
   }
 
-  function renderDispatchPulses() {
-    const holdSeconds = state.speed * .25;
-    const fadeSeconds = Math.max(2.5, state.speed * .75);
-    for (const [id, history] of perCell) {
-      const cell = cells.get(id);
-      const event = selectedTerritory(cell.zone) ? history[lastAt(history, state.time, "at")] : null;
-      const age = event ? state.time - event.at : Infinity;
-      const strength = Math.max(0, 1 - Math.max(0, age - holdSeconds) / fadeSeconds);
-      const level = Math.round(strength * 50) / 50;
-      const pulse = dispatchPulses.get(id);
-      if (level && pulse?.level !== level) {
-        const color = workerColor(cell.zone);
-        const style = { opacity: .95 * level, fillOpacity: .50 * level };
-        if (pulse) {
-          pulse.layer.setStyle(style);
-          pulse.level = level;
-        } else {
-          const position = data.territories[cell.zone].children.indexOf(id) + 1;
-          const layer = L.polygon(cell.boundary.map(latLng), {
-            pane: "cells", color, weight: 3, fillColor: color, ...style,
-          }).bindTooltip(`Worker ${cell.zone + 1} · Pickup cell ${position}/7`)
-            .on("click", () => selectTerritory(cell.zone)).addTo(cellLayers);
-          dispatchPulses.set(id, {layer, level});
-        }
-      } else if (!level && pulse) {
-        cellLayers.removeLayer(pulse.layer);
-        dispatchPulses.delete(id);
-      }
-    }
-  }
-
   function renderDispatch() {
-    renderDispatchPulses();
     if (state.time >= 86400) {
       setText($("worker-info"), "Dispatch closed at midnight.");
       return;
     }
     if (state.territory === null) {
-      setText($("worker-info"), "Shading marks recent pickup-cell checks. Select a worker for details.");
+      setText($("worker-info"), "Select a worker to see its latest pickup-cell check.");
       return;
     }
     const history = perWorker[state.territory];
@@ -739,7 +713,6 @@ function startDay(data) {
         render();
         drawn = now;
       } else {
-        renderDispatchPulses();
         renderAssignments();
         if (state.route) renderSelectedCourier();
       }
@@ -750,7 +723,7 @@ function startDay(data) {
 
   data.routes.forEach((route, id) => { route.id = id; });
   $("timeline").max = data.duration;
-  setText($("dispatch-cadence"), `Workers rank pickup cells by unassigned orders at the start of each pass. A check darkens the cell even when no courier is in range. Courier search expands to ring 2 within ${durationLabel(data.expandBeforeReadySeconds)} of readiness. A ready order can reach ring 3 if nobody is closer.`);
+  setText($("dispatch-cadence"), `Shading pulses over cells with unassigned pickups. Courier search expands to ring 2 within ${durationLabel(data.expandBeforeReadySeconds)} of readiness. A ready order can reach ring 3 if nobody is closer.`);
   const solverLabel = { CP_SAT: "CP-SAT", HIGHS: "HiGHS" }[data.solver] ?? data.solver.replaceAll("_", " ");
   setText($("recording"), `${solverLabel} · ${formatNumber.format(data.orders.length)} arrivals · ${formatNumber.format(data.acceptedOrders)} assigned · ${formatNumber.format(data.pendingOrders)} waiting at midnight · ${formatNumber.format(data.couriers.length)} courier shifts`);
   $("play").addEventListener("click", () => setPlaying(!state.playing));

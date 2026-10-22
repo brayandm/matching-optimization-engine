@@ -184,8 +184,8 @@ modeled paths.
 
 Choose **1× · Real time** to play one simulated second per real second, or
 choose a faster rate up to 4,000× to review the whole day. Replay speed
-scales the recorded clock. Each pickup-cell check darkens its hexagon briefly,
-including checks that find no courier in range. Check and route timestamps have
+scales the recorded clock. Each hexagon with an unassigned pickup darkens and
+lightens at a fixed pace, even while the replay is paused. Check and route timestamps have
 millisecond resolution. Checks that reach the solver record its measured solve time in milliseconds.
 The timing table uses the recorded arrival, pickup readiness, assignment,
 and completed handoff timestamps up to the current replay time. Ready-to-assigned

@@ -50,7 +50,8 @@
 
     <section id="dispatch" aria-labelledby="dispatch-title">
       <h2 id="dispatch-title">Dispatch scope</h2>
-      <p>Each worker ranks its cells from most to fewest pending pickups at the start of a pass. In Barcelona, it checks each cell that still has unassigned pickups once per pass. The replay darkens the cell even when the check finds no available courier. The next parallel round starts after the time spent dispatching. Once all pending cells have been tried without further assignments, the clock jumps to the next event that can change availability or eligibility. The regional benchmark checks cells with nearby free couriers on a fixed one-second simulated clock.</p>
+      <p>Each worker ranks its cells from most to fewest pending pickups at the start of a pass. In Barcelona, it checks each cell that still has unassigned pickups once per pass. The next parallel round starts after the time spent dispatching. Once all pending cells have been tried without further assignments, the clock jumps to the next event that can change availability or eligibility. The regional benchmark checks cells with nearby free couriers on a fixed one-second simulated clock.</p>
+      <p>The replay pulses the shading of each cell with an unassigned pickup. The pulse follows a fixed visual rhythm at every replay speed.</p>
       <p>For each visit, the simulator takes up to 12 pending orders, starting with ready orders in the active cell and using arrival order within each readiness group. If there is room, it adds orders from adjacent cells in the same worker territory using the same priority.</p>
       <ul>
         <li><strong>More than five minutes until ready.</strong> Search the pickup cell and ring 1 (six neighboring cells).</li>

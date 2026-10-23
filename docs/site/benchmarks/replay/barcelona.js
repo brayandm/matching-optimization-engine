@@ -331,7 +331,7 @@ function startDay(data) {
       }
       if (ordersDrawn >= 1000) continue;
       const showPickup = !pickedUp && mapBounds.contains(latLng(order.pickup));
-      const showDropOff = mapBounds.contains(latLng(order.dropOff));
+      const showDropOff = assigned && mapBounds.contains(latLng(order.dropOff));
       if (!showPickup && !showDropOff) continue;
       ordersDrawn++;
       const orderLabel = `Order ${order.id + 1}`;
@@ -342,12 +342,10 @@ function startDay(data) {
           `${orderLabel} · Pickup · ${pickupPhase} · ${arrived} · Ready ${clock(order.ready)}`, onClick);
       }
       if (showDropOff) {
-        const phase = assigned ? "Waiting for delivery" : "Unassigned";
-        const fillColor = assigned ? "#a32e48" : "#657382";
-        const assignedAt = assigned ? ` · Assigned ${clock(route.started)}` : "";
+        const assignedAt = ` · Assigned ${clock(route.started)}`;
         const pickup = pickedUp ? ` · Picked up ${clock(pickedUpAt.get(order.id))}` : "";
-        syncMarker(next, `drop-off:${order.id}:${phase}:${pickedUp}`, order.dropOff, { fillColor },
-          `${orderLabel} · Drop-off · ${phase} · ${arrived}${assignedAt}${pickup}`, onClick);
+        syncMarker(next, `drop-off:${order.id}:${pickedUp}`, order.dropOff, { fillColor: "#a32e48" },
+          `${orderLabel} · Drop-off · Waiting for delivery · ${arrived}${assignedAt}${pickup}`, onClick);
       }
     }
 

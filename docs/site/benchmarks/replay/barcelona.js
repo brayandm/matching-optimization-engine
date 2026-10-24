@@ -6,9 +6,14 @@ const ROUTE_COLORS = [
   "#154d9c", "#086c62", "#653aa3", "#962d5a", "#9a4612",
   "#17627c", "#4c641d", "#a1323b", "#4949a0", "#68502d",
 ];
-const ASSIGNMENT_HOLD_SECONDS = 5;
-const ASSIGNMENT_FADE_SECONDS = 5;
-const ASSIGNMENT_VISIBLE_SECONDS = ASSIGNMENT_HOLD_SECONDS + ASSIGNMENT_FADE_SECONDS;
+const ASSIGNMENT_HOLD_MS = 7000;
+const ASSIGNMENT_FADE_MS = 7000;
+const ASSIGNMENT_PREVIEW_SECONDS = 14;
+const ACTIVE_TRAIL_OPACITY = .16;
+const ACTIVE_TRAIL_WIDTH = 1;
+// Match the chevron in .direction-icon, centered on its route segment.
+const arrowOutline = new Path2D("M -7.48 -10 L 4 0 -7.48 10 -10 5.6 -4.12 0 -10 -5.6 Z");
+const arrowFill = new Path2D("M -7.34 -8.6 L 2.46 0 -7.34 8.6 -8.74 5.8 -2.58 0 -8.74 -5.8 Z");
 // Visual grid fitted to the directions of Gran Via and Carrer de Tarragona.
 const STREET_GRID_ANGLE = Math.PI / 4;
 const STREET_GRID_COS = Math.cos(STREET_GRID_ANGLE);
@@ -155,8 +160,17 @@ function startDay(data) {
     map.getPane(pane).style.pointerEvents = "none";
   }
   const cellRenderer = L.svg({ pane: "cells" });
-  const assignmentLayers = L.layerGroup().addTo(map);
+  // Draw faint trails separately so they don't need repainting on every fade frame.
+  const assignmentCanvases = ["assignments", "assignments", "assignment-details"].map((pane) =>
+    L.DomUtil.create("canvas", "leaflet-zoom-hide", map.getPane(pane)));
+  const assignmentContexts = assignmentCanvases.map(canvas => canvas.getContext("2d"));
   const routeTraces = new Map();
+  const arrowSprites = new Map();
+  const stopSprites = new Map();
+  let assignmentView = null;
+  let assignmentsDirty = true;
+  let trailsDirty = true;
+  let nextTrailFinish = Infinity;
   const pointLayers = L.layerGroup().addTo(map);
   const selectedLayers = L.layerGroup().addTo(map);
   const selectedCourier = L.circleMarker([0, 0], {
@@ -215,8 +229,7 @@ function startDay(data) {
   }
 
   const state = { time: 13 * 3600, territory: null, route: null, speed: Number($("speed").value), playing: false };
-  // Each segment converts simulated timestamps to seconds of playback at its speed.
-  const playbackSegments = [{ start: state.time, elapsed: 0, speed: state.speed }];
+  let lastAssignment = -1;
   let markers = new Map();
   let selectedFrame = "";
   let logKey = "";
@@ -424,48 +437,172 @@ function startDay(data) {
     setText($("worker-info"), `Last check in pickup cell ${lastCell}/7 at ${clock(recent.at)} · ${recent.expandedOrders} orders searched beyond ring 1 · ${recent.outerRingOrders} reached ring 3 · ${result}`);
   }
 
-  function playbackSeconds(time, segment) {
-    return segment.elapsed + (time - segment.start) / segment.speed;
-  }
-
-  function renderAssignments() {
-    const now = playbackSeconds(state.time, playbackSegments.at(-1));
-    const cutoff = now - ASSIGNMENT_VISIBLE_SECONDS;
-    const cutoffSegmentIndex = Math.max(0, lastAt(playbackSegments, cutoff, "elapsed"));
-    playbackSegments.splice(0, cutoffSegmentIndex);
-    const cutoffSegment = playbackSegments[0];
-    const after = cutoffSegment.start + (cutoff - cutoffSegment.elapsed) * cutoffSegment.speed;
-    const visible = new Set();
-    for (let i = lastAt(data.routes, state.time, "started"); i >= 0; i--) {
-      const route = data.routes[i];
-      if (route.started <= after) break;
-      if (route === state.route || !selectedTerritory(routeZones[i])) continue;
-      const segment = playbackSegments[Math.max(0, lastAt(playbackSegments, route.started, "start"))];
-      const age = now - playbackSeconds(route.started, segment);
-      const fadeElapsed = Math.max(0, age - ASSIGNMENT_HOLD_SECONDS);
-      const level = Math.ceil(100 * Math.max(0, 1 - fadeElapsed / ASSIGNMENT_FADE_SECONDS)) / 100;
-      if (!level) continue;
-      visible.add(route.id);
-      let trace = routeTraces.get(route.id);
-      if (!trace) {
-        const color = routeColor(route.id);
-        const { path, casing, line } = routeGeometry(route, color, "assignments");
-        const details = routeDetails(route, path, color, "assignment-details", "assignment-details");
-        const layer = L.layerGroup([casing, line, ...details]).addTo(assignmentLayers);
-        trace = { layer, casing, line, details, level: null };
-        routeTraces.set(route.id, trace);
-      }
-      if (trace.level === level) continue;
-      trace.line.setStyle({ weight: .85 + 3.15 * level, opacity: .95 * level });
-      trace.casing.setStyle({ weight: 7 * level, opacity: .92 * level });
-      for (const marker of trace.details) marker.setOpacity(level);
-      trace.level = level;
+  function renderAssignments(now) {
+    const latestAssignment = lastAt(data.routes, state.time, "started");
+    while (lastAssignment < latestAssignment) {
+      lastAssignment++;
+      routeTraces.set(lastAssignment, { shownAt: now });
+      assignmentsDirty = true;
     }
     for (const [id, trace] of routeTraces) {
-      if (visible.has(id)) continue;
-      assignmentLayers.removeLayer(trace.layer);
+      const fadeElapsed = now - trace.shownAt - ASSIGNMENT_HOLD_MS;
+      if (fadeElapsed > 0) assignmentsDirty = true;
+      if (fadeElapsed < ASSIGNMENT_FADE_MS) break;
       routeTraces.delete(id);
+      if (data.routes[id].finished > state.time && selectedTerritory(routeZones[id])) trailsDirty = true;
     }
+    if (state.time >= nextTrailFinish || assignmentView?.territory !== state.territory) trailsDirty = true;
+    if (!assignmentsDirty && !trailsDirty) return;
+    if (!assignmentView) {
+      const size = map.getSize();
+      const origin = map.containerPointToLayerPoint([0, 0]);
+      const ratio = window.devicePixelRatio || 1;
+      assignmentCanvases.forEach((canvas, index) => {
+        canvas.width = Math.ceil(size.x * ratio);
+        canvas.height = Math.ceil(size.y * ratio);
+        canvas.style.width = `${size.x}px`;
+        canvas.style.height = `${size.y}px`;
+        L.DomUtil.setPosition(canvas, origin);
+        assignmentContexts[index].scale(ratio, ratio);
+      });
+      assignmentView = { size, origin, ratio, territory: state.territory };
+    }
+    const [trails, lines, details] = assignmentContexts;
+    const { size } = assignmentView;
+    if (trailsDirty) renderActiveTrails(trails);
+    if (!assignmentsDirty) return;
+    assignmentsDirty = false;
+    lines.clearRect(0, 0, size.x, size.y);
+    details.clearRect(0, 0, size.x, size.y);
+    lines.lineCap = lines.lineJoin = "round";
+    for (const [id, trace] of routeTraces) {
+      const route = data.routes[id];
+      if (route === state.route || !selectedTerritory(routeZones[id])) continue;
+      const color = routeColor(id);
+      if (trace.view !== assignmentView) {
+        trace.view = assignmentView;
+        trace.geometry = projectAssignment(route, color);
+      }
+      const progress = Math.max(0, (now - trace.shownAt - ASSIGNMENT_HOLD_MS) / ASSIGNMENT_FADE_MS);
+      const level = 1 - progress * progress * (3 - 2 * progress);
+      const { line, sprites } = trace.geometry;
+      const trailOpacity = route.finished > state.time ? ACTIVE_TRAIL_OPACITY : 0;
+      lines.lineWidth = 7;
+      lines.strokeStyle = "white";
+      lines.globalAlpha = .92 * level;
+      lines.stroke(line);
+      lines.lineWidth = ACTIVE_TRAIL_WIDTH + (4 - ACTIVE_TRAIL_WIDTH) * level;
+      lines.strokeStyle = color;
+      lines.globalAlpha = trailOpacity + (.95 - trailOpacity) * level;
+      lines.stroke(line);
+
+      details.globalAlpha = level;
+      for (const {image, x, y, width, height} of sprites) {
+        details.drawImage(image, x, y, width, height);
+      }
+    }
+  }
+
+  function renderActiveTrails(context) {
+    const {size} = assignmentView;
+    context.clearRect(0, 0, size.x, size.y);
+    context.globalAlpha = ACTIVE_TRAIL_OPACITY;
+    context.lineWidth = ACTIVE_TRAIL_WIDTH;
+    context.lineCap = context.lineJoin = "round";
+    nextTrailFinish = Infinity;
+    for (const routes of perCourier) {
+      const route = routes[lastAt(routes, state.time, "started")];
+      if (!route || route.finished <= state.time || routeTraces.has(route.id) ||
+          !selectedTerritory(routeZones[route.id])) continue;
+      context.strokeStyle = routeColor(route.id);
+      context.stroke(assignmentLine(routePath(route).map(projectAssignmentPoint)));
+      nextTrailFinish = Math.min(nextTrailFinish, route.finished);
+    }
+    assignmentView.territory = state.territory;
+    trailsDirty = false;
+  }
+
+  function projectAssignmentPoint(point) {
+    return map.latLngToLayerPoint(latLng(point)).subtract(assignmentView.origin);
+  }
+
+  function assignmentLine(vertices) {
+    const line = new Path2D();
+    line.moveTo(vertices[0].x, vertices[0].y);
+    for (const {x, y} of vertices.slice(1)) line.lineTo(x, y);
+    return line;
+  }
+
+  function projectAssignment(route, color) {
+    const {size, ratio} = assignmentView;
+    const path = routePath(route);
+    const vertices = path.map(projectAssignmentPoint);
+    const line = assignmentLine(vertices);
+    const sprites = [];
+    function addSprite(image, point) {
+      const width = image.width / ratio, height = image.height / ratio;
+      const x = point.x - width / 2, y = point.y - height / 2;
+      if (x + width >= 0 && y + height >= 0 && x <= size.x && y <= size.y) {
+        sprites.push({ image, x, y, width, height });
+      }
+    }
+    for (const [start, end] of routeArrows(path)) {
+      const from = vertices[start], to = vertices[end];
+      const angle = Math.atan2(to.y - from.y, to.x - from.x);
+      addSprite(arrowSprite(color, angle, ratio), from.add(to).divideBy(2));
+    }
+    for (const { point, visits } of routeStops(route)) {
+      const label = visits.map(({ number }) => number).join("·");
+      addSprite(stopSprite(label, color, ratio), projectAssignmentPoint(point));
+    }
+    return { line, sprites };
+  }
+
+  function arrowSprite(color, angle, ratio) {
+    const degrees = Math.round(angle * 180 / Math.PI);
+    const key = `${color}:${degrees}:${ratio}`;
+    if (arrowSprites.has(key)) return arrowSprites.get(key);
+    const sprite = document.createElement("canvas");
+    sprite.width = sprite.height = Math.ceil(32 * ratio);
+    const context = sprite.getContext("2d");
+    context.translate(sprite.width / 2, sprite.height / 2);
+    context.scale(ratio, ratio);
+    context.rotate(degrees * Math.PI / 180);
+    context.fillStyle = "white";
+    context.fill(arrowOutline);
+    context.fillStyle = color;
+    context.fill(arrowFill);
+    arrowSprites.set(key, sprite);
+    return sprite;
+  }
+
+  function stopSprite(label, color, ratio) {
+    const key = `${label}:${color}:${ratio}`;
+    if (stopSprites.has(key)) return stopSprites.get(key);
+    const sprite = document.createElement("canvas");
+    const radius = 11 + 3 * (label.length - 1);
+    sprite.width = sprite.height = Math.ceil(2 * (radius + 4) * ratio);
+    const context = sprite.getContext("2d");
+    context.translate(sprite.width / 2, sprite.height / 2);
+    context.scale(ratio, ratio);
+    context.beginPath();
+    context.arc(0, 0, radius, 0, 2 * Math.PI);
+    context.fillStyle = color;
+    context.shadowColor = "#16283a44";
+    context.shadowBlur = 3 * ratio;
+    context.shadowOffsetY = ratio;
+    context.fill();
+    context.shadowColor = "transparent";
+    context.lineWidth = 1.5;
+    context.strokeStyle = "white";
+    context.stroke();
+    context.fillStyle = "white";
+    context.font = "750 11px 'Helvetica Neue', Arial, sans-serif";
+    context.textAlign = "center";
+    context.textBaseline = "middle";
+    context.fillText(label, 0, 0);
+    stopSprites.set(key, sprite);
+    return sprite;
   }
 
   function routePath(route) {
@@ -484,8 +621,8 @@ function startDay(data) {
     return { path, casing, line };
   }
 
-  function routeDetails(route, path, color, arrowPane, stopPane, interactive = false) {
-    const markers = [];
+  function routeArrows(path) {
+    const arrows = [];
     for (let i = 0; i + 2 < path.length; i += 2) {
       const [start, bend, end] = path.slice(i, i + 3);
       const from = map.project(latLng(start), 0);
@@ -493,14 +630,12 @@ function startDay(data) {
       const to = map.project(latLng(end), 0);
       const firstIsLonger = from.distanceTo(turn) >= turn.distanceTo(to);
       if (map.distance(latLng(bend), latLng(firstIsLonger ? start : end)) < 70) continue;
-      const [a, b] = firstIsLonger ? [from, turn] : [turn, to];
-      const position = map.unproject(a.add(b).divideBy(2), 0);
-      const segment = (firstIsLonger ? [start, bend] : [bend, end]).map(latLng);
-      markers.push(new RouteArrow(position, { pane: arrowPane, segment, interactive: false, keyboard: false, icon: L.divIcon({
-        className: "direction-icon", iconSize: [20, 20], iconAnchor: [10, 10],
-        html: `<span aria-hidden="true" style="--arrow:${color}"></span>`,
-      }) }));
+      arrows.push(firstIsLonger ? [i, i + 1] : [i + 1, i + 2]);
     }
+    return arrows;
+  }
+
+  function routeStops(route) {
     const stops = [
       { point: route.origin, arrival: route.started, kind: "Route start" },
       ...route.stops.map((stop) => ({
@@ -513,7 +648,20 @@ function startDay(data) {
       if (!stopsAtPoint.has(key)) stopsAtPoint.set(key, { point, visits: [] });
       stopsAtPoint.get(key).visits.push({ number, arrival, kind });
     });
-    for (const { point, visits } of stopsAtPoint.values()) {
+    return [...stopsAtPoint.values()];
+  }
+
+  function routeDetails(route, path, color, arrowPane, stopPane, interactive = false) {
+    const markers = routeArrows(path).map(([start, end]) => {
+      const segment = [path[start], path[end]].map(latLng);
+      const [a, b] = segment.map(point => map.project(point, 0));
+      const position = map.unproject(a.add(b).divideBy(2), 0);
+      return new RouteArrow(position, { pane: arrowPane, segment, interactive: false, keyboard: false, icon: L.divIcon({
+        className: "direction-icon", iconSize: [20, 20], iconAnchor: [10, 10],
+        html: `<span aria-hidden="true" style="--arrow:${color}"></span>`,
+      }) });
+    });
+    for (const { point, visits } of routeStops(route)) {
       const label = visits.map(({ number }) => number).join("·");
       const size = 22 + 6 * (label.length - 1);
       const marker = L.marker(latLng(point), { pane: stopPane, interactive,
@@ -683,7 +831,7 @@ function startDay(data) {
     $("timeline").setAttribute("aria-valuetext", timestamp);
     setText($("clock"), timestamp);
     renderMap();
-    renderAssignments();
+    assignmentsDirty = true;
     renderTimings();
     renderDispatch();
     renderSelected();
@@ -692,8 +840,12 @@ function startDay(data) {
 
   function seek(time) {
     state.time = Math.max(0, Math.min(time, data.duration));
-    playbackSegments.splice(0, playbackSegments.length, { start: state.time, elapsed: 0, speed: state.speed });
+    routeTraces.clear();
+    trailsDirty = true;
+    // Preview a fixed slice of the recording when jumping to a new time.
+    lastAssignment = lastAt(data.routes, state.time - ASSIGNMENT_PREVIEW_SECONDS, "started");
     render();
+    renderAssignments(performance.now());
   }
 
   function setPlaying(playing) {
@@ -710,12 +862,10 @@ function startDay(data) {
       if (now - drawn > 120 || state.time === data.duration) {
         render();
         drawn = now;
-      } else {
-        renderAssignments();
-        if (state.route) renderSelectedCourier();
-      }
-      if (state.time >= data.duration) setPlaying(false);
+      } else if (state.route) renderSelectedCourier();
     }
+    if (state.playing || routeTraces.size || assignmentsDirty) renderAssignments(now);
+    if (state.playing && state.time >= data.duration) setPlaying(false);
     requestAnimationFrame(animate);
   }
 
@@ -747,12 +897,7 @@ function startDay(data) {
     seek(Number(event.target.value));
   });
   function updateSpeed() {
-    const speed = Number($("speed").value);
-    if (speed !== state.speed) {
-      const elapsed = playbackSeconds(state.time, playbackSegments.at(-1));
-      playbackSegments.push({ start: state.time, elapsed, speed });
-      state.speed = speed;
-    }
+    state.speed = Number($("speed").value);
     frame = 0;
     const skipLabel = durationLabel(skipLength());
     for (const button of skipButtons) {
@@ -764,7 +909,6 @@ function startDay(data) {
     setText($("speed-scale"), state.speed === 1
       ? "Real time · 1 simulated second per real second"
       : `${durationLabel(state.speed)} simulated per real second`);
-    renderAssignments();
   }
   $("speed").addEventListener("change", updateSpeed);
   updateSpeed();
@@ -815,13 +959,17 @@ function startDay(data) {
     event.stopPropagation();
     exitRoute();
   }, { capture: true });
-  map.on("moveend", renderMap);
+  map.on("moveend", () => {
+    assignmentView = null;
+    assignmentsDirty = true;
+    renderMap();
+  });
   fit();
   new ResizeObserver(() => {
     map.invalidateSize({ pan: false, debounceMoveend: true });
   }).observe($("map"));
   renderSelected();
-  render();
+  seek(state.time);
   $("workspace").querySelectorAll("[inert]").forEach((panel) => { panel.inert = false; });
   $("workspace").setAttribute("aria-busy", "false");
   $("load-status").hidden = true;

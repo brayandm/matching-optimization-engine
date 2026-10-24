@@ -16,6 +16,7 @@ import java.util.stream.Stream;
 final class BarcelonaRoutes {
   static final int SERVICE_TARGET_SECONDS = 45 * 60;
   static final int ORDER_LIMIT = 12;
+  static final int MAX_ROUTE_ORDERS = 4;
   private static final int NEAREST_COURIERS = 6;
   private static final int COMPANIONS = 4;
   private static final int MAX_EXTRA_SECONDS = 480;
@@ -25,6 +26,8 @@ final class BarcelonaRoutes {
   private final long seed;
   private final boolean preferOnTime;
   private final StreetGrid grid;
+  private final int maxPickupWaitSeconds;
+  private final boolean requireOnTime;
 
   BarcelonaRoutes(long seed) {
     this(seed, false);
@@ -35,9 +38,20 @@ final class BarcelonaRoutes {
   }
 
   BarcelonaRoutes(long seed, boolean preferOnTime, StreetGrid grid) {
+    this(seed, preferOnTime, grid, MAX_PICKUP_WAIT_SECONDS, false);
+  }
+
+  BarcelonaRoutes(
+      long seed,
+      boolean preferOnTime,
+      StreetGrid grid,
+      int maxPickupWaitSeconds,
+      boolean requireOnTime) {
     this.seed = seed;
     this.preferOnTime = preferOnTime;
     this.grid = grid;
+    this.maxPickupWaitSeconds = maxPickupWaitSeconds;
+    this.requireOnTime = requireOnTime;
   }
 
   List<Route> candidates(
@@ -87,10 +101,11 @@ final class BarcelonaRoutes {
                 .toList();
         var pairs = new ArrayList<List<Route>>();
         var triples = new ArrayList<List<Route>>();
+        var quadruples = new ArrayList<List<Route>>();
         for (int first = 0; first < companions.size(); first++) {
           evaluate(
               List.of(anchor, companions.get(first)), couriers, seen, now, pairs, inRange, rank);
-          if (maxOrders == 3) {
+          if (maxOrders >= 3) {
             for (int second = first + 1; second < companions.size(); second++) {
               evaluate(
                   List.of(anchor, companions.get(first), companions.get(second)),
@@ -100,11 +115,28 @@ final class BarcelonaRoutes {
                   triples,
                   inRange,
                   rank);
+              if (maxOrders == MAX_ROUTE_ORDERS) {
+                for (int third = second + 1; third < companions.size(); third++) {
+                  evaluate(
+                      List.of(
+                          anchor,
+                          companions.get(first),
+                          companions.get(second),
+                          companions.get(third)),
+                      couriers,
+                      seen,
+                      now,
+                      quadruples,
+                      inRange,
+                      rank);
+                }
+              }
             }
           }
         }
         retain(pairs, result, seen, 2, rank);
         retain(triples, result, seen, 1, rank);
+        retain(quadruples, result, seen, 1, rank);
       }
     }
     return result;
@@ -329,11 +361,12 @@ final class BarcelonaRoutes {
         double arrival = at + travel(from, target, at);
         if (!pickup && arrival > latest[i]) continue;
         double wait = pickup ? Math.max(0, order.ready() - arrival) : 0;
-        if (wait > MAX_PICKUP_WAIT_SECONDS) continue;
+        if (wait > maxPickupWaitSeconds) continue;
         double departure =
             pickup
                 ? Math.max(arrival, order.ready()) + PICKUP_HANDOFF_SECONDS
                 : arrival + DROPOFF_HANDOFF_SECONDS;
+        if (requireOnTime && !pickup && lateness(order, departure) > 0) continue;
         path[depth] =
             new Stop(
                 order.id(),

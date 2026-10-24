@@ -237,6 +237,59 @@ class BarcelonaDayTest {
   }
 
   @Test
+  void offersRoutesWithFourOrdersAndPreservesPickupPrecedence() {
+    var config =
+        BarcelonaDay.Config.parse(
+            new String[] {"--max-orders=4", "--pickup-wait-seconds=300", "--require-on-time=true"});
+    var planner =
+        new BarcelonaRoutes(
+            config.seed(),
+            false,
+            BarcelonaMap.StreetGrid.EIXAMPLE,
+            config.pickupWaitSeconds(),
+            config.requireOnTime());
+    var point = new Point(41.38, 2.171);
+    var courier = new Available(1, 0, point, 19);
+    var orders =
+        java.util.stream.IntStream.range(0, 4)
+            .mapToObj(id -> new Order(id, 0, 300, 0, 0, point, 0, 0, point))
+            .toList();
+    var routes =
+        planner.candidates(
+            orders, List.of(courier), 300, config.maxOrders(), (rider, item) -> true);
+    var route =
+        routes.stream()
+            .filter(candidate -> candidate.orders().size() == 4)
+            .findFirst()
+            .orElseThrow();
+    var pickedUp = new HashSet<Integer>();
+    var delivered = new HashSet<Integer>();
+    for (var stop : route.stops()) {
+      if (stop.kind().equals("PICKUP")) {
+        assertTrue(pickedUp.add(stop.order()));
+      } else {
+        assertTrue(pickedUp.contains(stop.order()));
+        assertTrue(delivered.add(stop.order()));
+        assertTrue(stop.departure() <= BarcelonaRoutes.SERVICE_TARGET_SECONDS);
+      }
+    }
+    assertEquals(Set.copyOf(route.orders()), delivered);
+  }
+
+  @Test
+  void enforcesFiveMinuteWaitAndIncludesDropOffHandoffInDeadline() {
+    var planner = new BarcelonaRoutes(9, false, BarcelonaMap.StreetGrid.EIXAMPLE, 300, true);
+    var point = new Point(41.38, 2.171);
+    var courier = new Available(1, 0, point, 19);
+    var order = new Order(1, 0, 900, 0, 0, point, 0, 0, point);
+
+    assertNull(planner.best(courier, List.of(order), 599));
+    assertEquals(300.0, planner.best(courier, List.of(order), 600).pickupWaitSeconds());
+    assertEquals(2700.0, planner.best(courier, List.of(order), 2620).finished());
+    assertNull(planner.best(courier, List.of(order), 2621));
+  }
+
+  @Test
   void canReorderPooledStopsToAvoidExcessivePreparationWait() {
     var planner = new BarcelonaRoutes(9);
     var point = new Point(41.38, 2.171);

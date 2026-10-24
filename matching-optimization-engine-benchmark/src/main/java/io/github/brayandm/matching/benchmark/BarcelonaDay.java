@@ -102,7 +102,9 @@ final class BarcelonaDay {
       BarcelonaMap.StreetGrid grid) {
     this.map = map;
     this.config = config;
-    planner = new BarcelonaRoutes(config.seed(), preferOnTime, grid);
+    planner =
+        new BarcelonaRoutes(
+            config.seed(), preferOnTime, grid, config.pickupWaitSeconds(), config.requireOnTime());
     engine.createLeftHashIndex("cell", Available::cell);
     engine.createRightHashIndex("cell", Order::cell);
     var random = new SplittableRandom(config.seed());
@@ -155,7 +157,7 @@ final class BarcelonaDay {
   }
 
   Recording run() throws Exception {
-    return run(0, false);
+    return run(config.roundMs(), false);
   }
 
   Completion runToCompletion(int fixedRoundMillis) throws Exception {
@@ -271,6 +273,8 @@ final class BarcelonaDay {
         fixedRoundMillis,
         config.maxOrders(),
         config.expandBeforeReadySeconds(),
+        config.pickupWaitSeconds(),
+        config.requireOnTime(),
         Long.toString(config.seed()),
         Math.max(DAY, duration),
         claimedOrders.size(),
@@ -309,7 +313,7 @@ final class BarcelonaDay {
       next = Math.min(next, ready);
       int expandAt = ready - config.expandBeforeReadySeconds();
       if (expandAt > now) next = Math.min(next, expandAt);
-      int pickupWaitAt = ready - BarcelonaRoutes.MAX_PICKUP_WAIT_SECONDS;
+      int pickupWaitAt = ready - config.pickupWaitSeconds();
       if (pickupWaitAt > now) next = Math.min(next, pickupWaitAt);
     }
     return (long) Math.ceil(next * 1_000);
@@ -345,7 +349,12 @@ final class BarcelonaDay {
 
   private boolean hasNearbyCourier(Cell cell, double now, Set<Long> availableCells) {
     // The earliest-ready order has the widest search, which contains all other orders' cells.
-    int ready = pending.get(cell.id()).stream().mapToInt(Order::ready).min().orElseThrow();
+    int ready =
+        pending.get(cell.id()).stream()
+            .filter(order -> withinDeadline(order, now))
+            .mapToInt(Order::ready)
+            .min()
+            .orElseThrow();
     int radius = searchRadius(cell, ready, now, config.expandBeforeReadySeconds(), availableCells);
     return cellsWithin(cell, radius).stream().anyMatch(availableCells::contains);
   }
@@ -371,7 +380,10 @@ final class BarcelonaDay {
                 .next(
                     candidate -> {
                       var queue = pending.get(candidate.id());
-                      return queue == null ? 0 : queue.size();
+                      if (queue == null) return 0;
+                      if (!config.requireOnTime()) return queue.size();
+                      return (int)
+                          queue.stream().filter(order -> withinDeadline(order, now)).count();
                     },
                     candidate ->
                         !stalledCells.contains(candidate.id())
@@ -548,18 +560,28 @@ final class BarcelonaDay {
             .thenComparingInt(Order::id);
     var selected =
         new ArrayList<>(
-            pending.get(cell.id()).stream().sorted(orderPriority).limit(limit).toList());
+            pending.get(cell.id()).stream()
+                .filter(order -> withinDeadline(order, now))
+                .sorted(orderPriority)
+                .limit(limit)
+                .toList());
     if (selected.size() < limit) {
       cell.neighbors().stream()
           .filter(id -> id != cell.id() && map.cell(id).zone() == cell.zone())
           .map(pending::get)
           .filter(java.util.Objects::nonNull)
           .flatMap(ArrayDeque::stream)
+          .filter(order -> withinDeadline(order, now))
           .sorted(orderPriority)
           .limit(limit - selected.size())
           .forEach(selected::add);
     }
     return selected;
+  }
+
+  private boolean withinDeadline(Order order, double now) {
+    return !config.requireOnTime()
+        || now < order.appears() + BarcelonaRoutes.SERVICE_TARGET_SECONDS;
   }
 
   private static Outcome claim(Proposal proposal) {
@@ -714,7 +736,35 @@ final class BarcelonaDay {
       int limitMs,
       long seed,
       AlgorithmPolicy solver,
-      Path output) {
+      Path output,
+      int pickupWaitSeconds,
+      boolean requireOnTime,
+      int roundMs) {
+    Config(
+        int orders,
+        int couriers,
+        int workers,
+        int maxOrders,
+        int expandBeforeReadySeconds,
+        int limitMs,
+        long seed,
+        AlgorithmPolicy solver,
+        Path output) {
+      this(
+          orders,
+          couriers,
+          workers,
+          maxOrders,
+          expandBeforeReadySeconds,
+          limitMs,
+          seed,
+          solver,
+          output,
+          BarcelonaRoutes.MAX_PICKUP_WAIT_SECONDS,
+          false,
+          0);
+    }
+
     static Config parse(String[] args) {
       var settings = new LinkedHashMap<String, String>();
       for (var arg : args) {
@@ -734,6 +784,16 @@ final class BarcelonaDay {
       }
       int max = positive(settings, "max-orders", 3);
       int expandBeforeReady = positive(settings, "expand-before-ready-seconds", 300);
+      int pickupWait =
+          nonnegative(settings, "pickup-wait-seconds", BarcelonaRoutes.MAX_PICKUP_WAIT_SECONDS);
+      int roundMs = nonnegative(settings, "round-ms", 0);
+      boolean requireOnTime =
+          switch (take(settings, "require-on-time", "false")) {
+            case "true" -> true;
+            case "false" -> false;
+            default ->
+                throw new IllegalArgumentException("--require-on-time must be true or false");
+          };
       int limit = positive(settings, "limit-ms", 100);
       long seed = Long.parseLong(take(settings, "seed", "4271"));
       var solver =
@@ -744,7 +804,10 @@ final class BarcelonaDay {
       }
       if (!settings.isEmpty())
         throw new IllegalArgumentException("Unknown options: " + settings.keySet());
-      if (max > 3) throw new IllegalArgumentException("Routes can carry one to three orders");
+      if (max > BarcelonaRoutes.MAX_ROUTE_ORDERS) {
+        throw new IllegalArgumentException(
+            "Routes can carry up to " + BarcelonaRoutes.MAX_ROUTE_ORDERS + " orders");
+      }
       if (!solver.bundledCapabilities().contains(Capability.NODE_PRIORITIES)) {
         throw new IllegalArgumentException("The selected solver must support node priorities");
       }
@@ -753,7 +816,18 @@ final class BarcelonaDay {
         throw new IllegalArgumentException("Pooled routes require SCIP, CP_SAT, or HIGHS");
       }
       return new Config(
-          orders, couriers, workers, max, expandBeforeReady, limit, seed, solver, output);
+          orders,
+          couriers,
+          workers,
+          max,
+          expandBeforeReady,
+          limit,
+          seed,
+          solver,
+          output,
+          pickupWait,
+          requireOnTime,
+          roundMs);
     }
 
     private static String take(Map<String, String> settings, String key, String fallback) {
@@ -764,6 +838,12 @@ final class BarcelonaDay {
     private static int positive(Map<String, String> settings, String key, int fallback) {
       int value = Integer.parseInt(take(settings, key, Integer.toString(fallback)));
       if (value < 1) throw new IllegalArgumentException(key + " must be positive");
+      return value;
+    }
+
+    private static int nonnegative(Map<String, String> settings, String key, int fallback) {
+      int value = Integer.parseInt(take(settings, key, Integer.toString(fallback)));
+      if (value < 0) throw new IllegalArgumentException(key + " cannot be negative");
       return value;
     }
   }
@@ -824,6 +904,8 @@ final class BarcelonaDay {
       int minRoundMillis,
       int maxOrders,
       int expandBeforeReadySeconds,
+      int pickupWaitSeconds,
+      boolean requireOnTime,
       String seed,
       double duration,
       int acceptedOrders,

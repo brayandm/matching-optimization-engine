@@ -121,10 +121,12 @@ final class BarcelonaGrouping {
     RATIO,
     CP_SAT,
     CP_SAT_EXCLUSIVE,
-    MEASURED;
+    MEASURED,
+    MEASURED_BINARY;
 
     boolean measured() {
-      return this == CP_SAT || this == CP_SAT_EXCLUSIVE || this == MEASURED;
+      return this == CP_SAT || this == CP_SAT_EXCLUSIVE || this == MEASURED
+          || this == MEASURED_BINARY;
     }
 
     double score(Set<Integer> left, Set<Integer> right) {
@@ -140,7 +142,7 @@ final class BarcelonaGrouping {
         case COUNT -> shared;
         case OVERLAP -> shared + 0.9 * ratio;
         case RATIO -> ratio;
-        case CP_SAT, CP_SAT_EXCLUSIVE, MEASURED ->
+        case CP_SAT, CP_SAT_EXCLUSIVE, MEASURED, MEASURED_BINARY ->
             throw new IllegalStateException("Measured synergy requires route measurements");
       };
     }
@@ -173,6 +175,10 @@ final class BarcelonaGrouping {
         return new Gain(0, (double) (separateCost - jointCost) / separateCost);
       }
       return NONE;
+    }
+
+    Gain withBinaryCoverage() {
+      return coverage > 0 ? new Gain(1, 0) : this;
     }
 
     @Override

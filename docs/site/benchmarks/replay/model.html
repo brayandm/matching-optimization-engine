@@ -13,94 +13,139 @@
   <header class="product-header" data-site-page="model"><div class="product-header__inner"><a class="product-header__brand" href="../../">Matching Optimization Engine</a><nav class="product-header__menu" aria-label="Documentation"><a href="../../">Home</a><a href="../../benchmarks/replay/model.html" aria-current="page">Delivery model</a><a href="../../benchmarks/replay/">Example</a><a href="../../benchmarks/">Benchmarks</a><a href="../../api/">Java API</a><a href="https://github.com/brayandm/matching-optimization-engine">GitHub</a></nav></div></header>
   <main class="model">
     <h1 class="page-title">Delivery model</h1>
-    <p>Each dispatch round turns a small set of available couriers and waiting orders into a matching problem. An assignment candidate represents a complete route that one courier can carry out for up to three orders.</p>
+    <p><dfn>Dispatch</dfn> is the process of assigning pending orders to available couriers. A <dfn>candidate route</dfn> is one option the system can choose. It specifies a courier and the pickup and drop-off stops for up to three orders.</p>
     <nav aria-label="On this page">
       <a href="#workload">Synthetic workload</a>
       <a href="#nodes">Nodes and indexes</a>
       <a href="#dispatch">Dispatch scope</a>
       <a href="#routes">Candidate routes</a>
       <a href="#cost">Distance and timing</a>
+      <a href="#synergy">Synergy and grouping</a>
       <a href="#selection">Selection and claims</a>
-      <a href="#scaling">Scaling across zones</a>
+      <a href="#scaling">Scaling across geographic areas</a>
+      <a href="#reproduce">Reproduce the run</a>
     </nav>
 
     <section id="workload" aria-labelledby="workload-title">
       <h2 id="workload-title">Synthetic workload</h2>
-      <p>The default recording simulates 12,000 orders and 800 courier shifts over one synthetic day. The seed controls separate random streams for orders and couriers. Order arrivals use hourly weights with lunch and dinner peaks and light overnight demand, then a uniformly sampled second within the chosen hour. Each order is ready to collect 5–30 minutes after arrival.</p>
-      <p>The replay covers 56 dispatch cells at H3 resolution 8. They come from eight contiguous parent cells at resolution 7, which define the service footprint. The urban mask uses ESA WorldCover to screen out macro hexes with substantial water or vegetation and snap sample locations to built-up pixels. Pickup cells and shift origins are weighted toward central Barcelona. Drop-off cells come from an adjacent-cell walk of up to eight steps within the active area. The generator samples street-scale coordinates from the resulting cells.</p>
-      <p>Courier shifts follow a weighted schedule with a larger dinner cohort and a start offset of up to 45 minutes for shifts that start after midnight. Each courier gets a modeled travel speed of 14, 19, or 24 km/h.</p>
-      <a href="https://esa-worldcover.org/en/data-access">ESA WorldCover land-cover data</a>
+      <p>A <dfn>synthetic workload</dfn> is a generated set of orders and courier shifts. The Example uses one 86,400-second day with 12,000 orders and 600, 700, or 800 shifts. The default playback uses 800. Times are seconds since midnight. A <dfn>seed</dfn> is the starting number for the random generator. The simulator uses Java’s <code>SplittableRandom(4271)</code>, splitting it once for couriers and using the parent generator for orders.</p>
+      <p>For each order, choose hour <var>h</var> with probability <code>w[h] / sum(w)</code>. Choose a uniform integer second from 0 to 3,599 within that hour. Add a uniform integer preparation time from 300 to 1,800 seconds to obtain the ready time.</p>
+      <details>
+        <summary>Hourly weights and shift schedule</summary>
+        <p>From hour 0 to hour 23, the demand weights are <code>9, 6, 3, 2, 1, 1, 4, 9, 16, 20, 26, 34, 58, 95, 106, 75, 43, 35, 44, 60, 111, 130, 99, 50</code>.</p>
+        <p>Base shifts and their probabilities are 00:00–07:00 (3%), 07:00–14:00 (12%), 11:00–17:00 (30%), 14:00–21:00 (13%), and 17:00–24:00 (42%). Draw one integer offset from 0 to 2,699 seconds per shift. Add it to the start unless the shift starts at midnight. Add it to the end and cap the result at midnight. Choose 14, 19, or 24 km/h with equal probability.</p>
+      </details>
+      <p>A <dfn>cell</dfn> is one hexagon on the map. H3 defines hexagons at different sizes, called <dfn>resolutions</dfn>. The service area consists of 56 resolution-8 cells under eight touching resolution-7 cells. Use the first eight parent cells and their coordinates from the bundled urban mask, a dataset of built-up locations derived from ESA WorldCover.</p>
+      <p>For pickups and shift origins, give each sample point weight 5 below 3 km from the center (41.394, 2.163), weight 3 from 3 km up to 5 km, and weight 1 otherwise. Use the same distance formula as below with <code>cos(θ) = 0.8</code> and <code>sin(θ) = 0.6</code> for this weighting. Choose a cell in proportion to the sum of its point weights, then sample a point uniformly within that cell.</p>
+      <p>For a drop-off, draw a step budget uniformly from 2 to 8. Start in the pickup cell and at each step choose uniformly among neighboring service cells that have sample points and have yet to be visited. Stop when the budget runs out or no such neighbor remains. Sample its drop-off point uniformly inside the last cell reached. This walk chooses a destination for the order. The route planner uses the resulting coordinates.</p>
+      <p><a href="https://esa-worldcover.org/en/data-access">ESA WorldCover land-cover data</a> · <a href="https://github.com/brayandm/matching-optimization-engine/blob/main/matching-optimization-engine-benchmark/src/main/resources/barcelona-urban-hexes.json">Bundled urban mask</a></p>
     </section>
 
     <section id="nodes" aria-labelledby="nodes-title">
       <h2 id="nodes-title">Nodes and indexes</h2>
+      <p>A <dfn>node</dfn> is a record the engine can match. Couriers are on the left side of the matching problem and orders are on the right.</p>
       <dl class="model-entities">
         <dt>Left node · Available courier</dt>
         <dd>An integer courier ID, current H3 cell, coordinates, and speed. Capacity is one route at a time. Shift start and end are tracked in the courier profile.</dd>
         <dt>Right node · Order</dt>
-        <dd>An integer order ID, arrival and ready times, pickup and drop-off coordinates, and their cells. Capacity is one assignment per order. Earlier arrival gives the node a greater priority bonus. The node gains another 5,000 seconds of priority when the order is ready.</dd>
+        <dd>An integer order ID, arrival and ready times, pickup and drop-off coordinates, and their cells. Each order can be assigned once.</dd>
         <dt>Assignment candidate · Complete route</dt>
-        <dd>A session-local candidate ID, one courier ID, one to three order IDs, and a route cost. The simulator retains the ordered stops and their timestamps. Each candidate can be used once and claims all of its participants together.</dd>
+        <dd>An ID used within the current matching session, one courier ID, one to three order IDs, and a route cost. The simulator also keeps the sequence of stops and their expected times.</dd>
       </dl>
-      <p>Both sides register a hash index named <code>cell</code>. The left key is the courier’s current cell, which dispatch queries using the union of eligible pickup neighborhoods. The right key is the order’s pickup cell. The simulator builds each right-side batch from its own FIFO queues keyed by pickup cell, which preserve arrival order.</p>
+      <p>An <dfn>index</dfn> is a lookup that lets the engine find records by a value such as a cell ID. Both sides define an index named <code>cell</code>, using the courier’s current location or the order’s pickup location. The simulator also keeps a waiting list for each pickup cell in order of arrival. It uses those lists to choose the orders to consider in each pass.</p>
     </section>
 
     <section id="dispatch" aria-labelledby="dispatch-title">
       <h2 id="dispatch-title">Dispatch scope</h2>
-      <p>When an order arrives or a courier becomes available, the city coordinator starts a dispatch pass. Each pass generates candidates for eligible pickup cells in parallel. The coordinator repeats at the same simulated time while a pass assigns orders, then jumps to the next event.</p>
-      <p>The selected solver compares solving pairs of cells separately and jointly when they share a candidate courier. The coordinator prioritizes pairs that improve order coverage, using relative route-cost savings when coverage is equal. Groups are capped at 24 pending orders and 240 candidate routes. Once each courier belongs to one group, the same solver resolves the groups in parallel.</p>
-      <p>The map uses the same blue for every hexagon. It pulses the shading of cells with unassigned pickups at a fixed visual rhythm at every replay speed.</p>
-      <p>For each visit, the simulator takes up to 12 pending orders, starting with ready orders in the active cell and using arrival order within each readiness group. If there is room, it adds orders from adjacent cells using the same priority.</p>
-      <ul>
-        <li><strong>More than five minutes until ready.</strong> Search the pickup cell and ring 1 (six neighboring cells).</li>
-        <li><strong>Five minutes or less until ready.</strong> Include ring 2, which adds twelve cells.</li>
-        <li><strong>Ready with no free courier in range.</strong> If the pickup cell and the first two rings have no free couriers, include ring 3, which adds eighteen cells.</li>
-      </ul>
-      <p>Each search stays inside the active service area. Every order in a grouped route must allow the courier’s starting cell.</p>
+      <p>A <dfn>dispatch pass</dfn> is one attempt to assign pending orders with the couriers currently available. A production deployment could run dispatch at regular intervals. In the simulator, a new order, a shift starting, or a route finishing while its courier is still on duty triggers a pass. The simulator processes events at the current time, repeats passes while they claim orders, then jumps to the next order arrival, shift start, or route finish. Readiness and shift ends are applied when the clock reaches an event time. They do not trigger dispatch on their own.</p>
+      <p>A <dfn>dispatch group</dfn> is a temporary set of pickup cells whose candidate routes will be solved together in this pass. It can contain a single cell. Cells start separately on each pass and can join even if they do not touch. The <dfn>solver</dfn> is the algorithm that chooses which candidate routes to assign.</p>
+      <ol>
+        <li><strong>Generate candidates in parallel.</strong> Visit cells with at least one pending order still within its delivery deadline and at least one free courier in range of the eligible order with the earliest ready time.</li>
+        <li><strong>Measure synergy and build groups.</strong> Compare pairs of cells that share candidate couriers, then join the strongest pairs that fit the group limits.</li>
+        <li><strong>Solve and claim assignments.</strong> Give each courier to one group, solve the groups in parallel, and confirm the selected routes.</li>
+      </ol>
+      <p>One coordinator runs the passes in sequence. Candidate generation, pair comparisons, and final group solves run as separate parallel stages on a pool sized to the smaller of the number of cells and the number of available processors. The coordinator sorts the pair scores and merges groups between the last two stages.</p>
+      <p>The simulation stops dispatching at midnight. Assigned routes may finish later. The benchmark counts assignments made before closing as <em>assigned</em> and orders without an assignment as <em>pending</em>.</p>
     </section>
 
     <section id="routes" aria-labelledby="routes-title">
       <h2 id="routes-title">Candidate routes</h2>
       <ol>
-        <li>Create single-order options. For each anchor order, also shortlist up to four companions whose pickups are within 1.5 km and whose drop-offs are within 2.5 km of the anchor’s corresponding points. These filters use the base grid distance.</li>
-        <li>Try pairs and triples from the shortlist. For each order or group, try couriers in increasing grid distance from their closest pickup, keeping up to six that have a feasible route.</li>
-        <li>Enumerate stop sequences with each pickup before its own drop-off. Reject a sequence if preparation wait exceeds five minutes, drop-off arrival is more than eight minutes after the same courier’s direct-route estimate, or the handoff would finish more than 45 minutes after order arrival. Keep the cheapest valid sequence per courier and order set.</li>
-        <li>Keep single-order routes and, per anchor, up to two pair groups and one triple group. Each retained group contributes up to two courier routes. Groups already retained are deduplicated.</li>
+        <li><strong>Choose orders for the cell’s proposal.</strong> A <dfn>proposal</dfn> is the order batch and list of candidate routes generated by one cell. Take up to 12 pending orders, excluding any already at or past their 45-minute deadline. Take orders from the cell itself first, with ready orders first, then earlier placement time, then lower order ID. Fill remaining slots from adjacent cells using the same sort.</li>
+        <li><strong>Find eligible couriers.</strong> An H3 <dfn>disk</dfn> of radius <var>r</var> contains the pickup cell and cells up to <var>r</var> steps away. Restrict it to the service area. Use radius 1 when the order is more than 300 seconds from readiness. Otherwise use radius 2, expanding to 3 if the order is ready and the radius-2 disk contains no available courier. A courier must be in range of every order on a route.</li>
+        <li><strong>Build order combinations.</strong> Start with every single order. For each order used as an anchor, keep up to four other orders within 1,500 m of its pickup and 2,500 m of its drop-off, ranked by the sum of the two distances. Try pairs and triples that include the anchor. The pair solvers generate only single-order routes.</li>
+        <li><strong>Evaluate routes.</strong> For each combination or individual order, rank eligible couriers by distance to their nearest pickup in the combination, then by courier ID. For each courier, try stop sequences with every pickup before its own drop-off. Keep the sequence with the lowest finish time that passes the timing checks below. Stop looking for couriers after finding six with a valid route.</li>
+        <li><strong>Keep the strongest candidates.</strong> Keep all retained single-order routes. For each multi-order combination, keep up to two courier routes ranked by duration, then courier ID. For each anchor, keep up to two pairs and one triple, ranked by the best route for each combination. Skip order combinations already retained in this proposal. If a proposal exceeds the group’s route cap, keep its first 240 candidates.</li>
       </ol>
-      <p>For example, one candidate can be courier <code>C7</code> with orders <code>O21</code> and <code>O38</code>. Its stops could be <code>pickup O21 → pickup O38 → drop off O21 → drop off O38</code>. If O38 would require a 12-minute wait at pickup, that sequence is discarded. Another stop sequence or courier can still provide a valid candidate.</p>
-      <p>Each solver receives the routes retained for its group. The three pair solvers receive only
-        single-order routes. The grouped solvers can also select routes carrying two or three orders.</p>
     </section>
 
     <section id="cost" aria-labelledby="cost-title">
       <h2 id="cost-title">Distance, timing, and cost</h2>
-      <p>The simulator converts coordinate differences into local east and north distances and projects them onto a rotated Manhattan grid. The base distance is the sum of the absolute offsets along the two grid axes, rounded to the nearest metre. A separate function divides the leg distance by the courier’s speed, applies a seeded traffic delay, and rounds the travel time up to a second. The delay adds 0–10% outside rush hour and 15–40% for legs departing during simulated rush hours (08:00–10:00, 13:00–15:00, and 19:00–22:00). The route direction, departure hour, and simulation seed determine the draw.</p>
+      <p><dfn>Manhattan distance</dfn> adds distances along two perpendicular directions. Barcelona uses a grid rotated by 45° to approximate the street layout. For each leg from one stop to the next, compute east and north offsets in metres from the longitude and latitude differences in degrees.</p>
+      <ul>
+        <li><code>E = 83,600 × Δlongitude</code> and <code>N = 111,320 × Δlatitude</code></li>
+        <li><code>distance = round(|E cos θ + N sin θ| + |N cos θ − E sin θ|)</code>, with <code>cos θ = sin θ = √0.5</code></li>
+        <li><code>travel = ceil(distance × 3.6 / speed × (1 + b / 10,000))</code>, with speed in km/h and travel in seconds</li>
+      </ul>
+      <p>The delay <var>b</var> is measured in basis points, where 100 basis points equal 1%. It ranges from 1,500 to 4,000 during peak departure hours (08:00–10:00, 13:00–15:00, and 19:00–22:00), and from 0 to 1,000 otherwise. The implementation hashes the scenario seed, the two ordered endpoints, and the departure hour, so a leg has the same delay whenever those inputs match. <a href="https://github.com/brayandm/matching-optimization-engine/blob/main/matching-optimization-engine-benchmark/src/main/java/io/github/brayandm/matching/benchmark/BarcelonaRoutes.java">Traffic hash and route search source</a></p>
+      <p>Start the route at the dispatch time <var>t</var>. At each stop, <code>arrival = previous departure + travel</code>. Use the departure time of that leg when looking up its traffic delay.</p>
       <dl class="model-entities">
-        <dt>Pickup preparation wait</dt>
-        <dd><code>max(0, ready time − courier arrival)</code>, checked separately at each pickup.</dd>
-        <dt>Stop departures</dt>
-        <dd>A courier leaves the pickup 35 seconds after both arrival and readiness. A drop-off takes 45 seconds after arrival.</dd>
-        <dt>Candidate cost</dt>
-        <dd>Total seconds from route start to the last drop-off handoff, rounded to whole seconds. This includes travel, preparation wait, pickups, and drop-offs.</dd>
+        <dt>Pickup</dt>
+        <dd><code>wait = max(0, ready − arrival)</code> and <code>departure = max(arrival, ready) + 35</code>. Reject the sequence if wait exceeds 300 seconds at any pickup.</dd>
+        <dt>Drop-off</dt>
+        <dd><code>departure = arrival + 45</code>. Reject if the drop-off arrival is more than 480 seconds later than the arrival on the direct route, or if the departure exceeds <code>placement + 2,700</code>. The <dfn>direct route</dfn> starts with the same courier at time <var>t</var> and visits only that order’s pickup and drop-off, with the same travel, readiness and pickup handoff rules.</dd>
+        <dt>Route cost</dt>
+        <dd><code>C(route) = round(last drop-off departure − t)</code>. It includes travel, preparation wait, and handoffs.</dd>
       </dl>
+    </section>
+
+    <section id="synergy" aria-labelledby="synergy-title">
+      <h2 id="synergy-title">Synergy and grouping</h2>
+      <p><dfn>Synergy</dfn> measures how much better a pair of cells can assign orders together. Index retained routes by courier and the pickup cells of their orders. Consider a pair when both cells produced a proposal and the same courier appears against both cells. Skip a pair whose combined proposal counts already exceed either group limit.</p>
+      <ol>
+        <li><strong>Build the joint candidate list.</strong> Take the union of the two proposals’ retained routes, counting equal routes once. Keep only routes whose pickups all belong to the two cells.</li>
+        <li><strong>Solve separately.</strong> From the joint list, give each cell only the routes whose pickups are entirely inside it. Give each courier to one cell for these two solves. Choose the cell where one route can serve the most orders, then lower physical route cost per order, then the first cell in ascending H3 ID order. Add the two results to obtain <code>N_sep</code>, the number of assigned orders, and <code>C_sep</code>, the sum of their route costs.</li>
+        <li><strong>Solve together.</strong> Give the solver the joint candidate list and record <code>N_joint</code> and <code>C_joint</code>. All three solves use the selected algorithm and the objectives of maximizing coverage, then minimizing physical route cost where supported. Order priority is canceled out for these trial solves. A trial never consumes an assignment. A pair receives no score if any solve fails to prove optimality. An empty candidate list gives zero orders and zero cost.</li>
+      </ol>
+      <p><dfn>Coverage</dfn> is the number of orders assigned. Let <var>U</var> be the number of distinct orders in the joint candidate list. Each pair gets the ordered score <code>(coverage gain, cost gain)</code>. Compare the first number before the second.</p>
+      <ul>
+        <li><code>N_joint &lt; N_sep → (0, 0)</code></li>
+        <li><code>N_joint = N_sep</code> and <code>C_joint &lt; C_sep → (0, (C_sep − C_joint) / C_sep)</code>. Otherwise the score at equal coverage is <code>(0, 0)</code>.</li>
+        <li><code>N_joint &gt; N_sep → ((N_joint − N_sep) / U, 0)</code> with <code>measured</code>, the mode used for the published recordings. In the <code>measured-binary</code> experiment, the score is <code>(1, 0)</code> for every increase in coverage.</li>
+      </ul>
+      <p>For example, if two couriers separately serve two orders in 30 minutes total and one courier jointly serves the same two in 24 minutes, both modes score the pair <code>(0, 0.20)</code>. If the joint solve serves three orders and the joint list contains routes for five distinct orders, the measured score is <code>(0.20, 0)</code> and the binary score is <code>(1, 0)</code>. Hopcroft–Karp optimizes coverage alone and always reports zero cost for these comparisons.</p>
+      <p>Sort positive scores from highest to lowest, breaking ties by the pair’s lower H3 ID and then its higher H3 ID, both ascending. Start with one group per cell. For each pair, join its current groups if they are different and the sum of their proposal counts is at most 24 orders and 240 candidate routes. An order or route that appears in two proposals counts twice toward these limits. If A joins B first and B is later paired with C, test the combined size of A, B and C. The implementation tracks these merges with a <dfn>disjoint set</dfn>, a data structure that records which group each cell belongs to.</p>
     </section>
 
     <section id="selection" aria-labelledby="selection-title">
       <h2 id="selection-title">Selection and claims</h2>
-      <p>All solvers maximize the number of assigned orders. Hungarian, min-cost max-flow, SCIP, CP-SAT,
-        and HiGHS then minimize route cost adjusted by order priority. Each order gets one second of
-        priority per second relative to a later arrival and an extra 5,000 seconds once ready. The
-        Example uses the selected algorithm for synergy and final assignment. Solver calls have a 100 ms limit.
-        Batches without feasible route candidates skip the solver.</p>
-      <p>A courier can have routes in several groups. The coordinator keeps the courier in the group where a single route can serve the most orders, using cost per order to break ties. Each group solves in parallel with a separate set of orders and couriers. The coordinator then claims the selected routes and removes their orders from the queues. The courier re-enters the index at the last drop-off if the shift is still active, and can finish an already assigned route after shift end.</p>
+      <p>Within each group, collect routes proposed by its cells whose pickups all belong to that group, and count equal routes once. If a courier has routes in several groups, keep their routes in the group where a single route serves the most orders. Break ties by lower physical route cost per order, then by the lowest H3 cell ID among those groups. This gives each courier to at most one final solve.</p>
+      <p>For each remaining route <var>r</var>, let <code>x[r]</code> be 1 when it is selected and 0 otherwise, and let <code>O[r]</code> be its order set. The solver enforces <code>sum(x[r] for routes using c) ≤ 1</code> for every courier <var>c</var>, and <code>sum(x[r] for routes containing o) ≤ 1</code> for every order <var>o</var>.</p>
+      <ul>
+        <li>First maximize <code>sum(|O[r]| × x[r])</code>.</li>
+        <li>Among assignments with the same coverage, minimize <code>sum((C(r) − sum(P(o, t) for o in O[r])) × x[r])</code>.</li>
+        <li><code>P(o, t) = 86,400 − placement(o) + 5,000 × I(ready(o) ≤ t)</code>. Here <code>I(condition)</code> is 1 when the condition is true and 0 otherwise.</li>
+      </ul>
+      <p>Hopcroft–Karp uses only the first objective. Hungarian and min-cost max-flow also minimize cost and use single-order routes. SCIP, CP-SAT, and HiGHS accept multi-order routes. With CP-SAT, the solver first maximizes coverage, then fixes the proven coverage optimum and minimizes cost within the same 100 ms call budget. Final solves can use a feasible result if there is one when the time budget runs out. Groups with no remaining candidates skip the solver.</p>
+      <p>A <dfn>claim</dfn> reserves the courier and every order on a selected route together. The coordinator attempts each claim after the group solves return, removes successfully claimed orders from the waiting lists, and marks the corresponding courier busy. After the last drop-off, the courier is available at that location if their shift is still active. Couriers can finish a route already underway when their shift ends.</p>
     </section>
     <section id="scaling" aria-labelledby="scaling-title">
-      <h2 id="scaling-title">Scaling across zones</h2>
-      <p>The engine supports concurrent access. Workers can solve overlapping batches in parallel, including where courier searches cross zone boundaries. An atomic claim confirms the courier and all orders in the route together. In this unit-capacity model, only one of two competing claims can succeed when they share a courier or an order.</p>
-      <p>The <a href="../#barcelona-benchmark">Barcelona benchmark</a> compares all six solvers
-        at 600, 700 and 800 courier shifts on the same 12,000 orders. Each solver computes
-        both synergy and final assignments. The <a href="./">Example</a> replays those runs.
-        Dispatch closes at midnight, and assigned routes may finish later.</p>
+      <h2 id="scaling-title">Scaling across geographic areas</h2>
+      <p>Separate orders and couriers into geographic areas, such as cities or regions. Each area runs dispatch independently, grouping hexagons and assigning routes within its service area.</p>
+      <p>On one server, each area can run on a separate thread. Across servers, each server runs its own matching engine instance and holds the orders and couriers for the areas it handles.</p>
+      <p>Within an area, the engine can solve several sets of candidate routes at once, even when their courier searches overlap. A claim is <dfn>atomic</dfn>, meaning it reserves the courier and all orders on a route together or leaves them all as they were. If two routes try to claim the same available courier or pending order, at most one claim can succeed.</p>
+    </section>
+    <section id="reproduce" aria-labelledby="reproduce-title">
+      <h2 id="reproduce-title">Reproduce the run</h2>
+      <p>Use Java 21 or newer. From the repository root, run the two modes sequentially with the same scenario. Each command writes a compressed JSON recording containing the orders, routes, assignments, and timing. <code>wallSeconds</code> measures elapsed simulation time. <code>solverSeconds</code> adds the time of matching calls, including parallel calls, so it can exceed elapsed time. The 100 ms limit is based on actual execution time, so solver results and timings can vary by machine and load.</p>
+      <pre><code>for mode in measured measured-binary; do
+  ./gradlew :matching-optimization-engine-benchmark:barcelonaDay \
+    --args="--solver=CP_SAT --orders=12000 --couriers=800 --seed=4271 \
+    --pickup-wait-seconds=300 --require-on-time=true --limit-ms=100 \
+    --group-orders=24 --group-routes=240 --synergy=$mode \
+    --output=/tmp/barcelona-$mode.json.gz"
+done</code></pre>
+      <p><a href="https://github.com/brayandm/matching-optimization-engine/blob/main/matching-optimization-engine-benchmark/src/main/java/io/github/brayandm/matching/benchmark/BarcelonaDay.java">Scenario and dispatch source</a> · <a href="https://github.com/brayandm/matching-optimization-engine/blob/main/matching-optimization-engine-benchmark/src/main/java/io/github/brayandm/matching/benchmark/BarcelonaGrouping.java">Grouping and scoring source</a> · <a href="https://github.com/brayandm/matching-optimization-engine/blob/main/matching-optimization-engine-benchmark/src/main/java/io/github/brayandm/matching/benchmark/BarcelonaMap.java">Cell and location sampling source</a></p>
     </section>
   </main>
 </body>

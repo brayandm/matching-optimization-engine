@@ -114,6 +114,7 @@
 .model h2 { margin: 0 0 .45rem; line-height: 1.25; }
 .model p { margin: .55rem 0 .85rem; }
 .model code { overflow-wrap: anywhere; }
+.model pre { overflow-x: auto; }
 .model-entities { margin-block: .8rem; }
 .model-entities dt { font-weight: 700; }
 .model-entities dd { margin: .1rem 0 .65rem; }

@@ -742,8 +742,11 @@ final class BarcelonaDay {
     if (!a.optimal() || !b.optimal() || !merged.optimal()) return BarcelonaGrouping.Gain.NONE;
     int orderCount =
         (int) joint.stream().flatMap(route -> route.orders().stream()).distinct().count();
-    return BarcelonaGrouping.Gain.from(
+    var gain = BarcelonaGrouping.Gain.from(
         orderCount, a.orders() + b.orders(), a.cost() + b.cost(), merged.orders(), merged.cost());
+    return config.grouping().synergy() == BarcelonaGrouping.Synergy.MEASURED_BINARY
+        ? gain.withBinaryCoverage()
+        : gain;
   }
 
   private RouteMeasure measureRoutes(List<Route> candidates) {

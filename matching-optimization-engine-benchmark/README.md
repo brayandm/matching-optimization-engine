@@ -157,6 +157,10 @@ split reference. For pairs with no coverage difference, it uses the
 fraction of total route time saved. A probe that reaches its time limit
 without proving optimality contributes no score.
 
+`--synergy=measured-binary` gives every pair that covers more orders
+together the same top score. With equal coverage, the score is the
+fraction of total route time saved. Covering fewer orders yields zero.
+
 In the earlier experiment (`--synergy=cp_sat --solver=CP_SAT`), final groups
 could share couriers. After the parallel solves,
 the coordinator consumes the selected routes one at a time in group order.

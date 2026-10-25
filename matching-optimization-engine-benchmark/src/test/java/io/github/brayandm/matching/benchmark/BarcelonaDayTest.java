@@ -118,6 +118,21 @@ class BarcelonaDayTest {
   }
 
   @Test
+  void binarySynergyTreatsAllCoverageGainsEqually() {
+    var coverageGain = new BarcelonaGrouping.Gain(1, 0);
+    var costGain = new BarcelonaGrouping.Gain(0, 0.20);
+    assertEquals(coverageGain, BarcelonaGrouping.Gain.from(4, 2, 100, 3, 120).withBinaryCoverage());
+    assertEquals(coverageGain, BarcelonaGrouping.Gain.from(4, 2, 100, 4, 110).withBinaryCoverage());
+    assertEquals(costGain, BarcelonaGrouping.Gain.from(4, 2, 100, 2, 80).withBinaryCoverage());
+    assertEquals(
+        BarcelonaGrouping.Gain.NONE,
+        BarcelonaGrouping.Gain.from(4, 2, 100, 1, 60).withBinaryCoverage());
+    assertEquals(
+        BarcelonaGrouping.Gain.NONE,
+        BarcelonaGrouping.Gain.from(4, 2, 100, 2, 100).withBinaryCoverage());
+  }
+
+  @Test
   void measuredDispatchRecordsManualConflictsWithoutDoubleAssignments() throws Exception {
     var config =
         BarcelonaDay.Config.parse(

@@ -1,6 +1,7 @@
-"""Publish the separate regional pair and MIP scale results."""
+"""Render the published Barcelona benchmark and shared regional report charts."""
 
 import csv
+import sys
 import shutil
 from hashlib import sha256
 from html import escape
@@ -52,7 +53,7 @@ def chart_label(value, unit, approximate=True):
     return f"{prefix}{whole_seconds} s"
 
 
-def render_chart(rows, key, title, explanation, unit, chart_type, divisor=1):
+def render_chart(rows, key, title, explanation, unit, chart_type, divisor=1, *, axis_limit=None, heading="h3"):
     values = [
         (escape(SOLVER_NAMES[row["solver"]]), float(row[key]) / divisor if row[key] else None)
         for row in rows
@@ -60,7 +61,7 @@ def render_chart(rows, key, title, explanation, unit, chart_type, divisor=1):
     measured = [value for _, value in values if value is not None]
     peak = max(measured, default=0)
     magnitude = 10 ** floor(log10(peak)) if peak else 1
-    limit = ceil(peak / magnitude) * magnitude if peak else 1
+    limit = axis_limit or (ceil(peak / magnitude) * magnitude if peak else 1)
     minimum = min(measured, default=0)
     leaders = " and ".join(solver for solver, value in values if value == minimum)
     compact = chart_label(minimum, unit)
@@ -86,7 +87,7 @@ def render_chart(rows, key, title, explanation, unit, chart_type, divisor=1):
     return f"""
       <figure class="benchmark-chart chart-{chart_type}{' chart-lollipop' if key == 'last_delivery_s' else ''}">
         <figcaption>
-          <h3>{title}</h3>
+          <{heading}>{title}</{heading}>
           <p>{explanation}</p>
         </figcaption>
         <ul class="chart-rows">
@@ -780,65 +781,43 @@ def render_published_fleet():
     return sweep, paths.values(), results[8000, "mip"]
 
 
-def main():
-    benchmark_index = (SITE / "index.html").read_text(encoding="utf-8")
-    header = next(line for line in benchmark_index.splitlines() if 'data-site-page="benchmarks"' in line)
-    pair_rows = read_suite("pairs.csv", 3)
-    mip_rows = read_suite("mip.csv", 3)
-    rows = pair_rows + mip_rows
-    assert_same_input(rows)
-    workload = rows[0]
-    controlled = render_controlled_study()
-    candidate_study = render_candidate_study()
-    service_study = render_service_study()
-    fleet_sweep, fleet_files, reference_grouped = render_published_fleet()
-    comparison = render_comparison(pair_rows, mip_rows, render_solver_recommendation(reference_grouped))
-    pairs = render_suite(
-        pair_rows, "pairs.csv", "Simple pair assignments",
-        "One courier serves one order per route. Hopcroft–Karp optimizes coverage. "
-        "Hungarian and min-cost max-flow break coverage ties using route duration adjusted by order priority.",
-    )
-    mip = render_suite(
-        mip_rows, "mip.csv", "Grouped MIP assignments",
-        "SCIP, CP-SAT, and HiGHS receive routes with up to three orders per courier. "
-        "All three maximize order coverage, then minimize route cost adjusted by order priority.",
-    )
-    digest = sha256()
-    for name in ("scale-pairs.csv", "scale-mip.csv", "study-1.csv", "study-2.csv",
-                 "study-3.csv", "candidate-coverage.csv", SERVICE_CSV, *fleet_files):
-        digest.update((SITE / name).read_bytes())
+def refresh_example(directory, results):
+    from regional_sweep import render_benchmark
+
+    filename = "example-benchmark.csv"
+    index = directory / "index.html"
+    header = next(line for line in index.read_text(encoding="utf-8").splitlines()
+                  if line.lstrip().startswith('<header class="product-header"'))
+    with results.open(encoding="utf-8", newline="") as source:
+        rows = list(csv.DictReader(source))
+    example = render_benchmark(int(rows[0]["orders"]), rows, 1, filename)
+    digest = sha256(results.read_bytes()).hexdigest()
+    shutil.copyfile(results, directory / filename)
     html = f"""<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="benchmark-data-sha256" content="{digest.hexdigest()}">
-  <title>Matching at scale · Matching Optimization Engine</title>
+  <meta name="benchmark-data-sha256" content="{digest}">
+  <title>Benchmarks · Matching Optimization Engine</title>
   <link rel="stylesheet" href="../style.css">
   <link rel="stylesheet" href="../site-nav.css">
 </head>
 <body>
 {header}
   <main class="container benchmark-results">
-    <h1 class="page-title">Matching at scale</h1>
-    <p class="study-question">How do six solvers handle the same demand with 6,000, 7,000 and 8,000 courier shifts?</p>
-    <p>The fleet comparison covers 18 full-day runs across 271 H3 cells. Select a fleet to compare all
-      six solvers.</p>
-    <nav class="study-links" aria-label="Study sections">
-      <a href="#fleet-sweep">Fleet comparison</a>
-      <a href="#service-study">Delivery ETA study</a><a href="#pairs">5,000-shift pairs</a>
-      <a href="#mip">5,000-shift grouped MIP</a><a href="#controlled">Controlled study</a>
-      <a href="#candidate-study">Candidate sensitivity</a>
-      <a href="#comparison">5,000-shift comparison</a><a href="#conclusion">5,000-shift conclusion</a>
-    </nav>
-{fleet_sweep}
-{service_study}{pairs}{mip}{controlled}{candidate_study}{comparison}
+    <h1 class="page-title">Benchmarks</h1>
+    <p>Explore the delivery routes and timings for these runs in the <a href="replay/">Example</a>.</p>
+    {example}
   </main>
 </body>
 </html>
 """
-    (SITE / "index.html").write_text(html, encoding="utf-8")
+    index.write_text(html, encoding="utf-8")
 
 
 if __name__ == "__main__":
-    main()
+    if len(sys.argv) == 4 and sys.argv[1] == "--refresh-example":
+        refresh_example(Path(sys.argv[2]), Path(sys.argv[3]))
+    else:
+        refresh_example(SITE, MODULE / "build/reports/example-benchmark/results.csv")

@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Replay a full day of deliveries in Barcelona with H3 dispatch territories and routes carrying up to three orders.">
-  <title>Barcelona example · Matching Optimization Engine</title>
+  <meta name="description" content="Compare matching algorithms and fleet sizes over a full delivery day in Barcelona.">
+  <title>Example · Matching Optimization Engine</title>
   <link rel="stylesheet" href="vendor/leaflet.css">
   <link rel="stylesheet" href="replay.css">
   <link rel="stylesheet" href="barcelona.css">
@@ -13,12 +13,30 @@
   <link rel="stylesheet" href="../../site-nav.css">
 </head>
 <body>
-  <header class="product-header" data-site-page="replay"><div class="product-header__inner"><a class="product-header__brand" href="../../">Matching Optimization Engine</a><nav class="product-header__menu" aria-label="Documentation"><a href="../../">Home</a><a href="../../benchmarks/replay/model.html">Delivery model</a><a href="../../benchmarks/replay/" aria-current="page">Barcelona example</a><a href="../../benchmarks/">Benchmarks</a><a href="../../api/">Java API</a><a href="https://github.com/brayandm/matching-optimization-engine">GitHub</a></nav></div></header>
+  <header class="product-header" data-site-page="replay"><div class="product-header__inner"><a class="product-header__brand" href="../../">Matching Optimization Engine</a><nav class="product-header__menu" aria-label="Documentation"><a href="../../">Home</a><a href="../../benchmarks/replay/model.html">Delivery model</a><a href="../../benchmarks/replay/" aria-current="page">Example</a><a href="../../benchmarks/">Benchmarks</a><a href="../../api/">Java API</a><a href="https://github.com/brayandm/matching-optimization-engine">GitHub</a></nav></div></header>
   <main>
     <section class="intro">
       <div>
-        <h1 class="page-title">Barcelona example</h1>
+        <h1 class="page-title">Example</h1>
         <p>New assignments show numbered stops for seven real seconds, then fade over the next seven. A faint line marks routes still in progress. Select a courier on route or either point of an assigned order to see the full route.</p>
+        <div class="scenario" role="group" aria-label="Example configuration">
+          <label for="scenario-solver">Algorithm</label>
+          <select id="scenario-solver" name="solver">
+            <option value="hopcroft-karp">Hopcroft–Karp</option>
+            <option value="hungarian">Hungarian</option>
+            <option value="min-cost-max-flow">Min-cost max-flow</option>
+            <option value="scip">SCIP</option>
+            <option value="cp-sat" selected>CP-SAT</option>
+            <option value="highs">HiGHS</option>
+          </select>
+          <label for="scenario-couriers">Courier shifts</label>
+          <select id="scenario-couriers" name="couriers">
+            <option value="600">600</option>
+            <option value="700">700</option>
+            <option value="800" selected>800</option>
+          </select>
+        </div>
+        <p id="historical-recording" role="status" hidden>Showing an earlier CP-SAT recording with 800 couriers. The latest benchmark recording is unavailable.</p>
       </div>
     </section>
     <section class="workspace" id="workspace" aria-busy="true">
@@ -33,7 +51,7 @@
             <div><dt>Free couriers</dt><dd id="free-count">—</dd></div>
             <div><dt>Couriers on route</dt><dd id="on-route-count">—</dd></div>
           </dl>
-          <h2 id="latency-title">Order timings · All workers</h2>
+          <h2 id="latency-title">Order timings · Barcelona</h2>
           <table class="timings" aria-describedby="timing-note">
             <thead>
               <tr>
@@ -55,7 +73,7 @@
           <p id="timing-note">Ready-to-assigned counts 0 s when the order already had a courier when it became ready.</p>
         </section>
         <section>
-          <h2>Dispatch workers</h2>
+          <h2 id="dispatch-title">City dispatch</h2>
           <ul id="workers" class="workers"></ul>
           <p id="worker-info">Choose a territory to inspect the worker’s latest pickup-cell check.</p>
           <p id="dispatch-cadence"></p>
@@ -77,11 +95,11 @@
           </div>
         </div>
         <div class="map-area">
-          <div id="map" aria-label="Barcelona dispatch territories and courier routes" inert></div>
+          <div id="map" aria-label="Barcelona pickup hexagons and courier routes"></div>
           <div id="load-status">
             <div>
               <p id="load-message" role="status">Loading the Barcelona day…</p>
-              <button type="button" class="secondary" id="reload-replay" hidden>Reload replay</button>
+              <button type="button" class="secondary" id="reload-replay" hidden>Retry recording</button>
             </div>
           </div>
         </div>
@@ -128,7 +146,7 @@
     <footer id="run-notes">
       <span id="recording"></span>
       <span>Distances use geographic coordinates. Travel times include simulated traffic. Couriers finish active routes after shift end.</span>
-      <a href="barcelona.json" download>Recording JSON</a>
+      <a id="recording-download" download hidden>Download recording (.json.gz)</a>
       <a href="https://esa-worldcover.org/en/data-access">Urban coverage · ESA WorldCover 2021</a>
       <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>
     </footer>

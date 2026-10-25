@@ -1,7 +1,7 @@
 "use strict";
 
 const $ = (id) => document.getElementById(id);
-const WORKER_COLORS = ["#9f3f53", "#225eaa", "#9d6415", "#6846a4", "#237f72", "#b24515", "#4d6f20", "#995284"];
+const CELL_COLOR = "#225eaa";
 const ROUTE_COLORS = [
   "#154d9c", "#086c62", "#653aa3", "#962d5a", "#9a4612",
   "#17627c", "#4c641d", "#a1323b", "#4949a0", "#68502d",
@@ -18,10 +18,6 @@ const arrowFill = new Path2D("M -7.34 -8.6 L 2.46 0 -7.34 8.6 -8.74 5.8 -2.58 0 
 const STREET_GRID_ANGLE = Math.PI / 4;
 const STREET_GRID_COS = Math.cos(STREET_GRID_ANGLE);
 const STREET_GRID_SIN = Math.sin(STREET_GRID_ANGLE);
-
-function workerColor(id) {
-  return WORKER_COLORS[id] ?? `hsl(${(id * 137.508) % 360} 65% 35%)`;
-}
 
 function routeColor(id) {
   // Mix the route ID so consecutive assignments don't follow the palette order.
@@ -110,13 +106,47 @@ function orderTimings(events, count) {
     seconds[count - 1]].map(durationLabel)];
 }
 
-function startDay(data) {
-  if (![7, 8, 9].includes(data.version) || !data.territories.length ||
-      data.territories.some(({children}) => children?.length !== 7)) {
-    throw new Error("Unsupported or empty Barcelona recording");
-  }
-  const workerCount = data.territories.length;
+function createMap() {
   const map = L.map("map", { preferCanvas: true, minZoom: 9, maxZoom: 19, zoomSnap: .25, zoomControl: false, trackResize: false });
+  L.control.zoom({ position: "topright" }).addTo(map);
+  $("basemap-status").hidden = true;
+  const tiles = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxNativeZoom: 19, maxZoom: 19, referrerPolicy: "strict-origin-when-cross-origin",
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+  });
+  let tilesLoaded = 0;
+  tiles.on("loading", () => { tilesLoaded = 0; });
+  tiles.on("tileload", () => {
+    tilesLoaded++;
+    $("basemap-status").hidden = true;
+  });
+  tiles.on("load", () => {
+    $("basemap-status").hidden = tilesLoaded > 0 || !$("basemap").checked;
+  });
+  if ($("basemap").checked) tiles.addTo(map);
+  return { map, tiles };
+}
+
+function startDay(data, signal) {
+  const workerCount = data.territories.length;
+  const grouped = Boolean(data.grouping);
+  const { map, tiles } = createMap();
+  const listen = (element, type, callback, options) =>
+    element.addEventListener(type, callback, { ...options, signal });
+  let animationFrame;
+  const resizeObserver = new ResizeObserver(() => {
+    map.invalidateSize({ pan: false, debounceMoveend: true });
+  });
+  signal.addEventListener("abort", () => {
+    cancelAnimationFrame(animationFrame);
+    resizeObserver.disconnect();
+    map.off("moveend", onMoveEnd);
+    map.remove();
+  }, { once: true });
+  $("territory").length = 1;
+  $("territory").value = "all";
+  $("territory").closest("label").hidden = grouped;
+  $("workers").replaceChildren();
   const RouteArrow = L.Marker.extend({
     update() {
       L.Marker.prototype.update.call(this);
@@ -133,23 +163,8 @@ function startDay(data) {
       return this;
     },
   });
-  L.control.zoom({ position: "topright" }).addTo(map);
-  const tiles = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-    maxNativeZoom: 19, maxZoom: 19, referrerPolicy: "strict-origin-when-cross-origin",
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-  });
-  let tilesLoaded = 0;
-  tiles.on("loading", () => { tilesLoaded = 0; });
-  tiles.on("tileload", () => {
-    tilesLoaded++;
-    $("basemap-status").hidden = true;
-  });
-  tiles.on("load", () => {
-    $("basemap-status").hidden = tilesLoaded > 0 || !$("basemap").checked;
-  });
-  tiles.addTo(map);
   for (const [pane, z] of [
-    ["territories", 410], ["cells", 420], ["assignments", 425],
+    ["cells", 420], ["assignments", 425],
     ["points", 430], ["assignment-details", 435], ["journeys", 440], ["journey-arrows", 442],
     ["selected-courier", 445], ["journey-stops", 450],
   ]) {
@@ -181,6 +196,7 @@ function startDay(data) {
   const workerBounds = new Map();
   const buttons = new Map();
   const perWorker = Array.from({length: workerCount}, () => []);
+  const cityDispatches = [];
   const pickupCells = new Map();
   const perCourier = Array.from({length: data.couriers.length}, () => []);
   const assignment = new Map();
@@ -203,7 +219,8 @@ function startDay(data) {
       const [at, , worker, cell, , expandedOrders, outerRingOrders] = entry;
       dispatch = { at, worker, cell, expandedOrders, outerRingOrders, status: "NO_NEARBY_COURIER" };
     }
-    perWorker[dispatch.worker].push(dispatch);
+    if (grouped) cityDispatches.push(dispatch);
+    else perWorker[dispatch.worker].push(dispatch);
   }
   data.routes.forEach((route, id) => {
     perCourier[route.courier].push(route);
@@ -240,16 +257,11 @@ function startDay(data) {
   let drawn = 0;
   const allBounds = L.latLngBounds([]);
   for (const territory of data.territories) {
-    const color = workerColor(territory.id);
-    const polygon = L.polygon(territory.polygons, { pane: "territories", color, weight: 2,
-      opacity: .76, fillColor: color, fillOpacity: .14, smoothFactor: 0 }).addTo(map);
-    polygon.bindTooltip(`Worker ${territory.id + 1} · ${territory.name}`);
-    polygon.on("click", () => selectTerritory(territory.id));
-    const bounds = polygon.getBounds();
+    const bounds = L.latLngBounds([]);
     for (const id of territory.children) {
       const child = L.polygon(cells.get(id).boundary.map(latLng), {
-        renderer: cellRenderer, color, weight: 1.4, opacity: .64, dashArray: "4 4",
-        fillOpacity: 0, interactive: false,
+        renderer: cellRenderer, color: CELL_COLOR, weight: 1, opacity: .58,
+        fillColor: CELL_COLOR, fillOpacity: .12, interactive: false,
       }).addTo(map);
       // Orders store numeric cell IDs, while territory children use the same IDs in hexadecimal.
       pickupCells.set(Number.parseInt(id, 16), child);
@@ -257,13 +269,14 @@ function startDay(data) {
     }
     workerBounds.set(territory.id, bounds);
     allBounds.extend(bounds);
+    if (grouped) continue;
     $("territory").add(new Option(`Worker ${territory.id + 1} · ${territory.name}`, territory.id));
 
     const item = document.createElement("li");
     const button = document.createElement("button");
     button.type = "button";
     button.className = "worker-button";
-    button.style.setProperty("--territory", color);
+    button.style.setProperty("--territory", CELL_COLOR);
     const title = document.createElement("strong");
     const detail = document.createElement("small");
     setText(title, territory.name);
@@ -272,6 +285,13 @@ function startDay(data) {
     item.append(button);
     $("workers").append(item);
     buttons.set(territory.id, { button, detail });
+  }
+
+  if (grouped) {
+    setText($("fit-city"), "Fit city");
+    setText($("dispatch-title"), "City dispatch");
+  } else {
+    setText($("dispatch-title"), "Dispatch workers");
   }
 
   function fit() {
@@ -318,7 +338,10 @@ function startDay(data) {
       if (order.appears > time) continue;
       const route = assignment.get(order.id);
       const assigned = route && route.started <= time;
-      if (!assigned) unassignedByZone[order.zone]++;
+      if (!assigned) {
+        unassignedByZone[order.zone]++;
+        unassignedPickupCells.add(order.cell);
+      }
       if (!selectedTerritory(order.zone)) continue;
       if (deliveredAt.get(order.id) <= time) {
         counts.delivered++;
@@ -328,7 +351,6 @@ function startDay(data) {
       let pickupPhase, pickupColor;
       if (!assigned) {
         counts.unassigned++;
-        unassignedPickupCells.add(order.cell);
         pickupPhase = "Unassigned";
         pickupColor = "#657382";
       } else if (pickedUp) {
@@ -408,7 +430,7 @@ function startDay(data) {
     const key = `${state.territory}:${counts.join(":")}`;
     if (key === timingKey) return;
     timingKey = key;
-    setText($("latency-title"), `Order timings · ${state.territory === null ? "All workers" : data.territories[state.territory].name}`);
+    setText($("latency-title"), `Order timings · ${state.territory === null ? "Barcelona" : data.territories[state.territory].name}`);
     timingMetrics.forEach((metric, index) => {
       orderTimings(scope[metric], counts[index]).forEach((value, i) => setText(timingCells[metric][i], value));
     });
@@ -417,6 +439,13 @@ function startDay(data) {
   function renderDispatch() {
     if (state.time >= 86400) {
       setText($("worker-info"), "Dispatch closed at midnight.");
+      return;
+    }
+    if (grouped) {
+      const latest = cityDispatches[lastAt(cityDispatches, state.time, "at")];
+      setText($("worker-info"), latest
+        ? `Latest pickup-cell check at ${clock(latest.at)}`
+        : "No pickup cells checked yet.");
       return;
     }
     if (state.territory === null) {
@@ -866,25 +895,29 @@ function startDay(data) {
     }
     if (state.playing || routeTraces.size || assignmentsDirty) renderAssignments(now);
     if (state.playing && state.time >= data.duration) setPlaying(false);
-    requestAnimationFrame(animate);
+    animationFrame = requestAnimationFrame(animate);
   }
 
   data.routes.forEach((route, id) => { route.id = id; });
   $("timeline").max = data.duration;
   setText($("dispatch-cadence"), `Shading pulses over cells with unassigned pickups. Courier search expands to ring 2 within ${durationLabel(data.expandBeforeReadySeconds)} of readiness. A ready order can reach ring 3 if nobody is closer.`);
-  const solverLabel = { CP_SAT: "CP-SAT", HIGHS: "HiGHS" }[data.solver] ?? data.solver.replaceAll("_", " ");
+  const solverLabel = $("scenario-solver").selectedOptions[0].textContent;
+  $("pooled-only").disabled = data.maxOrders === 1;
+  if (data.maxOrders === 1) {
+    $("pooled-only").checked = false;
+  }
   setText($("recording"), `${solverLabel} · ${formatNumber.format(data.orders.length)} arrivals · ${formatNumber.format(data.acceptedOrders)} assigned · ${formatNumber.format(data.pendingOrders)} waiting at midnight · ${formatNumber.format(data.couriers.length)} courier shifts`);
-  $("play").addEventListener("click", () => setPlaying(!state.playing));
+  listen($("play"), "click", () => setPlaying(!state.playing));
   const skipButtons = document.querySelectorAll("[data-skip]");
   const skipLength = () => 10 * state.speed;
   for (const button of skipButtons) {
-    button.addEventListener("click", () => {
+    listen(button, "click", () => {
       frame = 0;
       seek(state.time + Number(button.dataset.skip) * skipLength());
       if (state.playing && state.time >= data.duration) setPlaying(false);
     });
   }
-  $("restart").addEventListener("click", () => {
+  listen($("restart"), "click", () => {
     setPlaying(false);
     if (state.route) {
       state.route = null;
@@ -892,7 +925,7 @@ function startDay(data) {
     }
     seek(0);
   });
-  $("timeline").addEventListener("input", (event) => {
+  listen($("timeline"), "input", (event) => {
     setPlaying(false);
     seek(Number(event.target.value));
   });
@@ -910,14 +943,15 @@ function startDay(data) {
       ? "Real time · 1 simulated second per real second"
       : `${durationLabel(state.speed)} simulated per real second`);
   }
-  $("speed").addEventListener("change", updateSpeed);
+  listen($("speed"), "change", updateSpeed);
   updateSpeed();
-  $("territory").addEventListener("change", (event) =>
+  setPlaying(false);
+  listen($("territory"), "change", (event) =>
     selectTerritory(event.target.value === "all" ? null : Number(event.target.value)));
-  $("fit-city").addEventListener("click", () => fit());
-  $("exit-route").addEventListener("click", exitRoute);
-  $("pooled-only").addEventListener("change", renderLog);
-  $("basemap").addEventListener("change", () => {
+  listen($("fit-city"), "click", () => fit());
+  listen($("exit-route"), "click", exitRoute);
+  listen($("pooled-only"), "change", renderLog);
+  listen($("basemap"), "change", () => {
     if ($("basemap").checked) tiles.addTo(map);
     else {
       map.removeLayer(tiles);
@@ -925,15 +959,15 @@ function startDay(data) {
     }
   });
   $("fullscreen").disabled = !document.fullscreenEnabled;
-  $("fullscreen").addEventListener("click", () => {
+  listen($("fullscreen"), "click", () => {
     const transition = document.fullscreenElement ? document.exitFullscreen() : $("workspace").requestFullscreen();
     transition.catch(() => { $("fullscreen").disabled = true; });
   });
-  document.addEventListener("fullscreenchange", () => {
+  listen(document, "fullscreenchange", () => {
     setText($("fullscreen"), document.fullscreenElement ? "Exit full screen" : "Full screen");
   });
   for (const button of document.querySelectorAll("[data-hour]")) {
-    button.addEventListener("click", () => {
+    listen(button, "click", () => {
       setPlaying(false);
       if (state.route) {
         state.route = null;
@@ -942,7 +976,7 @@ function startDay(data) {
       seek(Number(button.dataset.hour) * 3600);
     });
   }
-  document.addEventListener("keydown", (event) => {
+  listen(document, "keydown", (event) => {
     if (event.key === "Escape" && state.route) {
       event.preventDefault();
       exitRoute();
@@ -954,38 +988,140 @@ function startDay(data) {
       setPlaying(!state.playing);
     }
   });
-  map.getContainer().addEventListener("dblclick", (event) => {
+  listen(map.getContainer(), "dblclick", (event) => {
     if (!state.route || event.target.closest(".leaflet-control")) return;
     event.stopPropagation();
     exitRoute();
   }, { capture: true });
-  map.on("moveend", () => {
+  function onMoveEnd() {
     assignmentView = null;
     assignmentsDirty = true;
     renderMap();
-  });
+  }
+  map.on("moveend", onMoveEnd);
   fit();
-  new ResizeObserver(() => {
-    map.invalidateSize({ pan: false, debounceMoveend: true });
-  }).observe($("map"));
+  resizeObserver.observe($("map"));
   renderSelected();
   seek(state.time);
   $("workspace").querySelectorAll("[inert]").forEach((panel) => { panel.inert = false; });
-  $("workspace").setAttribute("aria-busy", "false");
-  $("load-status").hidden = true;
-  requestAnimationFrame(animate);
+  animationFrame = requestAnimationFrame(animate);
 }
 
-$("reload-replay").addEventListener("click", () => location.reload());
-fetch("barcelona.json")
-  .then((response) => {
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    return response.json();
-  })
-  .then(startDay)
-  .catch((error) => {
-    $("workspace").setAttribute("aria-busy", "false");
-    setText($("load-message"), "Could not load the Barcelona recording.");
+const query = new URLSearchParams(location.search);
+for (const name of ["solver", "couriers"]) {
+  const field = $(`scenario-${name}`);
+  const value = query.get(name);
+  if (Array.from(field.options).some((option) => option.value === value)) field.value = value;
+}
+async function loadRecording(solver, couriers, signal) {
+  const file = `${solver}-${couriers}.json.gz`;
+  let recordingPath = `recordings/${file}`;
+  const isDefaultScenario = solver === "cp-sat" && couriers === "800";
+  const localPreview = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname) &&
+    /\/docs\/site\/benchmarks\/replay\/(?:index\.html)?$/.test(location.pathname);
+  if (localPreview) {
+    // A server rooted at the checkout can serve each recording as soon as the benchmark writes it.
+    recordingPath = `../../../../matching-optimization-engine-benchmark/build/example-recordings/${file}`;
+  }
+  const response = await fetch(recordingPath, { signal, cache: localPreview ? "no-store" : "default" });
+  if (response.status === 404 && isDefaultScenario) {
+    const historicalPath = "barcelona.json";
+    const historical = await fetch(historicalPath, { signal });
+    if (!historical.ok) throw new Error(`HTTP ${historical.status}: ${historicalPath}`);
+    return { data: await historical.json(), path: historicalPath, historical: true };
+  }
+  if (!response.ok) throw new Error(`HTTP ${response.status}: ${recordingPath}`);
+
+  const bytes = await response.arrayBuffer();
+  const prefix = new Uint8Array(bytes);
+  // Some hosts serve the file with Content-Encoding and the browser decodes it during fetch.
+  const body = prefix[0] === 0x1f && prefix[1] === 0x8b
+    ? new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip")))
+    : new Response(bytes);
+  return { data: await body.json(), path: recordingPath, historical: false };
+}
+
+function showStreetMap() {
+  const { map } = createMap();
+  map.setView([41.387, 2.17], 12);
+  const resizeObserver = new ResizeObserver(() => map.invalidateSize({ pan: false }));
+  resizeObserver.observe($("map"));
+  return () => {
+    resizeObserver.disconnect();
+    map.remove();
+  };
+}
+
+let removeStreetMap = showStreetMap();
+let activeReplay;
+let pendingRecording;
+
+async function showScenario(updateUrl = true) {
+  pendingRecording?.abort();
+  pendingRecording = new AbortController();
+  const { signal } = pendingRecording;
+  const solver = $("scenario-solver").value;
+  const couriers = $("scenario-couriers").value;
+
+  if (updateUrl) {
+    const url = new URL(location.href);
+    url.searchParams.set("solver", solver);
+    url.searchParams.set("couriers", couriers);
+    history.replaceState(null, "", url);
+  }
+
+  $("workspace").setAttribute("aria-busy", "true");
+  $("reload-replay").hidden = true;
+  $("load-status").hidden = false;
+  setText($("load-message"), "Loading the Barcelona day…");
+
+  try {
+    const { data, path, historical } = await loadRecording(solver, couriers, signal);
+    if (signal.aborted) return;
+    if (![7, 8, 9].includes(data.version) || !data.territories.length ||
+        data.territories.some(({children}) => children?.length !== 7)) {
+      throw new Error("Unsupported or empty Barcelona recording");
+    }
+    if (data.solver !== solver.toUpperCase().replaceAll("-", "_") ||
+        data.couriers.length !== Number(couriers)) {
+      throw new Error("Recording does not match the selected scenario");
+    }
+    removeStreetMap?.();
+    removeStreetMap = undefined;
+    activeReplay?.abort();
+    activeReplay = undefined;
+    const replay = new AbortController();
+    try {
+      startDay(data, replay.signal);
+    } catch (error) {
+      replay.abort();
+      removeStreetMap = showStreetMap();
+      for (const panel of $("workspace").querySelectorAll(".map-toolbar, .playback, .inspector")) {
+        panel.inert = true;
+      }
+      $("recording-download").hidden = true;
+      $("historical-recording").hidden = true;
+      throw error;
+    }
+    activeReplay = replay;
+    $("recording-download").href = path;
+    $("recording-download").hidden = false;
+    $("historical-recording").hidden = !historical;
+    $("load-status").hidden = true;
+  } catch (error) {
+    if (signal.aborted) return;
+    setText($("load-message"), activeReplay
+      ? "Could not load this recording. The previous replay is still available."
+      : "Could not load this recording. The street map is still available.");
     $("reload-replay").hidden = false;
     console.error(error);
-  });
+  } finally {
+    if (!signal.aborted) $("workspace").setAttribute("aria-busy", "false");
+  }
+}
+
+for (const name of ["solver", "couriers"]) {
+  $(`scenario-${name}`).addEventListener("change", () => showScenario());
+}
+$("reload-replay").addEventListener("click", () => showScenario(false));
+showScenario(false);

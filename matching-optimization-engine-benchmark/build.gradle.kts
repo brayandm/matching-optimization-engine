@@ -81,32 +81,60 @@ tasks.register<JavaExec>("courierReplay") {
 }
 
 
-tasks.register<JavaExec>("barcelonaDay") {
+listOf("example", "barcelonaDay").forEach { taskName ->
+    tasks.register<JavaExec>(taskName) {
+        group = "verification"
+        description = "Records a delivery day for the interactive example."
+        dependsOn(tasks.classes)
+        javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
+        classpath = sourceSets.main.get().runtimeClasspath
+        mainClass.set("io.github.brayandm.matching.benchmark.BarcelonaDay")
+        maxHeapSize = "2g"
+        workingDir = projectDir
+    }
+}
+
+val exampleRecordings = layout.buildDirectory.dir("example-recordings")
+val exampleResults = layout.buildDirectory.file("reports/example-benchmark/results.csv")
+
+tasks.register<JavaExec>("exampleBenchmark") {
     group = "verification"
-    description = "Simulates a Barcelona dispatch day with eight workers and pooled deliveries."
+    description = "Benchmarks all six solvers and records the same runs for Example."
+    outputs.dir(exampleRecordings)
+    outputs.file(exampleResults)
     dependsOn(tasks.classes)
     javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
     classpath = sourceSets.main.get().runtimeClasspath
-    mainClass.set("io.github.brayandm.matching.benchmark.BarcelonaDay")
-    maxHeapSize = "2g"
-    workingDir = projectDir
+    mainClass.set("io.github.brayandm.matching.benchmark.BarcelonaExample")
+    args("benchmark", exampleResults.get().asFile.absolutePath, exampleRecordings.get().asFile.absolutePath)
+    maxHeapSize = providers.gradleProperty("courierHeap").orElse("3g").get()
+}
+
+tasks.register("exampleRecordings") {
+    group = "documentation"
+    description = "Produces the benchmark results and Example recordings together."
+    dependsOn("exampleBenchmark")
 }
 
 mapOf("Pairs" to "pairs", "Mip" to "mip").forEach { (suffix, suite) ->
     tasks.register<JavaExec>("regionalScale$suffix") {
         group = "verification"
-        description = "Benchmarks $suite matching over a seeded regional delivery day."
+        description = "Benchmarks ${suite} matching on the example workload and records those runs for Example."
         dependsOn(tasks.classes)
         javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
         classpath = sourceSets.main.get().runtimeClasspath
-        mainClass.set("io.github.brayandm.matching.benchmark.RegionalScaleBenchmark")
+        mainClass.set("io.github.brayandm.matching.benchmark.BarcelonaExample")
+        val orders = providers.gradleProperty("scaleOrders").orElse("12000").get()
+        val recordings = if (orders == "12000") exampleRecordings else layout.buildDirectory.dir("example-recordings-$orders")
         args(
+            "benchmark",
+            layout.buildDirectory.file("reports/example-benchmark/$suite.csv").get().asFile.absolutePath,
+            recordings.get().asFile.absolutePath,
+            orders,
+            providers.gradleProperty("scaleCouriers").orElse("600,700,800").get(),
             suite,
-            providers.gradleProperty("scaleOrders").orElse("120000").get(),
-            providers.gradleProperty("scaleCouriers").orElse("5000").get(),
         )
         maxHeapSize = providers.gradleProperty("courierHeap").orElse("3g").get()
-        workingDir = projectDir
     }
 }
 
@@ -145,6 +173,7 @@ tasks.register<JavaExec>("regionalService") {
         providers.gradleProperty("scaleCouriers").orElse("8000").get(),
         providers.gradleProperty("serviceSolver").orElse("CP_SAT").get(),
         providers.gradleProperty("servicePolicy").orElse("baseline").get(),
+        providers.gradleProperty("serviceSynergy").orElse("measured").get(),
     )
     maxHeapSize = providers.gradleProperty("courierHeap").orElse("3g").get()
     workingDir = projectDir

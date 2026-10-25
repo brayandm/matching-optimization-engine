@@ -1171,32 +1171,23 @@ class DispatchExample {
 }
 ```
 
-## Barcelona example
+## Example
 
-The [Barcelona example](https://brayandm.github.io/matching-optimization-engine/benchmarks/replay/)
-simulates one day with 12,000 order arrivals, 800 courier shifts, and eight
-workers. Each worker checks H3 cells with unassigned pickups in descending
-queue order, then reorders them for the next pass. Dispatch rounds advance by
-the time they take to compute. The map pulses over cells with unassigned
-pickups at the same pace at every replay speed. The solver gives ready orders an extra priority
-bonus when comparing solutions with equal coverage. The CP-SAT recording
-assigned 11,971 of 12,000 orders. Median times were 3 min 53 s
-to assignment and 32 min 42 s to completed delivery. The courier search expands from one H3 ring to two within five minutes
-of readiness, and to three if the order is ready and nobody is free closer. Pickup preparation takes
-five to thirty simulated minutes.
-The replay shows fleet and timing metrics by worker zone. The
+The [interactive example](https://brayandm.github.io/matching-optimization-engine/benchmarks/replay/)
+replays 12,000 order arrivals in Barcelona. Select any of the six solvers and
+600, 700, or 800 courier shifts. The replay shows pickup and drop-off points,
+active routes, and assignment and delivery timings. The
 [delivery model](https://brayandm.github.io/matching-optimization-engine/benchmarks/replay/model.html)
-describes the synthetic workload, node and index design, and route filters.
+describes the workload, route filters, and matching rules.
 
 ## Matching at scale
 
 The [benchmark results](https://brayandm.github.io/matching-optimization-engine/benchmarks/)
-compare six solvers on a simulated day with 120,000 orders, 5,000 regular
-courier shifts, and 271 contiguous H3 cells. Every solver receives the same
-order arrivals, shifts, and midnight reserve. The report compares total courier
-time, time per cell, and time to the final delivery for the full workload.
-The [benchmark module](matching-optimization-engine-benchmark/README.md#matching-at-scale)
-documents the commands for pairs and grouped MIP routes.
+compare six solvers on the same Barcelona workload. Each run records the routes
+shown in Example and reports solver time and the assigned and pending orders
+at midnight. The page also includes the earlier 120,000-order regional study.
+See the [benchmark module](matching-optimization-engine-benchmark/README.md#matching-at-scale)
+for reproduction commands.
 
 ## Try a local development build
 

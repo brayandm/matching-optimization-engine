@@ -255,6 +255,16 @@ final class BarcelonaRoutes {
     return new Search(courier, orders, now).best;
   }
 
+  long latestPickupStart(Order order) {
+    long nominalRideSeconds =
+        (long) Math.ceil(distance(order.pickup(), order.dropOff()) * 3.6 / 19);
+    return order.appears()
+        + SERVICE_TARGET_SECONDS
+        - nominalRideSeconds
+        - PICKUP_HANDOFF_SECONDS
+        - DROPOFF_HANDOFF_SECONDS;
+  }
+
   long distance(Point from, Point to) {
     return from.manhattan(to, grid);
   }

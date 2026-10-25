@@ -1,0 +1,86 @@
+package io.github.brayandm.matching.benchmark;
+
+import io.github.brayandm.matching.core.interfaces.MatchingAlgorithm.Capability;
+import io.github.brayandm.matching.core.policies.AlgorithmPolicy;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.Locale;
+
+final class BarcelonaExample {
+  static final int ORDERS = 12_000;
+  static final String FLEETS = "600,700,800";
+  private static final String HEADER = "solver,orders,couriers,assigned,pending,solver_s";
+
+  public static void main(String[] args) throws Exception {
+    if (args.length < 3 || args.length > 6 || !args[0].equals("benchmark")) {
+      throw new IllegalArgumentException(
+          "Expected benchmark CSV RECORDINGS [ORDERS [FLEETS [all|pairs|mip|SOLVER]]]");
+    }
+    var output = Path.of(args[1]).toAbsolutePath().normalize();
+    var recordings = Path.of(args[2]).toAbsolutePath().normalize();
+    int orders = args.length > 3 ? Integer.parseInt(args[3]) : ORDERS;
+    String fleets = args.length > 4 ? args[4] : FLEETS;
+    var solvers = solvers(args.length > 5 ? args[5] : "all");
+    Files.createDirectories(output.getParent());
+
+    try (var csv = Files.newBufferedWriter(output)) {
+      csv.write(HEADER);
+      csv.newLine();
+      for (String fleet : fleets.split(",")) {
+        int couriers = Integer.parseInt(fleet);
+        for (var solver : solvers) {
+          System.out.printf("%s · %,d couriers%n", solver, couriers);
+          var config =
+              scenario(
+                  orders,
+                  couriers,
+                  solver,
+                  recordings.resolve(solver.id() + "-" + couriers + ".json.gz"));
+          var recording = BarcelonaDay.record(config);
+          String row =
+              String.format(
+                  Locale.ROOT,
+                  "%s,%d,%d,%d,%d,%.6f",
+                  solver,
+                  orders,
+                  couriers,
+                  recording.acceptedOrders(),
+                  recording.pendingOrders(),
+                  recording.solverSeconds());
+          csv.write(row);
+          csv.newLine();
+          csv.flush();
+          System.out.println(row);
+        }
+      }
+    }
+  }
+
+  static BarcelonaDay.Config scenario(
+      int orders, int couriers, AlgorithmPolicy solver, Path output) {
+    return BarcelonaDay.Config.parseExample(
+        new String[] {
+          "--orders=" + orders,
+          "--couriers=" + couriers,
+          "--solver=" + solver.name(),
+          "--output=" + output
+        });
+  }
+
+  private static AlgorithmPolicy[] solvers(String selector) {
+    return switch (selector) {
+      case "all" -> AlgorithmPolicy.values();
+      case "pairs", "mip" ->
+          Arrays.stream(AlgorithmPolicy.values())
+              .filter(
+                  solver ->
+                      solver
+                              .bundledCapabilities()
+                              .contains(Capability.ASSIGNMENT_CANDIDATE_NODE_GROUPS)
+                          == selector.equals("mip"))
+              .toArray(AlgorithmPolicy[]::new);
+      default -> new AlgorithmPolicy[] {AlgorithmPolicy.valueOf(selector.toUpperCase(Locale.ROOT))};
+    };
+  }
+}

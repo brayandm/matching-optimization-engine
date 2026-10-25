@@ -55,16 +55,14 @@ final class RegionalScaleBenchmark {
       for (int index = 0; index < trials.size(); index++) {
         var trial = trials.get(study ? (index + replicate - 1) % trials.size() : index);
         var config =
-            new BarcelonaDay.Config(
-                orders,
-                couriers,
-                defaults.workers(),
-                trial.maxOrders(),
-                defaults.expandBeforeReadySeconds(),
-                defaults.limitMs(),
-                SEED,
-                trial.solver(),
-                defaults.output());
+            BarcelonaDay.Config.parse(
+                new String[] {
+                  "--orders=" + orders,
+                  "--couriers=" + couriers,
+                  "--max-orders=" + trial.maxOrders(),
+                  "--seed=" + SEED,
+                  "--solver=" + trial.solver()
+                });
         var completion =
             new BarcelonaDay(config, map, RESERVE_PER_CELL).runToCompletion(ROUND_MILLIS);
         var row = summarize(completion, config, map.cells().size(), replicate);

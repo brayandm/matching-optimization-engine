@@ -1,3 +1,11 @@
+.scenario {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+  margin-top: .65rem;
+}
+.scenario select { padding: .3rem .45rem; }
 .workspace {
   --panel-height: clamp(34rem, calc(100dvh - 13rem), 64rem);
   grid-template-columns: minmax(18rem, 27%) minmax(0, 1fr);
@@ -40,10 +48,13 @@
 }
 #territory { width: min(12rem, 55vw); }
 #load-status {
-  position: absolute; inset: 0; z-index: 500; display: grid; place-items: center;
-  background: #e1edf4; color: var(--ink); text-align: center; padding: 1rem;
+  position: absolute; top: .65rem; left: .65rem; z-index: 900;
+  max-width: calc(100% - 4.5rem); padding: .5rem .7rem;
+  border: 1px solid var(--hairline); border-radius: .35rem;
+  background: #f7fbff; color: var(--ink); font-size: .82rem;
 }
-#load-message { margin: 0 0 .6rem; }
+#load-message { margin: 0; }
+#reload-replay { margin-top: .4rem; }
 #basemap-status {
   margin: 0;
   padding: .45rem .8rem;

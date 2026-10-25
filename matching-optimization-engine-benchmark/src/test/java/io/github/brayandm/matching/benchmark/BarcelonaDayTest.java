@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.google.gson.JsonParser;
 import com.uber.h3core.H3Core;
 import com.uber.h3core.util.LatLng;
 import io.github.brayandm.matching.benchmark.BarcelonaMap.Cell;
@@ -20,6 +21,9 @@ import io.github.brayandm.matching.core.options.NodeOptions;
 import io.github.brayandm.matching.core.options.SolveOptions;
 import io.github.brayandm.matching.core.policies.AlgorithmPolicy;
 import io.github.brayandm.matching.core.policies.ObjectivePolicy;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -28,9 +32,14 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.Executors;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
+import java.util.zip.GZIPInputStream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 class BarcelonaDayTest {
   @Test
@@ -57,10 +66,187 @@ class BarcelonaDayTest {
   }
 
   @Test
-  void roundsMeasuredWorkUpOnlyToTheReplayClockResolution() {
-    assertEquals(1, BarcelonaDay.roundDurationMillis(1));
-    assertEquals(4, BarcelonaDay.roundDurationMillis(4_000_000));
-    assertEquals(501, BarcelonaDay.roundDurationMillis(500_000_001));
+  void groupingPrefersHigherOverlapAndCapsTheEntireComponent() throws Exception {
+    var cells =
+        List.of(
+            new Cell(1, 0, null, List.of(1L, 2L), List.of(), List.of(), List.of(), List.of()),
+            new Cell(2, 0, null, List.of(1L, 2L, 3L), List.of(), List.of(), List.of(), List.of()),
+            new Cell(3, 1, null, List.of(2L, 3L), List.of(), List.of(), List.of(), List.of()));
+    var grouping = new BarcelonaGrouping(cells);
+    var load = new BarcelonaGrouping.Load(2, 10);
+    var loads = Map.of(1L, load, 2L, load, 3L, load);
+    var couriers = Map.of(1L, Set.of(1, 2, 3, 4), 2L, Set.of(1, 2), 3L, Set.of(1, 2));
+    try (var scoring = Executors.newVirtualThreadPerTaskExecutor()) {
+      var orderCap = new BarcelonaGrouping.Options(BarcelonaGrouping.Synergy.OVERLAP, 4, 100);
+      var routeCap = new BarcelonaGrouping.Options(BarcelonaGrouping.Synergy.OVERLAP, 10, 20);
+      for (var options : List.of(orderCap, routeCap)) {
+        var groups = grouping.group(loads, couriers, options, scoring);
+        assertEquals(groups.get(2L), groups.get(3L));
+        assertTrue(!groups.get(1L).equals(groups.get(2L)));
+      }
+    }
+  }
+
+  @Test
+  void measuredSynergyConnectsCouriersAcrossAnEmptyCell() throws Exception {
+    var cells =
+        List.of(
+            new Cell(1, 0, null, List.of(1L, 2L), List.of(), List.of(), List.of(), List.of()),
+            new Cell(2, 0, null, List.of(1L, 2L, 3L), List.of(), List.of(), List.of(), List.of()),
+            new Cell(3, 1, null, List.of(2L, 3L), List.of(), List.of(), List.of(), List.of()));
+    var grouping = new BarcelonaGrouping(cells);
+    var load = new BarcelonaGrouping.Load(2, 10);
+    var options = new BarcelonaGrouping.Options(BarcelonaGrouping.Synergy.CP_SAT, 4, 20);
+    try (var workers = Executors.newSingleThreadExecutor()) {
+      var groups =
+          grouping.groupByMeasuredGain(
+              Map.of(1L, load, 3L, load),
+              Map.of(1L, Set.of(7), 3L, Set.of(7)),
+              options,
+              workers,
+              (left, right) -> {
+                assertEquals(1L, left.longValue());
+                assertEquals(3L, right.longValue());
+                return BarcelonaGrouping.Gain.from(4, 2, 100, 2, 80);
+              });
+      assertEquals(groups.get(1L), groups.get(3L));
+      assertTrue(!groups.get(1L).equals(groups.get(2L)));
+    }
+    assertEquals(0.20, BarcelonaGrouping.Gain.from(4, 2, 100, 2, 80).cost());
+    assertEquals(0.25, BarcelonaGrouping.Gain.from(4, 2, 100, 3, 120).coverage());
+    assertEquals(BarcelonaGrouping.Gain.NONE, BarcelonaGrouping.Gain.from(4, 2, 100, 1, 60));
+  }
+
+  @Test
+  void measuredDispatchRecordsManualConflictsWithoutDoubleAssignments() throws Exception {
+    var config =
+        BarcelonaDay.Config.parse(
+            new String[] {
+              "--orders=350",
+              "--couriers=35",
+              "--solver=CP_SAT",
+              "--round-ms=10000",
+              "--limit-ms=1000",
+              "--require-on-time=true",
+              "--synergy=cp_sat",
+              "--group-orders=1"
+            });
+    var recording = new BarcelonaDay(config).run();
+
+    assertTrue(recording.acceptedOrders() > 0);
+    assertTrue(recording.dispatches().stream().anyMatch(dispatch -> dispatch.conflicts() > 0));
+    var lastByCourier = new HashMap<Integer, Double>();
+    var orders = new HashSet<Integer>();
+    for (var route : recording.routes()) {
+      assertTrue(route.started() >= lastByCourier.getOrDefault(route.courier(), 0.0));
+      lastByCourier.put(route.courier(), route.finished());
+      for (int id : route.orders()) assertTrue(orders.add(id));
+    }
+    assertEquals(recording.acceptedOrders(), orders.size());
+  }
+
+  @ParameterizedTest
+  @CsvSource({
+    "CP_SAT,overlap",
+    "CP_SAT,measured",
+    "MIN_COST_MAX_FLOW,measured",
+    "HOPCROFT_KARP,measured"
+  })
+  void groupedDispatchSolvesAcrossHexagonsWithoutDuplicateClaims(
+      AlgorithmPolicy solver, String synergy) throws Exception {
+    var config =
+        BarcelonaDay.Config.parse(
+            new String[] {
+              "--orders=120",
+              "--couriers=20",
+              "--solver=" + solver,
+              "--round-ms=10000",
+              "--limit-ms=1000",
+              "--require-on-time=true",
+              "--synergy=" + synergy,
+              "--group-orders=8",
+              "--group-routes=40"
+            });
+    var recording = new BarcelonaDay(config).run();
+
+    assertEquals(56, recording.cells().size());
+    assertEquals(solver.name(), recording.solver());
+    assertTrue(recording.acceptedOrders() > 0);
+    if (solver == AlgorithmPolicy.MIN_COST_MAX_FLOW || solver == AlgorithmPolicy.HOPCROFT_KARP) {
+      assertTrue(recording.routes().stream().allMatch(route -> route.orders().size() == 1));
+    }
+    assertTrue(recording.dispatches().stream().allMatch(dispatch -> dispatch.conflicts() == 0));
+    var lastByCourier = new HashMap<Integer, Double>();
+    var orders = new HashSet<Integer>();
+    for (var route : recording.routes()) {
+      assertTrue(route.started() >= lastByCourier.getOrDefault(route.courier(), 0.0));
+      lastByCourier.put(route.courier(), route.finished());
+      for (int id : route.orders()) assertTrue(orders.add(id));
+    }
+    assertEquals(recording.acceptedOrders(), orders.size());
+  }
+
+  @Test
+  void jointDispatchClaimsEachOrderOnlyOnceAcrossWorkers() throws Exception {
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> BarcelonaDay.Config.parse(new String[] {"--joint-dispatch=true"}));
+    var config =
+        BarcelonaDay.Config.parse(
+            new String[] {
+              "--orders=120",
+              "--couriers=20",
+              "--solver=CP_SAT",
+              "--round-ms=10000",
+              "--limit-ms=1000",
+              "--require-on-time=true",
+              "--joint-dispatch=true"
+            });
+
+    var day = new BarcelonaDay(config).run();
+
+    assertTrue(day.jointDispatch());
+    assertTrue(day.acceptedOrders() > 0);
+    assertTrue(day.dispatches().stream().allMatch(dispatch -> dispatch.conflicts() == 0));
+    var delivered = new HashSet<Integer>();
+    for (var route : day.routes()) {
+      for (var stop : route.stops()) {
+        if (stop.kind().equals("DROP_OFF")) {
+          assertTrue(delivered.add(stop.order()));
+          assertTrue(
+              stop.departure()
+                  <= day.orders().get(stop.order()).appears()
+                      + BarcelonaRoutes.SERVICE_TARGET_SECONDS);
+        }
+      }
+    }
+    assertEquals(day.acceptedOrders(), delivered.size());
+  }
+
+  @Test
+  void peakStaffingMovesShiftsWithoutChangingHoursOrDemand() throws Exception {
+    var common =
+        new String[] {"--orders=120", "--couriers=20", "--solver=CP_SAT", "--round-ms=10000"};
+    var withPeak = Arrays.copyOf(common, common.length + 1);
+    withPeak[common.length] = "--peak-staffing=true";
+
+    var baseline = new BarcelonaDay(BarcelonaDay.Config.parse(common)).run();
+    var peak = new BarcelonaDay(BarcelonaDay.Config.parse(withPeak)).run();
+
+    assertEquals(baseline.orders(), peak.orders());
+    assertEquals(baseline.couriers().size(), peak.couriers().size());
+    boolean moved = false;
+    for (int i = 0; i < baseline.couriers().size(); i++) {
+      var before = baseline.couriers().get(i);
+      var after = peak.couriers().get(i);
+      moved |= before.start() != after.start();
+      assertEquals(before.end() - before.start(), after.end() - after.start());
+      assertEquals(before.origin(), after.origin());
+      assertEquals(before.speedKmh(), after.speedKmh());
+      assertTrue(after.start() >= 0);
+      assertTrue(after.end() <= BarcelonaDay.DAY);
+    }
+    assertTrue(moved);
   }
 
   @Test
@@ -373,6 +559,61 @@ class BarcelonaDayTest {
   }
 
   @Test
+  void benchmarkWritesTimingAndReplayFromOneRun(@TempDir Path temp) throws Exception {
+    var csv = temp.resolve("results.csv");
+    BarcelonaExample.main(
+        new String[] {
+          "benchmark", csv.toString(), temp.toString(), "120", "45", "MIN_COST_MAX_FLOW"
+        });
+    var line = Files.readAllLines(csv).getLast().split(",");
+    try (var replay =
+        new InputStreamReader(
+            new GZIPInputStream(Files.newInputStream(temp.resolve("min-cost-max-flow-45.json.gz"))),
+            StandardCharsets.UTF_8)) {
+      var recording = JsonParser.parseReader(replay).getAsJsonObject();
+      assertEquals(recording.get("acceptedOrders").getAsInt(), Integer.parseInt(line[3]));
+      assertEquals(recording.get("pendingOrders").getAsInt(), Integer.parseInt(line[4]));
+      assertTrue(Double.parseDouble(line[5]) > 0);
+      assertEquals(recording.get("solverSeconds").getAsDouble(), Double.parseDouble(line[5]), 1e-6);
+    }
+  }
+
+  @Test
+  void repeatsSuccessfulEventPassesWithoutAdvancingTheClock() throws Exception {
+    var config =
+        BarcelonaExample.scenario(
+            600, 45, AlgorithmPolicy.MIN_COST_MAX_FLOW, Path.of("replay.json.gz"));
+    var recording = new BarcelonaDay(config).run();
+
+    var events = new HashSet<Double>();
+    recording.orders().forEach(order -> events.add((double) order.appears()));
+    recording.couriers().forEach(courier -> events.add((double) courier.start()));
+    recording.routes().stream()
+        .filter(route -> route.finished() < recording.couriers().get(route.courier()).end())
+        .forEach(route -> events.add(route.finished()));
+
+    double time = -1;
+    long round = -1;
+    boolean matched = false;
+    boolean repeated = false;
+    for (var dispatch : recording.dispatches()) {
+      assertTrue(events.contains(dispatch.at()));
+      assertTrue(dispatch.at() >= time);
+      if (dispatch.round() != round) {
+        if (dispatch.at() == time) {
+          assertTrue(matched);
+          repeated = true;
+        }
+        time = dispatch.at();
+        round = dispatch.round();
+        matched = false;
+      }
+      matched |= !dispatch.routes().isEmpty();
+    }
+    assertTrue(repeated);
+  }
+
+  @Test
   void preservesExistingTerritoriesWhenEnablingMoreWorkers() throws Exception {
     int defaultWorkers = BarcelonaDay.Config.parse(new String[0]).workers();
     int expandedWorkers = BarcelonaDay.Config.parse(new String[] {"--workers=12"}).workers();
@@ -396,7 +637,7 @@ class BarcelonaDayTest {
         () -> BarcelonaDay.Config.parse(new String[] {"--workers=17"}));
     assertThrows(
         IllegalArgumentException.class,
-        () -> BarcelonaDay.Config.parse(new String[] {"--output=replay.json.gz"}));
+        () -> BarcelonaDay.Config.parse(new String[] {"--output=replay.zip"}));
 
     var largest = new BarcelonaMap(16);
     assertEquals(16, largest.territories().size());
@@ -459,7 +700,7 @@ class BarcelonaDayTest {
   }
 
   @Test
-  void checksEveryPendingPickupCellWithoutAvailableCouriers() throws Exception {
+  void skipsDispatchWithoutAvailableCouriers() throws Exception {
     var config =
         new BarcelonaDay.Config(
             25, 0, 8, 3, 300, 100, 4271, AlgorithmPolicy.CP_SAT, Path.of("unused"));
@@ -467,18 +708,7 @@ class BarcelonaDayTest {
 
     assertEquals(config.orders(), recording.pendingOrders());
     assertTrue(recording.routes().isEmpty());
-    for (var dispatch : recording.dispatches()) {
-      assertEquals("NO_NEARBY_COURIER", dispatch.status());
-      assertEquals(0, dispatch.candidates());
-    }
-    for (var order : recording.orders()) {
-      assertTrue(
-          recording.dispatches().stream()
-              .anyMatch(
-                  dispatch ->
-                      dispatch.cell().equals(Long.toHexString(order.cell()))
-                          && dispatch.at() >= order.appears()));
-    }
+    assertTrue(recording.dispatches().isEmpty());
   }
 
   @Test
@@ -503,13 +733,16 @@ class BarcelonaDayTest {
       assertTrue(preparation >= 5 * 60 && preparation <= 30 * 60);
     }
     assertEquals(0, recording.minRoundMillis());
-    var workersAtTime = new HashSet<Integer>();
+    var cellsInRound = new HashSet<String>();
     double previousAt = -1;
+    long previousRound = -1;
     for (var dispatch : recording.dispatches()) {
       assertTrue(dispatch.at() >= previousAt);
-      if (dispatch.at() > previousAt) workersAtTime.clear();
-      assertTrue(workersAtTime.add(dispatch.worker()));
+      assertTrue(dispatch.round() >= previousRound);
+      if (dispatch.round() != previousRound) cellsInRound.clear();
+      assertTrue(cellsInRound.add(dispatch.cell()));
       previousAt = dispatch.at();
+      previousRound = dispatch.round();
     }
 
     var orders = new HashSet<Integer>();

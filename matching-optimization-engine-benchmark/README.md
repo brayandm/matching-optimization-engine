@@ -2,76 +2,44 @@
 
 ## Matching at scale
 
-Each trial simulates a full day with 120,000 orders and 5,000 courier shifts
-over one contiguous H3 resolution 8 disk of 271 cells. Pickup cells and shift
-origins are sampled evenly across the region. The arrival profile has lunch
-and dinner peaks. Orders take 5–30 simulated minutes to prepare, and couriers
-return to the available pool when they complete a route during their shift.
+Run all six solvers on a Barcelona delivery day with 12,000 orders and
+600, 700, and 800 courier shifts. Each run uses seed `4271` and the same
+workload as the interactive Example. When an order arrives, a courier starts
+a shift, or a courier becomes available again, dispatch repeats at that
+timestamp while it continues assigning orders. The clock then jumps to the
+next event. Dispatch closes at midnight. Assigned routes may extend past
+midnight.
 
-All solvers receive seed `0` and the same orders and shifts, verified by a
-workload fingerprint. Each of the eight workers ranks its cells by pending order
-count at the start of each pass and checks each eligible cell once. Workers propose in parallel and claim in worker order at fixed
-one-second simulated intervals. The replay uses the same ranked passes and
-advances its clock by elapsed dispatch time. The synthetic workload
-uses 24 orders per regular shift. Glovo publishes monthly courier counts across
-its markets, which cannot establish the daily ratio for this region.
-[Glovo fleet figures](https://about.glovoapp.com/)
+Hexagons generate routes in parallel. Two loaded cells that share a
+candidate courier can be compared even if they are nonadjacent. The solver
+under test solves both cells separately and then jointly. Synergy measures
+the gain in order coverage, with relative route-cost savings used for equal
+coverage when the solver supports costs. The coordinator merges positive-gain
+pairs up to 24 orders and 240 candidate routes per group, then gives each
+courier to one group before the same solver resolves the groups in parallel.
 
-At midnight, six reserve couriers per cell start to clear the backlog.
-Regular couriers finish routes in progress. Reserve couriers return to their
-base after each route, spending simulated time on the return trip. All solvers
-continue under the same rules until every order has been delivered. The report
-rejects results with incomplete deliveries.
-
-### Simple pair assignments
-
-One courier serves one order per route. Hopcroft–Karp maximizes coverage.
-Hungarian and min-cost max-flow maximize coverage and minimize the
-route duration adjusted by order priority.
+Each benchmark run writes a CSV row and its Example replay. Solver time sums
+matching calls for synergy and final assignments, including calls that overlap.
+Event processing, route generation, and replay writing are outside that timer.
+Pair solvers receive routes for one order. SCIP, CP-SAT, and HiGHS receive
+routes for up to three orders.
 
 ```sh
-./gradlew :matching-optimization-engine-benchmark:regionalScalePairs
+python3 -B matching-optimization-engine-benchmark/report/regional_sweep.py
 ```
 
-### Grouped MIP assignments
+Open the printed `index.html`. Use `--orders`, `--fleets`, and `--output` to
+choose a workload and output directory. The default runs suites sequentially.
+Run `./gradlew :matching-optimization-engine-benchmark:exampleBenchmark` for
+the full Example grid and its CSV. The site build uses those same results and
+recordings.
+The Gradle tasks `regionalScalePairs` and `regionalScaleMip` can also run each
+suite. They write CSVs to `build/reports/example-benchmark/` in this module and
+accept `-PscaleOrders`, `-PscaleCouriers` (a comma-separated list), and
+`-PcourierHeap`.
 
-SCIP, CP-SAT, and HiGHS receive routes carrying one to three orders. Each
-uses the coverage-then-cost objective and the same wait and detour rules.
-
-```sh
-./gradlew :matching-optimization-engine-benchmark:regionalScaleMip
-```
-
-The two tasks produce `pairs.csv` and `mip.csv` in
-`build/reports/regional-scale/`. Override the workload with
-`-PscaleOrders=5000 -PscaleCouriers=500` for a shorter run, and use the same
-parameters for both suites. Set `-PcourierHeap=4g` to change the heap limit.
-
-Total courier time sums modeled route durations and reserve returns to base.
-Route durations include travel, pickup waits and handoffs. Mean courier time per
-cell uses all service cells as the denominator, and mean time per order divides
-by completed deliveries. The comparison also shows deliveries after midnight
-and elapsed time to the last delivery. Solve P95 measures matching calls with
-candidates using actual computer time.
-
-### Fleet-size sweep
-
-Run all six solvers with the same workload at 6,000, 7,000 and 8,000
-regular shifts. The report opens on 8,000 and includes a tab and CSV downloads
-for every tested fleet. The output directory also contains per-suite logs.
-
-```sh
-python3 -B matching-optimization-engine-benchmark/report/regional_sweep.py \
-  --orders 120000 --fleets 6000:8000:1000 \
-  --output matching-optimization-engine-benchmark/build/fleet-sweep
-```
-
-`--fleets` also accepts a comma-separated list such as `6000,7000,8000`.
-Use `--jobs 3` to run up to three suites in parallel. The default runs one at
-a time for more comparable compute timings. `--heap` sets the limit for
-each JVM. The output path must be new. Without `--output`, the script creates
-a unique directory under the module's `build/`. Open the printed
-`index.html` path once the run finishes.
+The following regional studies collect delivery metrics and continue dispatch
+with reserve couriers after midnight to clear the backlog.
 
 ### Controlled grouping and repeatability
 
@@ -115,56 +83,143 @@ for shifts in 5000 6500 8000; do
 done
 ```
 
-Generate the report, charts, and downloadable CSV files with
-`python3 matching-optimization-engine-benchmark/report/regional_scale_report.py`
-from the repository root. See the [published scale results](../docs/site/benchmarks/index.html).
-
-## Barcelona example
+The following loop compares three dispatch strategies on the same 120,000
+orders and 8,000 scheduled couriers.
 
 ```sh
-./gradlew :matching-optimization-engine-benchmark:barcelonaDay \
-  --args='--solver=CP_SAT --orders=12000 --couriers=800 --output=../docs/site/benchmarks/replay/barcelona.json'
+for synergy in off overlap measured; do
+  ./gradlew :matching-optimization-engine-benchmark:regionalService \
+    -PscaleCouriers=8000 -PserviceSolver=CP_SAT -PservicePolicy=baseline -PserviceSynergy="$synergy"
+done
+```
+
+The default measured strategy uses the standard CSV filenames. Explicit
+alternative strategies add their name to the filenames. Grouped runs include
+the failed route claim count. Each run uses a fixed one-second dispatch interval.
+
+## Example
+
+Build and serve the full replay grid, then open `/benchmarks/replay/`.
+The Example defaults to CP-SAT and 800 courier shifts.
+The same build updates `/benchmarks/` with charts, tables, and a CSV download
+generated from the 18 Barcelona runs.
+
+```sh
 ./gradlew documentationSite
 python3 -m http.server 8001 --bind 127.0.0.1 --directory build/site
 ```
 
+To capture one scenario, choose a solver and a fleet size. The `example` task
+uses the same dispatch loop as the benchmark and records routes and solver
+events for the map.
+
+```sh
+./gradlew :matching-optimization-engine-benchmark:example \
+  --args='--solver=MIN_COST_MAX_FLOW --couriers=700 --output=build/reports/replay/example.json.gz'
+```
+
+For a reduced CP-SAT dispatch experiment, run the same seeds with each strategy.
+The first two runs use the original dispatch modes. The next three vary the
+synergy score between neighboring hexagons. The last measures the benefit of
+grouping with CP-SAT and allows couriers to appear in more than one final group.
+
+```sh
+for seed in 4271 4272 4273; do
+  for strategy in synergy=off joint-dispatch=true synergy=count synergy=overlap synergy=ratio synergy=cp_sat; do
+    ./gradlew :matching-optimization-engine-benchmark:example \
+      --args="--solver=CP_SAT --orders=2400 --couriers=100 --seed=$seed --max-orders=3 --pickup-wait-seconds=300 --require-on-time=true --round-ms=10000 --limit-ms=1000 --cross-zone-orders=true --$strategy --output=build/reports/replay/barcelona-$strategy-$seed.json"
+  done
+done
+```
+
+All three seeds use the same demand and staffing in each strategy. The
+percentile covers individual solver calls. The wall time is the mean for a
+whole simulation, excluding JSON serialization.
+
+| Strategy | Delivered within 45 minutes out of 7,200 | Late deliveries | P95 solver call | Mean simulation |
+| --- | ---: | ---: | ---: | ---: |
+| Separate territories | 5,712 | 0 | 4.85 ms | 6.69 s |
+| Citywide joint solve | 6,029 | 0 | 4.63 ms | 5.71 s |
+| Shared courier count | 5,991 | 0 | 3.51 ms | 5.69 s |
+| Count with overlap tiebreaker | 6,005 | 0 | 3.47 ms | 5.54 s |
+| Overlap ratio | 6,005 | 0 | 4.14 ms | 6.32 s |
+
+Joint dispatch combines the candidates from all workers in one solve per
+fixed round. The optional `--peak-staffing=true` adjusts shift start times
+to the hourly demand while preserving each courier's shift duration.
+
+`--synergy=measured` tests all pairs that share a courier and meet the group
+limits, including nonadjacent pairs. It uses the selected solver. The two
+individual solves use disjoint courier sets, and a joint solve can use any
+of those couriers. Probes never claim assignments. The score ranks pairs
+first by the fraction of candidate orders they cover in addition to the
+split reference. For pairs with no coverage difference, it uses the
+fraction of total route time saved. A probe that reaches its time limit
+without proving optimality contributes no score.
+
+In the earlier experiment (`--synergy=cp_sat --solver=CP_SAT`), final groups
+could share couriers. After the parallel solves,
+the coordinator consumes the selected routes one at a time in group order.
+It records failed claims as conflicts and considers the rest of the routes.
+Orders left unassigned can be considered again in a later round.
+
+`--synergy=measured` gives each courier to one group before the final solves.
+It favors the group where the
+courier can deliver the most orders in a route, then the lowest score per
+order.
+`--synergy=overlap` uses the same courier selection rule with the cheaper
+neighboring-cell score.
+
+In a separate run over the same three seeds, the `cp_sat` mode completed
+5,596 of 7,200 orders on time and took 11.78 s per simulation on average.
+The overlap mode completed 5,989 orders on time and averaged 5.80 s.
+The `cp_sat` mode recorded 7,925 failed route claims across rounds.
+Both modes finished every claimed route within the deadline.
+
 Open `/benchmarks/replay/`. The [delivery model](../docs/site/benchmarks/replay/model.html)
 describes the synthetic inputs, node and candidate definitions, indexes,
-and route filters used in the replay. The shipped replay uses CP-SAT to simulate a weekday with
-12,000 synthetic orders and 800 courier shifts, with more staffing for
-dinner and demand peaks at lunch and dinner. The defaults are benchmark
-inputs. The [UOC study on Barcelona's delivery market](https://www.uoc.edu/es/news/2021/160-comida-domicilio-riders)
+and route filters used in the replay. The default scenario uses CP-SAT for a
+weekday with 12,000 synthetic orders and 800 courier shifts, with more staffing
+for dinner and demand peaks at lunch and dinner. The other scenarios use the
+same orders. The [UOC study on Barcelona's delivery market](https://www.uoc.edu/es/news/2021/160-comida-domicilio-riders)
 estimated a break-even scale of about 8,000 daily orders in a large city
-in 2021. Glovo and Delivery Hero disclosures provide broader context
-without a current city-level order and active-courier count. Every order has its own arrival time,
-pickup and drop-off. Couriers go online at their scheduled shift start, stop
+in 2021. Every order has its own arrival time, pickup and drop-off.
+Couriers go online at their scheduled shift start, stop
 accepting routes at shift end, and stay on the map until their current route
 finishes. An active courier returns from the last drop-off if the shift still
 has time remaining.
 
-Each worker owns seven H3 resolution 8 cells grouped by their common H3
-resolution 7 parent. At the start of a pass, each worker orders its cells
-by pending pickups, highest first. Each cell that still has unassigned pickups
-gets a courier search. After the pass, the worker ranks cells again. Workers
-compute in parallel and the next round starts after the measured dispatch time,
-rounded up to milliseconds. Once all pending cells have been tried without
-further assignments, the replay clock jumps to the next event that can change
-availability or eligibility.
+The city coordinator checks the 56 H3 resolution 8 cells in each pass.
+It generates candidate routes in parallel for cells with eligible pickups.
+The selected solver measures the benefit of solving pairs of cells jointly
+when the cells share a candidate courier.
+
+The coordinator processes pairs in descending gain and merges them with
+union by size and path compression. The defaults cap groups at 24
+pending orders and 240 candidate routes. Route counts before deduplication
+make the merge limit conservative. If several groups can use a courier,
+the coordinator keeps that courier in the group offering the most orders
+on a single route, using route cost per order to break ties. The selected
+solver resolves the groups in parallel, then the coordinator applies the
+claims. If a pass assigns orders, the coordinator repeats at the same
+simulated timestamp. A pass that assigns zero orders ends dispatch until
+the next order arrival, shift start, or courier release.
 
 Each order starts with its pickup cell and the first H3 ring (6 neighbors).
 The second ring adds 12 cells when five minutes or less remain until pickup
 readiness. For ready orders, the third ring adds 18 cells if there is no
-free courier in the pickup cell or the first two rings. The search stays inside the active service area and can cross worker
-boundaries. Grouped routes respect each order's own search radius.
+free courier in the pickup cell or the first two rings. The search stays inside the active service area. Grouped routes respect
+each order's own search radius.
 Orders leave the queue when an atomic manual claim succeeds.
 
 The simulator models 5–30 minutes of preparation from order arrival. An
 early courier waits at the pickup until the order is ready, then spends
 35 seconds collecting it. The route inspector shows the ready time and
 any resulting wait for each pickup. A route is excluded from the solver
-if any stop would require more than 10 minutes of preparation wait after
-the courier arrives. Each pickup is checked separately, including on pooled
-routes. Orders without a feasible route remain queued for later rounds.
+if any stop would require more than five minutes of preparation wait after
+the courier arrives or if a handoff would complete more than 45 minutes
+after order arrival. Each pickup is checked separately, including on pooled
+routes. Pending orders can be considered again while still eligible.
 
 Route generation considers up to 12 orders and keeps up to six nearby
 couriers with feasible routes per order or group. It retains individual deliveries plus up to two double groups and
@@ -190,34 +245,23 @@ millisecond resolution. Checks that reach the solver record its measured solve t
 The timing table uses the recorded arrival, pickup readiness, assignment,
 and completed handoff timestamps up to the current replay time. Ready-to-assigned
 counts zero if a courier was already assigned when the pickup became ready. It shows the mean, nearest-rank P50/P95/P99, maximum, and
-sample size for each milestone. The worker selector scopes orders by pickup
-hex. Orders count as preparing until ready, waiting for pickup until they
-leave the pickup stop, and on delivery until the handoff is complete.
+sample size for each milestone. Orders count as preparing until ready,
+waiting for pickup until they leave the pickup stop, and on delivery until
+the handoff is complete.
 Couriers on a route count toward its dispatch hex. Free couriers count
 where they are available at shift start or as soon as their last route ends.
 
-| Time interval | Orders | Mean | P50 | P95 | P99 | Max |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Arrival to assignment | 11,971 | 6 min 19.4 s | 3 min 53 s | 21 min 16 s | 36 min 13 s | 1 h 32 min 51 s |
-| Ready to assignment | 11,971 | 38.2 s | 0 s | 2 min 7 s | 18 min 50 s | 1 h 16 min 3 s |
-| Arrival to completed delivery | 11,971 | 32 min 52.5 s | 32 min 42 s | 51 min 25 s | 1 h 3 min 41 s | 2 h 7 min 35 s |
-
-The queue peaked at 389 waiting orders at 21:58:40. At midnight,
-29 orders were still waiting for assignment. The second ring supplied
-couriers for 1,209 orders and the third for 339 orders. Couriers arrived before preparation finished
-at 7,798 pickups, with a median wait of 7 min 23 s among those pickups.
-
 Set `--workers=12` to activate twelve macro hexes. The default is eight
-and the maximum is sixteen. Increasing the count adds adjoining hexes,
-with one worker per hex and seven dispatch cells per worker. The replay is
-stored as plain UTF-8 JSON and the page loads it directly.
-In recording version 9, a dispatch entry of the form
+and the maximum is sixteen. Each macro hex contributes seven dispatch cells.
+The published replays use gzip-compressed UTF-8 JSON. In recording version 9,
+a dispatch entry of the form
 `[at, round, worker, cell, orders, expandedOrders, outerRingOrders]`
 records a check that found no courier in range.
 
 Options are `--orders`, `--couriers`, `--workers`,
-`--max-orders`, `--expand-before-ready-seconds`, `--limit-ms`, `--seed`, `--solver`,
-and `--output`.
+`--max-orders`, `--expand-before-ready-seconds`, `--pickup-wait-seconds`,
+`--require-on-time`, `--round-ms`, `--limit-ms`, `--synergy`,
+`--group-orders`, `--group-routes`, `--seed`, `--solver`, and `--output`.
 The command uses CP-SAT for the published recording. Use `--max-orders=1` for a single-order scenario,
 or select `SCIP` or `HIGHS` for another grouped solver. The Barcelona workload parameters
 and timings are generated by the simulator.

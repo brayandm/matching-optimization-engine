@@ -1,6 +1,7 @@
 """Validate the site and data shipped in the GitHub Pages artifact."""
 
 import csv
+import gzip
 import json
 import sys
 from collections import defaultdict
@@ -22,111 +23,36 @@ def read_csv(path):
         return list(csv.DictReader(stream))
 
 
-def validate_group(rows, expected, label):
-    configurations = {(row["solver"], int(row["max_orders_per_route"])) for row in rows}
-    require(len(rows) == len(expected) and configurations == expected, f"{label}: invalid solver grid")
-    for row in rows:
-        count = int(row["orders"])
-        completed = int(row["completed"])
-        hours = int(row["total_courier_s"])
-        require(count > 0 and completed == count, f"{label}: incomplete deliveries")
-        require(0 <= int(row["completed_by_midnight"]) <= completed, f"{label}: invalid midnight count")
-        require(hours == int(row["delivery_route_s"]) + int(row["reserve_return_s"]),
-                f"{label}: inconsistent courier time")
-        require(abs(hours / int(row["cells"]) - float(row["cell_mean_cost_s"])) < 0.000001,
-                f"{label}: inconsistent per-cell cost")
-        require(abs(hours / count - float(row["order_mean_cost_s"])) < 0.000001,
-                f"{label}: inconsistent per-order cost")
-        placed = [float(row[f"delivery_{p}_s"]) for p in ("p50", "p95", "p99")]
-        ready = [float(row[f"ready_delivery_{p}_s"]) for p in ("p50", "p95", "p99")]
-        require(all(0 <= values[0] <= values[1] <= values[2] for values in (placed, ready)),
-                f"{label}: invalid delivery percentiles")
-        require(all(a >= b for a, b in zip(placed, ready)),
-                f"{label}: readiness percentile exceeds placement percentile")
-
-
-def workload_signature(row):
-    fields = ("orders", "couriers", "reserve_couriers", "workers", "cells",
-              "round_ms", "seed", "workload_sha256")
-    return tuple(row[field] for field in fields)
-
-
 def verify_benchmarks(directory):
-    pairs = read_csv(directory / "scale-pairs.csv")
-    mip = read_csv(directory / "scale-mip.csv")
-    validate_group(pairs, PAIRS, "pairs")
-    validate_group(mip, MIP, "MIP")
-    require(len({workload_signature(row) for row in pairs + mip}) == 1, "Full-scale workloads differ")
-
-    study = []
-    for repeat in range(1, 4):
-        rows = read_csv(directory / f"study-{repeat}.csv")
-        validate_group(rows, PAIRS | MIP | {("CP_SAT", 1)}, f"study {repeat}")
-        require(all(int(row["replicate"]) == repeat for row in rows), "Mismatched replicate ID")
-        study.extend(rows)
-    require(len({workload_signature(row) for row in study}) == 1, "Controlled workloads differ")
-
-    candidates = read_csv(directory / "candidate-coverage.csv")
-    require({(row["geometry"], int(row["orders_per_batch"])) for row in candidates}
-            == {(shape, size) for shape in ("shared", "spread") for size in range(2, 13, 2)}
-            and len(candidates) == 12, "Invalid candidate experiment grid")
-    for row in candidates:
-        batches = int(row["batches"])
-        require(0 <= int(row["covered_with_cap"]) <= int(row["covered_without_cap"])
-                <= int(row["orders_per_batch"]) * batches
-                and 0 <= int(row["batches_losing_coverage"]) <= batches,
-                "Invalid candidate coverage totals")
-
-    service = read_csv(directory / "service-study.csv")
-    require(len(service) == 12 and
-            {(int(row["couriers"]), row["solver"], row["policy"]) for row in service}
-            == {(fleet, solver, policy) for fleet in (5000, 6500, 8000)
-                for solver in ("MIN_COST_MAX_FLOW", "CP_SAT") for policy in ("baseline", "eta")},
-            "Invalid service experiment grid")
-    require(len({row["orders_sha256"] for row in service}) == 1, "Service order inputs differ")
-    for fleet in (5000, 6500, 8000):
-        rows = [row for row in service if int(row["couriers"]) == fleet]
-        require(len({(row["fleet_sha256"], row["scheduled_s"]) for row in rows}) == 1,
-                f"Service shift inputs differ for {fleet} couriers")
-    for row in service:
-        orders = int(row["orders"])
-        require(orders == 120_000 and int(row["completed"]) == orders and
-                0 <= int(row["within_45"]) <= orders and 0 <= int(row["after_midnight"]) <= orders,
-                "Invalid service completion totals")
-        placed = [int(row[f"placed_{p}_s"]) for p in ("p50", "p95", "p99")]
-        ready = [int(row[f"ready_{p}_s"]) for p in ("p50", "p95", "p99")]
-        require(placed == sorted(placed) and ready == sorted(ready) and
-                all(a >= b >= 0 for a, b in zip(placed, ready)), "Invalid service percentiles")
-        require((int(row["within_45"]) * 100 >= 95 * orders) == (placed[1] <= 2700),
-                "Service P95 disagrees with the on-time total")
-
-    fleet_files = []
-    for fleet in (6000, 7000, 8000):
-        names = [f"fleet-sweep/{fleet}/{suite}.csv" for suite in ("pairs", "mip")]
-        fleet_pairs, fleet_mip = (read_csv(directory / name) for name in names)
-        validate_group(fleet_pairs, PAIRS, f"fleet {fleet} pairs")
-        validate_group(fleet_mip, MIP, f"fleet {fleet} MIP")
-        rows = fleet_pairs + fleet_mip
-        require(all(int(row["orders"]) == 120_000 and int(row["couriers"]) == fleet for row in rows)
-                and len({workload_signature(row) for row in rows}) == 1,
-                f"Invalid or mismatched workload for fleet {fleet}")
-        fleet_files.extend(names)
+    example = read_csv(directory / "example-benchmark.csv")
+    require(len(example) == 18 and
+            {(row["solver"], int(row["couriers"])) for row in example}
+            == {(solver, fleet) for solver, _ in PAIRS | MIP for fleet in (600, 700, 800)},
+            "Invalid Barcelona benchmark grid")
+    require(all(int(row["orders"]) == 12_000 and 0 <= int(row["assigned"]) <= 12_000 and
+                int(row["assigned"]) + int(row["pending"]) == 12_000 and float(row["solver_s"]) > 0
+                for row in example), "Invalid Barcelona benchmark totals")
 
     html = (directory / "index.html").read_text(encoding="utf-8")
-    for fragment in ("fleet-sweep", "fleet-6000", "fleet-7000", "fleet-8000", "pairs", "mip", "controlled", "candidate-study", "service-study", "comparison", "conclusion"):
+    for fragment in ("barcelona-benchmark", "fleet-600", "fleet-700", "fleet-800"):
         require(f'id="{fragment}"' in html, f"Report is missing the {fragment} section")
-    digest = sha256()
-    for name in ("scale-pairs.csv", "scale-mip.csv", "study-1.csv", "study-2.csv",
-                 "study-3.csv", "candidate-coverage.csv", "service-study.csv", *fleet_files):
-        require(f'href="{name}"' in html, f"Report is missing the download for {name}")
-        digest.update((directory / name).read_bytes())
-    require(f'name="benchmark-data-sha256" content="{digest.hexdigest()}"' in html,
-            "The rendered report is stale relative to its CSV downloads")
+    for fragment in ("fleet-sweep", "pairs", "mip", "controlled", "candidate-study", "service-study",
+                     "comparison", "conclusion"):
+        require(f'id="{fragment}"' not in html, f"Report still includes the retired {fragment} section")
+    filename = "example-benchmark.csv"
+    require(f'href="{filename}"' in html, f"Report is missing the download for {filename}")
+    digest = sha256((directory / filename).read_bytes()).hexdigest()
+    require(f'name="benchmark-data-sha256" content="{digest}"' in html,
+            "The rendered report is stale relative to its CSV download")
 
 
-def verify_replay(path):
-    data = json.loads(path.read_text(encoding="utf-8"))
-    require(data["version"] == 8, "Replay schema is incompatible with the viewer")
+def verify_replay(path, solver, fleet, result):
+    with gzip.open(path, "rt", encoding="utf-8") as file:
+        data = json.load(file)
+    require(data["version"] == 9, f"{path.name}: incompatible replay schema")
+    require(data["solver"] == solver and len(data["couriers"]) == fleet and
+            len(data["orders"]) == 12_000 and data["minRoundMillis"] == 0 and
+            data["grouping"]["synergy"] == "MEASURED", f"{path.name}: wrong scenario")
     courier_by_id = {entry["id"]: entry for entry in data["couriers"]}
     order_by_id = {entry["id"]: entry for entry in data["orders"]}
     require(len(courier_by_id) == len(data["couriers"]), "Duplicate courier IDs")
@@ -175,26 +101,44 @@ def verify_replay(path):
         intervals.sort()
         require(all(first[1] <= second[0] for first, second in zip(intervals, intervals[1:])),
                 "Courier routes overlap")
+    require(int(result["assigned"]) == data["acceptedOrders"]
+            and int(result["pending"]) == data["pendingOrders"]
+            and abs(float(result["solver_s"]) - data["solverSeconds"]) < 0.000001,
+            "The benchmark and replay must describe the same run")
     require(len(delivered) == data["acceptedOrders"]
             and len(order_by_id) == len(delivered) + data["pendingOrders"], "Replay totals disagree")
 
+    events = {entry["start"] for entry in courier_by_id.values()}
+    events.update(entry["appears"] for entry in order_by_id.values())
+    events.update(route["finished"] for route in data["routes"]
+                  if route["finished"] < courier_by_id[route["courier"]]["end"])
     references = []
     previous_at = -1
-    workers_at_time = set()
+    previous_round = -1
+    matched = False
+    cells_in_round = set()
     for dispatch in data["dispatches"]:
-        worker = dispatch["worker"]
-        at = dispatch["at"]
-        require(dispatch["cell"] in territory_cells.get(worker, ()),
-                "Dispatch references a cell outside its worker zone")
-        require(previous_at <= at < 86_400, "Dispatch timestamps are out of order or past midnight")
-        if at != previous_at:
-            workers_at_time.clear()
-        require(worker not in workers_at_time, "Worker dispatched twice in one round")
-        workers_at_time.add(worker)
+        if isinstance(dispatch, list):
+            at, round_id, worker, cell, _, _, _ = dispatch
+            routes = ()
+        else:
+            at, round_id, worker, cell, routes = (dispatch[key] for key in ("at", "round", "worker", "cell", "routes"))
+        require(cell in territory_cells.get(worker, ()),
+                "Dispatch references a cell outside its territory")
+        require(previous_at <= at < 86_400 and at in events, "Dispatch is out of order or has no trigger")
+        if round_id != previous_round:
+            require(round_id > previous_round, "Dispatch rounds are out of order")
+            require(at != previous_at or matched, "A dispatch pass with no match was retried")
+            cells_in_round.clear()
+            matched = False
+        require(cell not in cells_in_round, "Cell dispatched twice in one round")
+        cells_in_round.add(cell)
         previous_at = at
-        for index in dispatch["routes"]:
+        previous_round = round_id
+        matched |= bool(routes)
+        for index in routes:
             require(0 <= index < len(data["routes"])
-                    and data["routes"][index]["started"] == dispatch["at"], "Invalid route reference")
+                    and data["routes"][index]["started"] == at, "Invalid route reference")
             references.append(index)
     require(sorted(references) == list(range(len(data["routes"]))), "Dispatch route references are incomplete")
 
@@ -205,9 +149,16 @@ def main():
                   "benchmarks/replay/index.html", "benchmarks/replay/model.html",
                   "benchmarks/replay/barcelona.js", "benchmarks/replay/vendor/leaflet.js"):
         require((site / asset).is_file(), f"Missing Pages asset: {asset}")
-    verify_benchmarks(site / "benchmarks")
-    verify_replay(site / "benchmarks/replay/barcelona.json")
-    print("Verified Pages assets, matching benchmarks, and Barcelona replay")
+    directory = site / "benchmarks"
+    verify_benchmarks(directory)
+    results = {(row["solver"], int(row["couriers"])): row
+               for row in read_csv(directory / "example-benchmark.csv")}
+    for solver, _ in sorted(PAIRS | MIP):
+        for fleet in (600, 700, 800):
+            slug = solver.lower().replace("_", "-")
+            verify_replay(site / f"benchmarks/replay/recordings/{slug}-{fleet}.json.gz", solver, fleet,
+                          results[solver, fleet])
+    print("Verified Pages assets, matching benchmarks, and the 18 Example recordings")
 
 
 if __name__ == "__main__":

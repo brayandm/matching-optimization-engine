@@ -75,7 +75,7 @@ code span { color: #9bcaff; }
 }
 .chart-latency { --chart-color: #166c80; }
 .chart-coverage { --chart-color: #8c4a20; }
-.benchmark-chart h3 { margin: 0; font-size: 1.05rem; }
+.benchmark-chart :is(h3, h4) { margin: 0; font-size: 1.05rem; }
 .benchmark-chart p { margin: .35rem 0 0; font-size: .88rem; line-height: 1.45; }
 .benchmark-chart figcaption { flex: 1; }
 .chart-rows {

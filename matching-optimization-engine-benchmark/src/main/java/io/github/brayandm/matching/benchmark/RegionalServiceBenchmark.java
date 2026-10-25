@@ -12,8 +12,9 @@ final class RegionalServiceBenchmark {
   private RegionalServiceBenchmark() {}
 
   public static void main(String[] args) throws Exception {
-    if (args.length != 3) {
-      throw new IllegalArgumentException("Expected courier count, solver and policy");
+    if (args.length < 3 || args.length > 4) {
+      throw new IllegalArgumentException(
+          "Expected courier count, solver, policy and optional synergy");
     }
     int couriers = Integer.parseInt(args[0]);
     if (couriers < 1) throw new IllegalArgumentException("Expected a positive courier count");
@@ -31,18 +32,17 @@ final class RegionalServiceBenchmark {
           case "eta" -> true;
           default -> throw new IllegalArgumentException("Expected baseline or eta");
         };
-    var defaults = BarcelonaDay.Config.parse(new String[0]);
+    String synergy = args.length == 4 ? args[3] : "measured";
     var config =
-        new BarcelonaDay.Config(
-            120_000,
-            couriers,
-            defaults.workers(),
-            maxOrders,
-            defaults.expandBeforeReadySeconds(),
-            defaults.limitMs(),
-            0,
-            solver,
-            defaults.output());
+        BarcelonaDay.Config.parse(
+            new String[] {
+              "--orders=120000",
+              "--couriers=" + couriers,
+              "--max-orders=" + maxOrders,
+              "--solver=" + solver,
+              "--seed=0",
+              "--synergy=" + synergy
+            });
     var map = BarcelonaMap.regional(config.workers(), config.seed());
     var completion = new BarcelonaDay(config, map, 6, preferOnTime).runToCompletion(1_000);
     var day = completion.recording();
@@ -91,10 +91,19 @@ final class RegionalServiceBenchmark {
             map.cells().size(),
             ordersHash,
             fleetHash);
+    String suffix = "-off";
+    if (config.grouping() != null) {
+      synergy = config.grouping().synergy().name().toLowerCase(Locale.ROOT);
+      suffix =
+          config.grouping().synergy() == BarcelonaGrouping.Synergy.MEASURED ? "" : "-" + synergy;
+      long conflicts = day.dispatches().stream().mapToLong(BarcelonaDay.Dispatch::conflicts).sum();
+      header += ",synergy,conflicts";
+      row += "," + synergy + "," + conflicts;
+    }
     var output =
         Path.of(
             "build/reports/regional-scale",
-            "service-%d-%s-%s.csv".formatted(couriers, solver, policy));
+            "service-%d-%s-%s%s.csv".formatted(couriers, solver, policy, suffix));
     Files.createDirectories(output.getParent());
     Files.writeString(output, header + "\n" + row + "\n");
     System.out.println(row);

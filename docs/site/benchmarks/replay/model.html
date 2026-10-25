@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="../../site-nav.css">
 </head>
 <body>
-  <header class="product-header" data-site-page="model"><div class="product-header__inner"><a class="product-header__brand" href="../../">Matching Optimization Engine</a><nav class="product-header__menu" aria-label="Documentation"><a href="../../">Home</a><a href="../../benchmarks/replay/model.html" aria-current="page">Delivery model</a><a href="../../benchmarks/replay/">Barcelona example</a><a href="../../benchmarks/">Benchmarks</a><a href="../../api/">Java API</a><a href="https://github.com/brayandm/matching-optimization-engine">GitHub</a></nav></div></header>
+  <header class="product-header" data-site-page="model"><div class="product-header__inner"><a class="product-header__brand" href="../../">Matching Optimization Engine</a><nav class="product-header__menu" aria-label="Documentation"><a href="../../">Home</a><a href="../../benchmarks/replay/model.html" aria-current="page">Delivery model</a><a href="../../benchmarks/replay/">Example</a><a href="../../benchmarks/">Benchmarks</a><a href="../../api/">Java API</a><a href="https://github.com/brayandm/matching-optimization-engine">GitHub</a></nav></div></header>
   <main class="model">
     <h1 class="page-title">Delivery model</h1>
     <p>Each dispatch round turns a small set of available couriers and waiting orders into a matching problem. An assignment candidate represents a complete route that one courier can carry out for up to three orders.</p>
@@ -26,11 +26,8 @@
 
     <section id="workload" aria-labelledby="workload-title">
       <h2 id="workload-title">Synthetic workload</h2>
-      <p>The default recording simulates 12,000 orders and 800 courier shifts over one day. The seed controls separate random streams for orders and couriers. Order arrivals use hourly weights with lunch and dinner peaks, then a uniformly sampled second within the chosen hour. Each order is ready to collect 5–30 minutes after arrival.</p>
-      <p>The replay and regional benchmark use a full synthetic day with light overnight demand.
-        Glovo describes round-the-clock service in many cities, with availability varying by establishment.
-        The simulation uses synthetic hourly weights. <a href="https://glovoapp.com/docs/es/faq/">Glovo availability FAQ</a></p>
-      <p>The replay uses eight contiguous service areas by default and supports up to 16. Each worker owns the seven dispatch cells (H3 resolution 8) of one parent cell (H3 resolution 7). The map outlines the union of those seven dispatch cells. The urban mask uses ESA WorldCover to screen out macro hexes with substantial water or vegetation and snap sample locations to built-up pixels. Pickup cells and shift origins are weighted toward central Barcelona. Drop-off cells come from an adjacent-cell walk of up to eight steps within the active area. The generator samples street-scale coordinates from the resulting cells.</p>
+      <p>The default recording simulates 12,000 orders and 800 courier shifts over one synthetic day. The seed controls separate random streams for orders and couriers. Order arrivals use hourly weights with lunch and dinner peaks and light overnight demand, then a uniformly sampled second within the chosen hour. Each order is ready to collect 5–30 minutes after arrival.</p>
+      <p>The replay covers 56 dispatch cells at H3 resolution 8. They come from eight contiguous parent cells at resolution 7, which define the service footprint. The urban mask uses ESA WorldCover to screen out macro hexes with substantial water or vegetation and snap sample locations to built-up pixels. Pickup cells and shift origins are weighted toward central Barcelona. Drop-off cells come from an adjacent-cell walk of up to eight steps within the active area. The generator samples street-scale coordinates from the resulting cells.</p>
       <p>Courier shifts follow a weighted schedule with a larger dinner cohort and a start offset of up to 45 minutes for shifts that start after midnight. Each courier gets a modeled travel speed of 14, 19, or 24 km/h.</p>
       <a href="https://esa-worldcover.org/en/data-access">ESA WorldCover land-cover data</a>
     </section>
@@ -41,7 +38,7 @@
         <dt>Left node · Available courier</dt>
         <dd>An integer courier ID, current H3 cell, coordinates, and speed. Capacity is one route at a time. Shift start and end are tracked in the courier profile.</dd>
         <dt>Right node · Order</dt>
-        <dd>An integer order ID, arrival and ready times, pickup and drop-off coordinates, and their cells and territories. Capacity is one assignment per order. Earlier arrival gives the node a greater priority bonus. The node gains another 5,000 seconds of priority when the order is ready.</dd>
+        <dd>An integer order ID, arrival and ready times, pickup and drop-off coordinates, and their cells. Capacity is one assignment per order. Earlier arrival gives the node a greater priority bonus. The node gains another 5,000 seconds of priority when the order is ready.</dd>
         <dt>Assignment candidate · Complete route</dt>
         <dd>A session-local candidate ID, one courier ID, one to three order IDs, and a route cost. The simulator retains the ordered stops and their timestamps. Each candidate can be used once and claims all of its participants together.</dd>
       </dl>
@@ -50,15 +47,16 @@
 
     <section id="dispatch" aria-labelledby="dispatch-title">
       <h2 id="dispatch-title">Dispatch scope</h2>
-      <p>Each worker ranks its cells from most to fewest pending pickups at the start of a pass. In Barcelona, it checks each cell that still has unassigned pickups once per pass. The next parallel round starts after the time spent dispatching. Once all pending cells have been tried without further assignments, the clock jumps to the next event that can change availability or eligibility. The regional benchmark checks cells with nearby free couriers on a fixed one-second simulated clock.</p>
-      <p>The replay pulses the shading of each cell with an unassigned pickup. The pulse follows a fixed visual rhythm at every replay speed.</p>
-      <p>For each visit, the simulator takes up to 12 pending orders, starting with ready orders in the active cell and using arrival order within each readiness group. If there is room, it adds orders from adjacent cells in the same worker territory using the same priority.</p>
+      <p>When an order arrives or a courier becomes available, the city coordinator starts a dispatch pass. Each pass generates candidates for eligible pickup cells in parallel. The coordinator repeats at the same simulated time while a pass assigns orders, then jumps to the next event.</p>
+      <p>The selected solver compares solving pairs of cells separately and jointly when they share a candidate courier. The coordinator prioritizes pairs that improve order coverage, using relative route-cost savings when coverage is equal. Groups are capped at 24 pending orders and 240 candidate routes. Once each courier belongs to one group, the same solver resolves the groups in parallel.</p>
+      <p>The map uses the same blue for every hexagon. It pulses the shading of cells with unassigned pickups at a fixed visual rhythm at every replay speed.</p>
+      <p>For each visit, the simulator takes up to 12 pending orders, starting with ready orders in the active cell and using arrival order within each readiness group. If there is room, it adds orders from adjacent cells using the same priority.</p>
       <ul>
         <li><strong>More than five minutes until ready.</strong> Search the pickup cell and ring 1 (six neighboring cells).</li>
         <li><strong>Five minutes or less until ready.</strong> Include ring 2, which adds twelve cells.</li>
         <li><strong>Ready with no free courier in range.</strong> If the pickup cell and the first two rings have no free couriers, include ring 3, which adds eighteen cells.</li>
       </ul>
-      <p>Each search stays inside the active service area and can cross worker boundaries. Every order in a grouped route must allow the courier’s starting cell.</p>
+      <p>Each search stays inside the active service area. Every order in a grouped route must allow the courier’s starting cell.</p>
     </section>
 
     <section id="routes" aria-labelledby="routes-title">
@@ -66,11 +64,11 @@
       <ol>
         <li>Create single-order options. For each anchor order, also shortlist up to four companions whose pickups are within 1.5 km and whose drop-offs are within 2.5 km of the anchor’s corresponding points. These filters use the base grid distance.</li>
         <li>Try pairs and triples from the shortlist. For each order or group, try couriers in increasing grid distance from their closest pickup, keeping up to six that have a feasible route.</li>
-        <li>Enumerate stop sequences with each pickup before its own drop-off. Reject any sequence with a pickup preparation wait over 10 minutes or a drop-off arrival more than 8 minutes after the same courier’s direct-route estimate for that order. Keep the cheapest valid sequence per courier and order set.</li>
+        <li>Enumerate stop sequences with each pickup before its own drop-off. Reject a sequence if preparation wait exceeds five minutes, drop-off arrival is more than eight minutes after the same courier’s direct-route estimate, or the handoff would finish more than 45 minutes after order arrival. Keep the cheapest valid sequence per courier and order set.</li>
         <li>Keep single-order routes and, per anchor, up to two pair groups and one triple group. Each retained group contributes up to two courier routes. Groups already retained are deduplicated.</li>
       </ol>
       <p>For example, one candidate can be courier <code>C7</code> with orders <code>O21</code> and <code>O38</code>. Its stops could be <code>pickup O21 → pickup O38 → drop off O21 → drop off O38</code>. If O38 would require a 12-minute wait at pickup, that sequence is discarded. Another stop sequence or courier can still provide a valid candidate.</p>
-      <p>The solver receives the routes retained for that batch. The three pair solvers receive only
+      <p>Each solver receives the routes retained for its group. The three pair solvers receive only
         single-order routes. The grouped solvers can also select routes carrying two or three orders.</p>
     </section>
 
@@ -92,18 +90,17 @@
       <p>All solvers maximize the number of assigned orders. Hungarian, min-cost max-flow, SCIP, CP-SAT,
         and HiGHS then minimize route cost adjusted by order priority. Each order gets one second of
         priority per second relative to a later arrival and an extra 5,000 seconds once ready. The
-        Barcelona replay uses CP-SAT. Solver calls have a 100 ms limit. Batches without feasible route
-        candidates skip the solver.</p>
-      <p>Workers can propose routes for the same courier in parallel. In Barcelona, workers attempt manual claims in parallel. In the benchmark, claims run in worker order. A conflict leaves that route unclaimed and the worker continues with the remaining selections. A successful claim removes the orders from their queues and makes the courier busy. The courier re-enters the index at the last drop-off if the shift is still active, and can finish an already assigned route after shift end.</p>
+        Example uses the selected algorithm for synergy and final assignment. Solver calls have a 100 ms limit.
+        Batches without feasible route candidates skip the solver.</p>
+      <p>A courier can have routes in several groups. The coordinator keeps the courier in the group where a single route can serve the most orders, using cost per order to break ties. Each group solves in parallel with a separate set of orders and couriers. The coordinator then claims the selected routes and removes their orders from the queues. The courier re-enters the index at the last drop-off if the shift is still active, and can finish an already assigned route after shift end.</p>
     </section>
     <section id="scaling" aria-labelledby="scaling-title">
       <h2 id="scaling-title">Scaling across zones</h2>
       <p>The engine supports concurrent access. Workers can solve overlapping batches in parallel, including where courier searches cross zone boundaries. An atomic claim confirms the courier and all orders in the route together. In this unit-capacity model, only one of two competing claims can succeed when they share a courier or an order.</p>
-      <p>The <a href="../#fleet-sweep">regional benchmark</a> compares all six solvers at 6,000,
-        7,000 and 8,000 regular shifts with the same 120,000 orders across 271 contiguous H3 cells.
-        Pickup cells and shift origins are sampled uniformly over the region. At midnight, six reserve
-        couriers per cell join to clear remaining orders and return to base between routes. In the
-        <a href="./">Barcelona replay</a>, dispatch closes at midnight and assigned routes may finish later.</p>
+      <p>The <a href="../#barcelona-benchmark">Barcelona benchmark</a> compares all six solvers
+        at 600, 700 and 800 courier shifts on the same 12,000 orders. Each solver computes
+        both synergy and final assignments. The <a href="./">Example</a> replays those runs.
+        Dispatch closes at midnight, and assigned routes may finish later.</p>
     </section>
   </main>
 </body>

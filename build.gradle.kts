@@ -23,7 +23,7 @@ fun productHeader(root: String, current: String, tag: String): String {
     val links = listOf(
         Triple("home", "", "Home"),
         Triple("model", "benchmarks/replay/model.html", "Delivery model"),
-        Triple("replay", "benchmarks/replay/", "Barcelona example"),
+        Triple("replay", "benchmarks/replay/", "Example"),
         Triple("benchmarks", "benchmarks/", "Benchmarks"),
         Triple("api", "api/", "Java API"),
         Triple("github", "https://github.com/brayandm/matching-optimization-engine", "GitHub")
@@ -44,6 +44,14 @@ tasks.register<Sync>("documentationSite") {
     val site = layout.projectDirectory.dir("docs/site").asFile
     val headerMarker = Regex("""<header class="product-header" data-site-page="(\w+)">.*</header>""")
     from(site) {
+        exclude(
+            "benchmarks/replay/barcelona.json",
+            "benchmarks/fleet-sweep/**",
+            "benchmarks/scale-*.csv",
+            "benchmarks/study-*.csv",
+            "benchmarks/candidate-coverage.csv",
+            "benchmarks/service-study.csv",
+        )
         filesMatching("**/*.html") {
             val root = "../".repeat(file.relativeTo(site).invariantSeparatorsPath.count { it == '/' })
                 .ifEmpty { "./" }
@@ -52,6 +60,23 @@ tasks.register<Sync>("documentationSite") {
                 if (marker == null) line else productHeader(root, marker.groupValues[1], "header")
             }
         }
+    }
+    val benchmark = project(":matching-optimization-engine-benchmark")
+    val results = benchmark.layout.buildDirectory.file("reports/example-benchmark/results.csv")
+    val reportScript = benchmark.layout.projectDirectory.file("report/regional_scale_report.py")
+    dependsOn(":matching-optimization-engine-benchmark:exampleBenchmark")
+    inputs.file(results)
+    inputs.files(reportScript, benchmark.layout.projectDirectory.file("report/regional_sweep.py"))
+    from(benchmark.layout.buildDirectory.dir("example-recordings")) {
+        include(listOf("hopcroft-karp", "hungarian", "min-cost-max-flow", "scip", "cp-sat", "highs")
+            .flatMap { solver -> listOf(600, 700, 800).map { fleet -> "$solver-$fleet.json.gz" } })
+        into("benchmarks/replay/recordings")
+    }
+    doLast {
+        providers.exec {
+            commandLine("python3", "-B", reportScript.asFile.absolutePath, "--refresh-example",
+                destinationDir.resolve("benchmarks").absolutePath, results.get().asFile.absolutePath)
+        }.result.get().assertNormalExitValue()
     }
     from(apiDocumentation) {
         into("api")

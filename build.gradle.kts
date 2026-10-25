@@ -45,12 +45,19 @@ tasks.register<Sync>("documentationSite") {
     val headerMarker = Regex("""<header class="product-header" data-site-page="(\w+)">.*</header>""")
     from(site) {
         exclude(
-            "benchmarks/replay/barcelona.json",
+            "benchmarks/replay/barcelona.json.gz",
             "benchmarks/fleet-sweep/**",
             "benchmarks/scale-*.csv",
             "benchmarks/study-*.csv",
             "benchmarks/candidate-coverage.csv",
             "benchmarks/service-study.csv",
+            "benchmarks/results.csv",
+            "benchmarks/metadata.txt",
+            "benchmarks/summary.md",
+            "benchmarks/sample-couriers.csv",
+            "benchmarks/sample-deliveries.csv",
+            "benchmarks/claims.png",
+            "benchmarks/latency.png",
         )
         filesMatching("**/*.html") {
             val root = "../".repeat(file.relativeTo(site).invariantSeparatorsPath.count { it == '/' })

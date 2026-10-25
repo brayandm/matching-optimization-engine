@@ -43,7 +43,7 @@ final class CourierReplay {
     int capacity = positive(options, "capacity", "3");
     int radius = positive(options, "radius", "7");
     int interval = positive(options, "interval-ms", "360");
-    long seed = Long.parseLong(take(options, "seed", "4271"));
+    long seed = Long.parseLong(take(options, "seed", "0"));
     var algorithm =
         AlgorithmPolicy.valueOf(
             take(options, "solver", "MIN_COST_MAX_FLOW").toUpperCase(Locale.ROOT));

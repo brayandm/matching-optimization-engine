@@ -2,6 +2,8 @@
 
 import argparse
 import csv
+import gzip
+import json
 import shutil
 import subprocess
 import tempfile
@@ -182,73 +184,237 @@ def render_sweep(orders, fleets, results, jobs, link_prefix=""):
   </script>'''
 
 
-def render_fleet(fleet, orders, rows, timing_limit):
-    coverage = []
+def replay_metrics(row, recordings):
+    solver = row["solver"].lower().replace("_", "-")
+    file = recordings / f'{solver}-{row["couriers"]}.json.gz'
+    with gzip.open(file, "rt", encoding="utf-8") as source:
+        replay = json.load(source)
+    if (str(replay["seed"]) != "0" or replay["solver"] != row["solver"]
+            or len(replay["orders"]) != int(row["orders"])
+            or len(replay["couriers"]) != int(row["couriers"])
+            or replay["acceptedOrders"] != int(row["assigned"])
+            or replay["pendingOrders"] != int(row["pending"])
+            or abs(replay["solverSeconds"] - float(row["solver_s"])) > 1e-6):
+        raise ValueError(f"Recording and benchmark row do not match: {file}")
+
+    orders = {order["id"]: order for order in replay["orders"]}
+    deliveries = {stop["order"]: stop["departure"]
+                  for route in replay["routes"] for stop in route["stops"] if stop["kind"] == "DROP_OFF"}
+    if len(deliveries) != replay["acceptedOrders"]:
+        raise ValueError(f"Missing delivery times in {file}")
+    percentiles = {}
+    for start in ("appears", "ready"):
+        elapsed = sorted(completed - orders[order][start] for order, completed in deliveries.items())
+        for percentile in (50, 95, 99):
+            rank = ceil(percentile * len(elapsed) / 100) - 1
+            percentiles[f"{start}_p{percentile}_s"] = elapsed[rank] if elapsed else None
+    return {
+        **row,
+        **percentiles,
+        "delivered_by_midnight": sum(completed <= 86_400 for completed in deliveries.values()),
+        "route_h": sum(route["finished"] - route["started"] for route in replay["routes"]) / 3600,
+        "routes": len(replay["routes"]),
+        "pooled_routes": sum(len(route["orders"]) > 1 for route in replay["routes"]),
+    }
+
+
+def split_chart(rows, orders, key, title, explanation, before, after):
+    bars = []
     for row in rows:
-        assigned = int(row["assigned"])
-        pending = int(row["pending"])
-        share = assigned / orders
-        coverage.append(
+        count = int(row[key])
+        share = count / orders
+        bars.append(
             f'<li><span>{SOLVER_NAMES[row["solver"]]}</span><span class="split-track" aria-hidden="true">'
             f'<span style="--before-width: {share:.4%}"></span></span><strong>{share:.1%}</strong>'
-            f'<span class="split-counts">{assigned:,} assigned · {pending:,} pending</span></li>'
+            f'<span class="split-counts">{count:,} {before.lower()} · {orders - count:,} {after.lower()}</span></li>'
         )
-    timing = render_chart(rows, "solver_s", "Total solver time",
-                          "Cumulative time spent in matching calls on a shared scale across fleets.",
-                          "s", "latency", axis_limit=timing_limit, heading="h4")
+    return f'''<figure class="benchmark-chart chart-coverage">
+            <figcaption>
+              <h4>{title}</h4>
+              <p>{explanation}</p>
+            </figcaption>
+            <div class="split-key"><span>{before}</span><span class="after">{after}</span></div>
+            <ul class="chart-rows">{"".join(bars)}</ul>
+          </figure>'''
+
+
+FLEET_CHARTS = (
+    ("solver_s", "Total solver time", "Cumulative time in matching calls, including synergy and final assignments.",
+     "s", "latency", 100),
+    ("appears_p95_s", "Delivery P95 from placement", "95% of completed orders were delivered within this time after placement.",
+     "s", "latency", 300),
+    ("ready_p95_s", "Delivery P95 from readiness", "95% of completed orders were delivered within this time after they were ready for pickup.",
+     "s", "latency", 300),
+    ("route_h", "Total courier time on routes", "Sum of the time from each assigned route’s start to its last handoff.",
+     "h", "effort", 100),
+)
+
+
+def render_fleet(fleet, orders, rows, limits):
+    coverage = split_chart(rows, orders, "assigned", "Order assignment at midnight",
+                           "Share of all orders assigned to a courier by midnight.", "Assigned", "Pending")
+    delivery = split_chart(rows, orders, "delivered_by_midnight", "Delivery completion at midnight",
+                           "Share of all orders handed off to customers by midnight.", "Delivered", "Still open")
+    charts = [render_chart(rows, key, title, description, unit, style, axis_limit=limits[key], heading="h4").strip()
+              for key, title, description, unit, style, _ in FLEET_CHARTS]
     table = "".join(
         f'<tr><th scope="row">{SOLVER_NAMES[row["solver"]]}</th>'
         f'<td>{int(row["assigned"]):,}</td>'
-        f'<td>{int(row["pending"]):,}</td><td>{float(row["solver_s"]):,.2f}</td></tr>'
+        f'<td>{int(row["pending"]):,}</td><td>{row["delivered_by_midnight"]:,}</td>'
+        f'<td>{row["routes"]:,}</td><td>{row["pooled_routes"]:,}</td>'
+        f'<td>{row["route_h"]:,.2f}</td><td>{float(row["solver_s"]):,.2f}</td></tr>'
+        for row in rows
+    )
+    percentiles = "".join(
+        f'<tr><th scope="row">{SOLVER_NAMES[row["solver"]]}</th>' + "".join(
+            f'<td>{chart_label(value, "s") if value is not None else "—"}</td>'
+            for value in (row[f"{start}_p{p}_s"] for start in ("appears", "ready") for p in (50, 95, 99))
+        ) + "</tr>"
         for row in rows
     )
     return f'''<section id="fleet-{fleet}" aria-labelledby="fleet-{fleet}-title">
         <h3 id="fleet-{fleet}-title">{fleet:,} courier shifts</h3>
         <div class="benchmark-charts">
-          <figure class="benchmark-chart chart-coverage">
-            <figcaption>
-              <h4>Order assignment at midnight</h4>
-              <p>Each bar shows the share of the workload assigned to a courier.</p>
-            </figcaption>
-            <div class="split-key"><span>Assigned</span><span class="after">Pending</span></div>
-            <ul class="chart-rows">{"".join(coverage)}</ul>
-          </figure>
-          {timing.strip()}
+          {coverage}
+          {delivery}
+          {''.join(charts)}
         </div>
         <div class="table-scroll" tabindex="0" role="region" aria-labelledby="fleet-{fleet}-title">
           <table>
             <thead><tr><th scope="col">Solver</th><th scope="col">Assigned</th>
-              <th scope="col">Pending</th><th scope="col">Solver time (s)</th></tr></thead>
+              <th scope="col">Pending</th><th scope="col">Delivered by midnight</th>
+              <th scope="col">Routes</th><th scope="col">Routes with 2+ orders</th>
+              <th scope="col">Courier time (h)</th><th scope="col">Solver time (s)</th></tr></thead>
             <tbody>{table}</tbody>
+          </table>
+        </div>
+        <h4 id="fleet-{fleet}-delivery-times">Customer delivery times</h4>
+        <p>Percentiles cover completed orders, including deliveries after midnight. The first clock
+          includes preparation. The second starts when the order is ready for pickup.</p>
+        <div class="table-scroll" tabindex="0" role="region" aria-labelledby="fleet-{fleet}-delivery-times">
+          <table>
+            <colgroup span="1"></colgroup><colgroup span="3"></colgroup><colgroup span="3"></colgroup>
+            <thead>
+              <tr><th scope="col" rowspan="2">Solver</th>
+                <th scope="colgroup" colspan="3">From placement</th>
+                <th scope="colgroup" colspan="3">From readiness</th></tr>
+              <tr>{'<th scope="col">P50</th><th scope="col">P95</th><th scope="col">P99</th>' * 2}</tr>
+            </thead>
+            <tbody>{percentiles}</tbody>
           </table>
         </div>
       </section>'''
 
 
-def render_benchmark(orders, rows, jobs, download):
-    fleets = sorted({int(row["couriers"]) for row in rows})
-    timing_limit = ceil(max(float(row["solver_s"]) for row in rows) / 100) * 100
-    links = "".join(f'<a href="#fleet-{fleet}">{fleet:,} shifts</a>' for fleet in fleets)
+def render_fleet_summary(rows, fleets):
+    results = []
+    for fleet in fleets:
+        fleet_rows = [row for row in rows if int(row["couriers"]) == fleet]
+        delivered = max(row["delivered_by_midnight"] for row in fleet_rows)
+        fastest = min(float(row["solver_s"]) for row in fleet_rows)
+        delivery_leaders = ", ".join(SOLVER_NAMES[row["solver"]] for row in fleet_rows
+                                     if row["delivered_by_midnight"] == delivered)
+        timing_leaders = ", ".join(SOLVER_NAMES[row["solver"]] for row in fleet_rows
+                                   if float(row["solver_s"]) == fastest)
+        results.append(f'<tr><th scope="row">{fleet:,}</th>'
+                       f'<td>{delivery_leaders}</td><td>{delivered:,}</td>'
+                       f'<td>{timing_leaders}</td><td>{fastest:,.2f}</td></tr>')
+    return f'''<section id="benchmark-summary" aria-labelledby="benchmark-summary-title">
+      <h2 id="benchmark-summary-title">Summary</h2>
+      <p>Compare the solver with the most completed deliveries by midnight and the solver with
+        the lowest total solver time at each fleet size.</p>
+      <div class="table-scroll" tabindex="0" role="region" aria-labelledby="benchmark-summary-title">
+        <table>
+          <thead><tr><th scope="col">Shifts</th><th scope="col">Delivery leader</th>
+            <th scope="col">Delivered by midnight</th><th scope="col">Compute leader</th>
+            <th scope="col">Solver time (s)</th></tr></thead>
+          <tbody>{''.join(results)}</tbody>
+        </table>
+      </div>
+      <p>Delivery counts measure this simulated day. Solver time adds up matching calls, including
+        calls that can run in parallel.</p>
+    </section>'''
+
+
+def render_benchmark(orders, rows, jobs, download, recordings):
+    rows = [replay_metrics(row, recordings) for row in rows]
+    fleets = sorted({int(row["couriers"]) for row in rows}, reverse=True)
+    limits = {
+        key: max(step, ceil(max(float(row[key] or 0) for row in rows) / step) * step)
+        for key, _, _, _, _, step in FLEET_CHARTS
+    }
+    tabs = "".join(f'<button type="button" role="tab" id="tab-{fleet}" aria-controls="fleet-{fleet}">'
+                   f'{fleet:,} shifts</button>' for fleet in fleets)
     panels = "\n".join(
-        render_fleet(fleet, orders, [row for row in rows if int(row["couriers"]) == fleet], timing_limit)
+        render_fleet(fleet, orders, [row for row in rows if int(row["couriers"]) == fleet], limits)
         for fleet in fleets
     )
     timing = ("Suites ran sequentially." if jobs == 1
               else f"Up to {jobs} suites ran concurrently, which can affect elapsed time.")
     return f'''<section id="barcelona-benchmark" aria-labelledby="barcelona-benchmark-title">
       <h2 id="barcelona-benchmark-title">Barcelona · {orders:,} orders</h2>
-      <p>Each solver computes synergy and final assignments on the same workload.
+      <p>Each solver computes synergy and final assignments on the same workload, generated with seed 0.
         Dispatch repeats at each order arrival or courier availability event while it assigns orders.
         Solver time sums matching calls, including synergy and final assignments. Calls can overlap.
         Replay data comes from the same runs.
-        Counts show the state at midnight. {timing}</p>
-      <nav class="study-links" aria-label="Fleet sizes">{links}</nav>
+        Assignment and delivery counts are measured at midnight. Delivery percentiles and route hours
+        include handoffs after midnight. Chart scales are shared across fleet sizes. {timing}</p>
       <p><a href="{download}">Download benchmark CSV</a></p>
+      <div class="fleet-tabs" role="tablist" aria-label="Fleet size" hidden>{tabs}</div>
       {panels}
-    </section>'''
+    </section>
+    {render_fleet_summary(rows, fleets)}
+    <script>
+      (() => {{
+        const tablist = document.querySelector('#barcelona-benchmark .fleet-tabs');
+        const tabs = Array.from(tablist.querySelectorAll('[role=tab]'));
+        const panels = tabs.map(tab => document.getElementById(tab.getAttribute('aria-controls')));
+        panels.forEach((panel, index) => {{
+          panel.setAttribute('role', 'tabpanel');
+          panel.setAttribute('aria-labelledby', tabs[index].id);
+          panel.tabIndex = 0;
+        }});
+
+        function select(index, updateUrl = false) {{
+          tabs.forEach((tab, position) => {{
+            const active = position === index;
+            tab.setAttribute('aria-selected', String(active));
+            tab.tabIndex = active ? 0 : -1;
+            panels[position].hidden = !active;
+          }});
+          const hash = '#' + panels[index].id;
+          if (updateUrl && location.hash !== hash) history.pushState(null, '', hash);
+        }}
+
+        function selectFromUrl() {{
+          const index = panels.findIndex(panel => '#' + panel.id === location.hash ||
+            '#' + panel.querySelector('h3').id === location.hash);
+          select(Math.max(index, 0));
+        }}
+
+        tabs.forEach((tab, index) => {{
+          tab.addEventListener('click', () => select(index, true));
+          tab.addEventListener('keydown', event => {{
+            const next = {{
+              ArrowLeft: (index + tabs.length - 1) % tabs.length,
+              ArrowRight: (index + 1) % tabs.length,
+              Home: 0,
+              End: tabs.length - 1
+            }}[event.key];
+            if (next === undefined) return;
+            event.preventDefault();
+            select(next, true);
+            tabs[next].focus();
+          }});
+        }});
+        window.addEventListener('hashchange', selectFromUrl);
+        selectFromUrl();
+        tablist.hidden = false;
+      }})();
+    </script>'''
 
 
-def write_report(root, orders, fleets, results, jobs):
+def write_report(root, orders, fleets, results, jobs, recordings):
     css = REPO / "docs/site"
     for name in ("style.css", "site-nav.css"):
         shutil.copyfile(css / name, root / name)
@@ -269,7 +435,7 @@ def write_report(root, orders, fleets, results, jobs):
 <body>
   <main class="container benchmark-results">
     <h1 class="page-title">Barcelona matching benchmark</h1>
-    {render_benchmark(orders, rows, jobs, "results.csv")}
+    {render_benchmark(orders, rows, jobs, "results.csv", recordings)}
   </main>
 </body>
 </html>
@@ -311,7 +477,7 @@ def main():
             for fleet in reversed(args.fleets) for suite in SUITES
         }
         results = {futures[future]: future.result() for future in as_completed(futures)}
-    write_report(root, args.orders, args.fleets, results, args.jobs)
+    write_report(root, args.orders, args.fleets, results, args.jobs, recordings)
     print(f"Report: {root / 'index.html'}", flush=True)
 
 

@@ -1310,7 +1310,7 @@ final class BarcelonaDay {
                 positive(settings, "group-routes", 240));
       }
       int limit = positive(settings, "limit-ms", 100);
-      long seed = Long.parseLong(take(settings, "seed", "4271"));
+      long seed = Long.parseLong(take(settings, "seed", "0"));
       var output = Path.of(take(settings, "output", "build/reports/replay/barcelona.json"));
       if (!output.toString().endsWith(".json") && !output.toString().endsWith(".json.gz")) {
         throw new IllegalArgumentException("--output must end in .json or .json.gz");

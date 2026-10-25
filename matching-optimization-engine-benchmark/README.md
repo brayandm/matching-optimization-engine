@@ -3,7 +3,7 @@
 ## Matching at scale
 
 Run all six solvers on a Barcelona delivery day with 12,000 orders and
-600, 700, and 800 courier shifts. Each run uses seed `4271` and the same
+600, 700, and 800 courier shifts. Each run uses seed `0` and the same
 workload as the interactive Example. When an order arrives, a courier starts
 a shift, or a courier becomes available again, dispatch repeats at that
 timestamp while it continues assigning orders. The clock then jumps to the
@@ -118,31 +118,15 @@ events for the map.
   --args='--solver=MIN_COST_MAX_FLOW --couriers=700 --output=build/reports/replay/example.json.gz'
 ```
 
-For a reduced CP-SAT dispatch experiment, run the same seeds with each strategy.
-The first two runs use the original dispatch modes. The next three vary the
-synergy score between neighboring hexagons. The last measures the benefit of
-grouping with CP-SAT and allows couriers to appear in more than one final group.
+Compare the dispatch strategies in a reduced CP-SAT scenario with the same
+seed, orders, and shifts for every run.
 
 ```sh
-for seed in 4271 4272 4273; do
-  for strategy in synergy=off joint-dispatch=true synergy=count synergy=overlap synergy=ratio synergy=cp_sat; do
-    ./gradlew :matching-optimization-engine-benchmark:example \
-      --args="--solver=CP_SAT --orders=2400 --couriers=100 --seed=$seed --max-orders=3 --pickup-wait-seconds=300 --require-on-time=true --round-ms=10000 --limit-ms=1000 --cross-zone-orders=true --$strategy --output=build/reports/replay/barcelona-$strategy-$seed.json"
-  done
+for strategy in synergy=off joint-dispatch=true synergy=count synergy=overlap synergy=ratio synergy=measured synergy=measured-binary; do
+  ./gradlew :matching-optimization-engine-benchmark:example \
+    --args="--solver=CP_SAT --orders=2400 --couriers=100 --seed=0 --max-orders=3 --pickup-wait-seconds=300 --require-on-time=true --round-ms=10000 --limit-ms=1000 --cross-zone-orders=true --$strategy --output=build/reports/replay/barcelona-$strategy-seed-0.json.gz"
 done
 ```
-
-All three seeds use the same demand and staffing in each strategy. The
-percentile covers individual solver calls. The wall time is the mean for a
-whole simulation, excluding JSON serialization.
-
-| Strategy | Delivered within 45 minutes out of 7,200 | Late deliveries | P95 solver call | Mean simulation |
-| --- | ---: | ---: | ---: | ---: |
-| Separate territories | 5,712 | 0 | 4.85 ms | 6.69 s |
-| Citywide joint solve | 6,029 | 0 | 4.63 ms | 5.71 s |
-| Shared courier count | 5,991 | 0 | 3.51 ms | 5.69 s |
-| Count with overlap tiebreaker | 6,005 | 0 | 3.47 ms | 5.54 s |
-| Overlap ratio | 6,005 | 0 | 4.14 ms | 6.32 s |
 
 Joint dispatch combines the candidates from all workers in one solve per
 fixed round. The optional `--peak-staffing=true` adjusts shift start times
@@ -173,12 +157,6 @@ courier can deliver the most orders in a route, then the lowest score per
 order.
 `--synergy=overlap` uses the same courier selection rule with the cheaper
 neighboring-cell score.
-
-In a separate run over the same three seeds, the `cp_sat` mode completed
-5,596 of 7,200 orders on time and took 11.78 s per simulation on average.
-The overlap mode completed 5,989 orders on time and averaged 5.80 s.
-The `cp_sat` mode recorded 7,925 failed route claims across rounds.
-Both modes finished every claimed route within the deadline.
 
 Open `/benchmarks/replay/`. The [delivery model](../docs/site/benchmarks/replay/model.html)
 describes the synthetic inputs, node and candidate definitions, indexes,

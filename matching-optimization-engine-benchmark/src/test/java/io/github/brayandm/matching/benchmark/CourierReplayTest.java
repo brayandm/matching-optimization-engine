@@ -23,15 +23,15 @@ class CourierReplayTest {
     var trial =
         CourierTrial.run(
             workload,
-            workload.requests(requests, 4271, 50),
+            workload.requests(requests, 0, 50),
             population,
             3,
             workers,
-            4271,
+            0,
             solver,
             Duration.ofSeconds(2),
             trace);
-    var recording = trace.finish(solver, 3, 4271);
+    var recording = trace.finish(solver, 3, 0);
     var cells =
         recording.cells().stream().map(CourierReplay.CellShape::id).collect(Collectors.toSet());
     var claims =

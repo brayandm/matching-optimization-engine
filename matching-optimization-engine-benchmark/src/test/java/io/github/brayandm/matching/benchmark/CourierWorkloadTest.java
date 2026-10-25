@@ -49,8 +49,8 @@ class CourierWorkloadTest {
     var workload = new CourierWorkload(h3, cities, Integer.MAX_VALUE);
     var first = Files.createDirectory(temp.resolve("first"));
     var second = Files.createDirectory(temp.resolve("second"));
-    workload.writeSample(first, 80, 4271);
-    workload.writeSample(second, 80, 4271);
+    workload.writeSample(first, 80, 0);
+    workload.writeSample(second, 80, 0);
     for (String file : List.of("sample-couriers.csv", "sample-deliveries.csv")) {
       assertEquals(Files.readString(first.resolve(file)), Files.readString(second.resolve(file)));
       var data = Files.readAllLines(first.resolve(file));

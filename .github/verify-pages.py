@@ -34,11 +34,13 @@ def verify_benchmarks(directory):
                 for row in example), "Invalid Barcelona benchmark totals")
 
     html = (directory / "index.html").read_text(encoding="utf-8")
-    for fragment in ("barcelona-benchmark", "fleet-600", "fleet-700", "fleet-800"):
+    for fragment in ("barcelona-benchmark", "fleet-600", "fleet-700", "fleet-800", "benchmark-summary"):
         require(f'id="{fragment}"' in html, f"Report is missing the {fragment} section")
     for fragment in ("fleet-sweep", "pairs", "mip", "controlled", "candidate-study", "service-study",
                      "comparison", "conclusion"):
-        require(f'id="{fragment}"' not in html, f"Report still includes the retired {fragment} section")
+        require(f'id="{fragment}"' not in html, f"Report includes the retired {fragment} study section")
+    require("8,000 shifts" not in html and "120,000 orders" not in html,
+            "Report includes fleet or order counts from the previous workload")
     filename = "example-benchmark.csv"
     require(f'href="{filename}"' in html, f"Report is missing the download for {filename}")
     digest = sha256((directory / filename).read_bytes()).hexdigest()

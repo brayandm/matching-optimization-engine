@@ -586,6 +586,7 @@ class BarcelonaDayTest {
             new GZIPInputStream(Files.newInputStream(temp.resolve("min-cost-max-flow-45.json.gz"))),
             StandardCharsets.UTF_8)) {
       var recording = JsonParser.parseReader(replay).getAsJsonObject();
+      assertEquals("0", recording.get("seed").getAsString());
       assertEquals(recording.get("acceptedOrders").getAsInt(), Integer.parseInt(line[3]));
       assertEquals(recording.get("pendingOrders").getAsInt(), Integer.parseInt(line[4]));
       assertTrue(Double.parseDouble(line[5]) > 0);
@@ -718,7 +719,7 @@ class BarcelonaDayTest {
   void skipsDispatchWithoutAvailableCouriers() throws Exception {
     var config =
         new BarcelonaDay.Config(
-            25, 0, 8, 3, 300, 100, 4271, AlgorithmPolicy.CP_SAT, Path.of("unused"));
+            25, 0, 8, 3, 300, 100, 0, AlgorithmPolicy.CP_SAT, Path.of("unused"));
     var recording = new BarcelonaDay(config).run();
 
     assertEquals(config.orders(), recording.pendingOrders());
@@ -730,7 +731,7 @@ class BarcelonaDayTest {
   void runsExpandedTerritoriesWithoutOverlappingCourierRoutesOrDuplicateOrders() throws Exception {
     var config =
         new BarcelonaDay.Config(
-            700, 320, 12, 3, 300, 100, 4271, AlgorithmPolicy.SCIP, Path.of("unused"));
+            700, 320, 12, 3, 300, 100, 0, AlgorithmPolicy.SCIP, Path.of("unused"));
     var day = new BarcelonaDay(config);
     var recording = day.run();
     assertEquals(12, recording.territories().size());

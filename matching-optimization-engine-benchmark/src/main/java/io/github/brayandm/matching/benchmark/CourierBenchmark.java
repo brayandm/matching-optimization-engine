@@ -49,8 +49,8 @@ final class CourierBenchmark {
       for (int population : config.populations()) {
         for (int workers : config.workers()) {
           for (int capacity : List.of(1, config.capacity())) {
+            long seed = config.seed();
             for (int repeat = 1; repeat <= config.repeats(); repeat++) {
-              long seed = config.seed() + repeat - 1;
               var zones =
                   workload.requests(config.requests(), seed ^ 0xAB90L, config.hotspotPercent());
               for (var solver : config.solvers()) {
@@ -210,7 +210,7 @@ final class CourierBenchmark {
       int hotspotPercent = integer(options, "hotspot-percent", 25, 0);
       if (hotspotPercent > 100)
         throw new IllegalArgumentException("hotspot-percent must not exceed 100");
-      long seed = Long.parseLong(take(options, "seed", "4271"));
+      long seed = Long.parseLong(take(options, "seed", "0"));
       var limit = Duration.ofMillis(integer(options, "time-limit-ms", 1500, 1));
       var output = Path.of(take(options, "output", "build/reports/courier"));
       var algorithms = take(options, "solvers", "all");

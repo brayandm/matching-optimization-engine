@@ -106,19 +106,32 @@
   background: var(--arrow);
   clip-path: polygon(19% 7%, 89% 50%, 19% 93%, 9% 79%, 53% 50%, 9% 21%);
 }
-.model { padding-block: var(--site-section-space) 3rem; line-height: 1.6; }
-.model > :not(h1) { max-width: 52rem; }
-.model > p { color: var(--muted); font-size: 1.08rem; }
-.model nav { display: flex; flex-wrap: wrap; gap: .45rem 1rem; padding-block: .8rem; }
-.model section { padding-block: 1rem; border-top: 1px solid var(--hairline); }
-.model h2 { margin: 0 0 .45rem; line-height: 1.25; }
-.model p { margin: .55rem 0 .85rem; }
-.model code { overflow-wrap: anywhere; }
-.model pre { overflow-x: auto; }
-.model-entities { margin-block: .8rem; }
+.model { max-width: 52rem; padding-block: var(--site-section-space) 3rem; line-height: 1.65; }
+.model > p { color: var(--muted); font-size: 1.08rem; margin-top: .8rem; }
+.model nav { display: flex; flex-wrap: wrap; gap: .45rem 1rem; padding-block: .65rem 1.35rem; }
+.model section { padding-block: 1.5rem; border-top: 1px solid var(--hairline); }
+.model h2 { margin: 0 0 .7rem; line-height: 1.25; }
+.model h3 { margin: 1.35rem 0 .35rem; font-size: 1.05rem; line-height: 1.35; }
+.model p { margin: .5rem 0 .85rem; }
+.model ol { padding-inline-start: 1.55rem; }
+.model li + li { margin-top: .6rem; }
+.model code { font-family: ui-monospace, monospace; font-size: .875rem; overflow-wrap: anywhere; }
+.model pre,
+.model-formulas {
+  margin: .55rem 0 1rem;
+  padding: .65rem .85rem;
+  border: 1px solid var(--hairline);
+  border-radius: .45rem;
+  background: var(--site-surface);
+}
+.model pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.model-formulas { border-inline-start: 3px solid var(--site-accent); }
+.model-formulas code { display: block; }
+.model-formulas code + code { margin-top: .2rem; }
+.model-entities { margin-block: .8rem 1rem; }
 .model-entities dt { font-weight: 700; }
-.model-entities dd { margin: .1rem 0 .65rem; }
-.model li + li { margin-top: .45rem; }
+.model-entities dd { margin-inline: 0; }
+.model-entities dd:not(.model-formulas) { margin-block: .15rem .8rem; }
 @media (max-width: 960px) {
   .workspace { grid-template-columns: minmax(0, 1fr); grid-template-areas: "map" "inspector"; }
   .inspector { display: flex; height: min(75dvh, 37rem); }

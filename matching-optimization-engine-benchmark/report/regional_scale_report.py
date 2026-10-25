@@ -1,6 +1,7 @@
 """Render the published Barcelona benchmark and shared regional report charts."""
 
 import csv
+import re
 import sys
 import shutil
 from hashlib import sha256
@@ -781,43 +782,35 @@ def render_published_fleet():
     return sweep, paths.values(), results[8000, "mip"]
 
 
-def refresh_example(directory, results):
+def refresh_example(directory, results, recordings):
     from regional_sweep import render_benchmark
 
     filename = "example-benchmark.csv"
     index = directory / "index.html"
-    header = next(line for line in index.read_text(encoding="utf-8").splitlines()
-                  if line.lstrip().startswith('<header class="product-header"'))
+    page = index.read_text(encoding="utf-8")
+    start = "    <!-- Barcelona benchmark results -->\n"
+    end = "    <!-- End Barcelona benchmark results -->"
+    before, _, remaining = page.partition(start)
+    _, _, after = remaining.partition(end)
+    if not after:
+        raise ValueError(f"Missing Barcelona benchmark results markers in {index}")
     with results.open(encoding="utf-8", newline="") as source:
         rows = list(csv.DictReader(source))
-    example = render_benchmark(int(rows[0]["orders"]), rows, 1, filename)
+    example = render_benchmark(int(rows[0]["orders"]), rows, 1, filename, recordings)
     digest = sha256(results.read_bytes()).hexdigest()
-    shutil.copyfile(results, directory / filename)
-    html = f"""<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="benchmark-data-sha256" content="{digest}">
-  <title>Benchmarks · Matching Optimization Engine</title>
-  <link rel="stylesheet" href="../style.css">
-  <link rel="stylesheet" href="../site-nav.css">
-</head>
-<body>
-{header}
-  <main class="container benchmark-results">
-    <h1 class="page-title">Benchmarks</h1>
-    <p>Explore the delivery routes and timings for these runs in the <a href="replay/">Example</a>.</p>
-    {example}
-  </main>
-</body>
-</html>
-"""
-    index.write_text(html, encoding="utf-8")
+    if results.resolve() != (directory / filename).resolve():
+        shutil.copyfile(results, directory / filename)
+    before, updated = re.subn(r'<meta name="benchmark-data-sha256" content="[0-9a-f]{64}">',
+                              f'<meta name="benchmark-data-sha256" content="{digest}">', before)
+    if updated != 1:
+        raise ValueError(f"Missing or duplicate benchmark data digest in {index}")
+    index.write_text(f"{before}{start}    {example}\n{end}{after}", encoding="utf-8")
 
 
 if __name__ == "__main__":
     if len(sys.argv) == 4 and sys.argv[1] == "--refresh-example":
-        refresh_example(Path(sys.argv[2]), Path(sys.argv[3]))
+        directory = Path(sys.argv[2])
+        refresh_example(directory, Path(sys.argv[3]), directory / "replay/recordings")
     else:
-        refresh_example(SITE, MODULE / "build/reports/example-benchmark/results.csv")
+        refresh_example(SITE, MODULE / "build/reports/example-benchmark/results.csv",
+                        MODULE / "build/example-recordings")

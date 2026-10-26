@@ -28,6 +28,7 @@ final class BarcelonaRoutes {
   private final StreetGrid grid;
   private final int maxPickupWaitSeconds;
   private final boolean requireOnTime;
+  private final double latestHandoff;
 
   BarcelonaRoutes(long seed) {
     this(seed, false);
@@ -47,11 +48,22 @@ final class BarcelonaRoutes {
       StreetGrid grid,
       int maxPickupWaitSeconds,
       boolean requireOnTime) {
+    this(seed, preferOnTime, grid, maxPickupWaitSeconds, requireOnTime, Double.POSITIVE_INFINITY);
+  }
+
+  BarcelonaRoutes(
+      long seed,
+      boolean preferOnTime,
+      StreetGrid grid,
+      int maxPickupWaitSeconds,
+      boolean requireOnTime,
+      double latestHandoff) {
     this.seed = seed;
     this.preferOnTime = preferOnTime;
     this.grid = grid;
     this.maxPickupWaitSeconds = maxPickupWaitSeconds;
     this.requireOnTime = requireOnTime;
+    this.latestHandoff = latestHandoff;
   }
 
   List<Route> candidates(
@@ -376,7 +388,7 @@ final class BarcelonaRoutes {
             pickup
                 ? Math.max(arrival, order.ready()) + PICKUP_HANDOFF_SECONDS
                 : arrival + DROPOFF_HANDOFF_SECONDS;
-        if (requireOnTime && !pickup && lateness(order, departure) > 0) continue;
+        if (departure > latestHandoff || (requireOnTime && !pickup && lateness(order, departure) > 0)) continue;
         path[depth] =
             new Stop(
                 order.id(),

@@ -1174,8 +1174,8 @@ class DispatchExample {
 ## Example
 
 The [interactive example](https://brayandm.github.io/matching-optimization-engine/benchmarks/replay/)
-replays 12,000 order arrivals in Barcelona. Select any of the six solvers and
-600, 700, or 800 courier shifts. The replay shows pickup and drop-off points,
+replays a Barcelona delivery day from 08:00 to 08:00 with 12,000 orders and
+800, 700, or 600 courier shifts. Select any of the six solvers. The replay shows pickup and drop-off points,
 active routes, and assignment and delivery timings. The
 [delivery model](https://brayandm.github.io/matching-optimization-engine/benchmarks/replay/model.html)
 describes the workload, route filters, and matching rules.
@@ -1184,8 +1184,8 @@ describes the workload, route filters, and matching rules.
 
 The [benchmark results](https://brayandm.github.io/matching-optimization-engine/benchmarks/)
 compare six solvers on the same Barcelona workload. Each run records the routes
-shown in Example and reports solver time and the assigned and pending orders
-at midnight. The page also includes the earlier 120,000-order regional study.
+shown in Example and reports solver time, order coverage, and delivery times
+at 800, 700, and 600 shifts.
 See the [benchmark module](matching-optimization-engine-benchmark/README.md#matching-at-scale)
 for reproduction commands.
 

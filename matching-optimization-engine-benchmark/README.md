@@ -3,12 +3,13 @@
 ## Matching at scale
 
 Run all six solvers on a Barcelona delivery day with 12,000 orders and
-600, 700, and 800 courier shifts. Each run uses seed `0` and the same
-workload as the interactive Example. When an order arrives, a courier starts
-a shift, or a courier becomes available again, dispatch repeats at that
-timestamp while it continues assigning orders. The clock then jumps to the
-next event. Dispatch closes at midnight. Assigned routes may extend past
-midnight.
+800, 700, or 600 courier shifts. Each run uses seed `0` and produces the interactive Example
+recording. The simulated day starts at 08:00. Dispatch is triggered by arrivals,
+pickup readiness, courier availability, and midnight. It repeats at that
+timestamp while it continues assigning orders, then jumps to the next event.
+Order intake closes at midnight. Couriers still on duty keep dispatching
+until all orders are delivered or the clock reaches 08:00 the following day.
+The 45-minute target adds a lateness cost to routes.
 
 Hexagons generate routes in parallel. Two loaded cells that share a
 candidate courier can be compared even if they are nonadjacent. The solver
@@ -31,7 +32,7 @@ python3 -B matching-optimization-engine-benchmark/report/regional_sweep.py
 Open the printed `index.html`. Use `--orders`, `--fleets`, and `--output` to
 choose a workload and output directory. The default runs suites sequentially.
 Run `./gradlew :matching-optimization-engine-benchmark:exampleBenchmark` for
-the full Example grid and its CSV. The site build uses those same results and
+the 18 Example runs and their CSV. The site build uses those same results and
 recordings.
 The Gradle tasks `regionalScalePairs` and `regionalScaleMip` can also run each
 suite. They write CSVs to `build/reports/example-benchmark/` in this module and

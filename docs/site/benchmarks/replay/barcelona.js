@@ -245,7 +245,9 @@ function startDay(data, signal) {
     for (const metric of timingMetrics) scope[metric].sort((a, b) => a.at - b.at);
   }
 
-  const state = { time: 13 * 3600, territory: null, route: null, speed: Number($("speed").value), playing: false };
+  const dayStart = data.dayStart ?? 0;
+  const lastHandoff = data.routes.reduce((last, route) => Math.max(last, route.finished), 86400);
+  const state = { time: dayStart || 13 * 3600, territory: null, route: null, speed: Number($("speed").value), playing: false };
   let lastAssignment = -1;
   let markers = new Map();
   let selectedFrame = "";
@@ -437,8 +439,12 @@ function startDay(data, signal) {
   }
 
   function renderDispatch() {
-    if (state.time >= 86400) {
+    if (state.time >= 86400 && dayStart === 0) {
       setText($("worker-info"), "Dispatch closed at midnight.");
+      return;
+    }
+    if (state.time >= 86400 && data.pendingOrders === 0 && state.time >= lastHandoff) {
+      setText($("worker-info"), "All orders delivered. Courier shifts have ended.");
       return;
     }
     if (grouped) {
@@ -868,7 +874,7 @@ function startDay(data, signal) {
   }
 
   function seek(time) {
-    state.time = Math.max(0, Math.min(time, data.duration));
+    state.time = Math.max(dayStart, Math.min(time, data.duration));
     routeTraces.clear();
     trailsDirty = true;
     // Preview a fixed slice of the recording when jumping to a new time.
@@ -878,7 +884,7 @@ function startDay(data, signal) {
   }
 
   function setPlaying(playing) {
-    if (playing && state.time >= data.duration) seek(0);
+    if (playing && state.time >= data.duration) seek(dayStart);
     state.playing = playing;
     frame = 0;
     setText($("play"), playing ? "Ⅱ Pause" : "▶ Play");
@@ -899,6 +905,7 @@ function startDay(data, signal) {
   }
 
   data.routes.forEach((route, id) => { route.id = id; });
+  $("timeline").min = dayStart;
   $("timeline").max = data.duration;
   setText($("dispatch-cadence"), `Shading pulses over cells with unassigned pickups. Courier search expands to ring 2 within ${durationLabel(data.expandBeforeReadySeconds)} of readiness. A ready order can reach ring 3 if nobody is closer.`);
   const solverLabel = $("scenario-solver").selectedOptions[0].textContent;
@@ -906,7 +913,8 @@ function startDay(data, signal) {
   if (data.maxOrders === 1) {
     $("pooled-only").checked = false;
   }
-  setText($("recording"), `${solverLabel} · ${formatNumber.format(data.orders.length)} arrivals · ${formatNumber.format(data.acceptedOrders)} assigned · ${formatNumber.format(data.pendingOrders)} waiting at midnight · ${formatNumber.format(data.couriers.length)} courier shifts`);
+  const closeTime = dayStart ? "08:00 next day" : "midnight";
+  setText($("recording"), `${solverLabel} · ${formatNumber.format(data.orders.length)} arrivals · ${formatNumber.format(data.acceptedOrders)} assigned · ${formatNumber.format(data.pendingOrders)} unassigned at ${closeTime} · ${formatNumber.format(data.couriers.length)} courier shifts`);
   listen($("play"), "click", () => setPlaying(!state.playing));
   const skipButtons = document.querySelectorAll("[data-skip]");
   const skipLength = () => 10 * state.speed;
@@ -923,7 +931,7 @@ function startDay(data, signal) {
       state.route = null;
       fit();
     }
-    seek(0);
+    seek(dayStart);
   });
   listen($("timeline"), "input", (event) => {
     setPlaying(false);
@@ -1077,7 +1085,7 @@ async function showScenario(updateUrl = true) {
   try {
     const { data, path, fallback } = await loadRecording(solver, couriers, signal);
     if (signal.aborted) return;
-    if (![7, 8, 9].includes(data.version) || !data.territories.length ||
+    if (![7, 8, 9, 10].includes(data.version) || !data.territories.length ||
         data.territories.some(({children}) => children?.length !== 7)) {
       throw new Error("Unsupported or empty Barcelona recording");
     }

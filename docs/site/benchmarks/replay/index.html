@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Compare matching algorithms and fleet sizes over a full delivery day in Barcelona.">
+  <meta name="description" content="Compare six matching algorithms over a Barcelona delivery day with 800, 700, or 600 courier shifts.">
   <title>Example · Matching Optimization Engine</title>
   <link rel="stylesheet" href="vendor/leaflet.css">
   <link rel="stylesheet" href="replay.css">
@@ -31,9 +31,9 @@
           </select>
           <label for="scenario-couriers">Courier shifts</label>
           <select id="scenario-couriers" name="couriers">
-            <option value="600">600</option>
-            <option value="700">700</option>
             <option value="800" selected>800</option>
+            <option value="700">700</option>
+            <option value="600">600</option>
           </select>
         </div>
         <p id="fallback-recording" role="status" hidden>Showing the bundled CP-SAT recording with 800 couriers.</p>
@@ -124,6 +124,7 @@
               <button type="button" class="secondary" data-hour="8">08:00</button>
               <button type="button" class="secondary" data-hour="13">13:00</button>
               <button type="button" class="secondary" data-hour="21">21:00</button>
+              <button type="button" class="secondary" data-hour="24">Midnight</button>
             </div>
             <label>Speed <select id="speed">
               <option value="1" selected>1× · Real time</option>
@@ -134,10 +135,10 @@
               <option value="1000">1,000×</option><option value="2000">2,000×</option>
               <option value="4000">4,000×</option>
             </select></label>
-            <output id="clock" for="timeline">13:00:00.0</output>
+            <output id="clock" for="timeline">08:00:00.0</output>
           </div>
           <div class="scrubber">
-            <input id="timeline" type="range" min="0" max="86400" step="0.001" value="46800" aria-label="Barcelona day timeline">
+            <input id="timeline" type="range" min="28800" max="115200" step="0.001" value="28800" aria-label="Barcelona day timeline">
           </div>
           <div class="timeline-caption"><span>Barcelona local time</span><span id="speed-scale">Real time · 1 simulated second per real second</span></div>
         </div>

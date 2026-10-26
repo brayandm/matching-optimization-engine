@@ -60,6 +60,8 @@ import java.util.zip.GZIPOutputStream;
 
 final class BarcelonaDay {
   static final int DAY = 24 * 3600;
+  static final int EXAMPLE_START = 8 * 3600;
+  static final int EXAMPLE_END = DAY + EXAMPLE_START;
   static final int DEFAULT_WORKERS = 8;
   private static final int[] DEMAND = {
     9, 6, 3, 2, 1, 1, 4, 9, 16, 20, 26, 34, 58, 95, 106, 75, 43, 35, 44, 60, 111, 130, 99, 50
@@ -71,6 +73,8 @@ final class BarcelonaDay {
   private static final int MAX_PREPARATION_SECONDS = 30 * 60;
   private final BarcelonaMap map;
   private final Config config;
+  private final int dayStart;
+  private final int dayEnd;
   private final BarcelonaRoutes planner;
   private final BarcelonaGrouping grouping;
   private final MatchingEngine<Integer, Available, Integer, Order, Integer> engine =
@@ -89,17 +93,23 @@ final class BarcelonaDay {
   private int completedOrders;
   private long reserveReturnSeconds;
   private double lastAssignment;
+  private int closeoutEnd = EXAMPLE_END;
   private Capture capture;
   private final LongAdder solveNanos = new LongAdder();
   private final Set<Integer> claimedOrders = new HashSet<>();
 
   BarcelonaDay(Config config) throws IOException {
+    this(config, false);
+  }
+
+  private BarcelonaDay(Config config, boolean example) throws IOException {
     this(
         config,
         new BarcelonaMap(config.workers()),
         0,
         config.onTimeCost(),
-        BarcelonaMap.StreetGrid.EIXAMPLE);
+        BarcelonaMap.StreetGrid.EIXAMPLE,
+        example);
   }
 
   BarcelonaDay(Config config, BarcelonaMap map, int reservePerCell) {
@@ -107,7 +117,7 @@ final class BarcelonaDay {
   }
 
   BarcelonaDay(Config config, BarcelonaMap map, int reservePerCell, boolean preferOnTime) {
-    this(config, map, reservePerCell, preferOnTime, BarcelonaMap.StreetGrid.REGIONAL);
+    this(config, map, reservePerCell, preferOnTime, BarcelonaMap.StreetGrid.REGIONAL, false);
   }
 
   private BarcelonaDay(
@@ -115,13 +125,17 @@ final class BarcelonaDay {
       BarcelonaMap map,
       int reservePerCell,
       boolean preferOnTime,
-      BarcelonaMap.StreetGrid grid) {
+      BarcelonaMap.StreetGrid grid,
+      boolean example) {
     this.map = map;
     this.config = config;
+    dayStart = example ? EXAMPLE_START : 0;
+    dayEnd = example ? EXAMPLE_END : DAY;
     grouping = config.grouping() == null ? null : new BarcelonaGrouping(map.cells());
     planner =
         new BarcelonaRoutes(
-            config.seed(), preferOnTime, grid, config.pickupWaitSeconds(), config.requireOnTime());
+            config.seed(), preferOnTime, grid, config.pickupWaitSeconds(), config.requireOnTime(),
+            example ? dayEnd : Double.POSITIVE_INFINITY);
     engine.createLeftHashIndex("cell", Available::cell);
     engine.createRightHashIndex("cell", Order::cell);
     var random = new SplittableRandom(config.seed());
@@ -129,6 +143,16 @@ final class BarcelonaDay {
     var profiles = new ArrayList<Profile>();
     for (int id = 0; id < config.couriers(); id++) profiles.add(profile(id, courierRandom));
     if (config.peakStaffing()) planPeakShifts(profiles);
+    if (example) {
+      profiles.replaceAll(profile -> {
+        int start = Math.max(dayStart, profile.start());
+        int end = profile.end() == DAY ? dayEnd : profile.end();
+        if (profile.start() == 0 || end <= start) {
+          end = start + profile.end() - profile.start();
+        }
+        return profile.withHours(start, end);
+      });
+    }
     var reserveRandom = new SplittableRandom(config.seed());
     for (var cell : map.cells()) {
       for (int index = 0; index < reservePerCell; index++) {
@@ -153,7 +177,7 @@ final class BarcelonaDay {
   }
 
   static Recording record(Config config) throws Exception {
-    var recording = new BarcelonaDay(config).run();
+    var recording = new BarcelonaDay(config, true).run();
     var output = config.output().toAbsolutePath().normalize();
     Files.createDirectories(output.getParent());
     var defaultJson = new Gson();
@@ -231,12 +255,17 @@ final class BarcelonaDay {
                 ? Executors.newFixedThreadPool(
                     Math.min(map.cells().size(), Runtime.getRuntime().availableProcessors()))
                 : null) {
-      long nowMillis = 0;
+      long nowMillis = dayStart * 1_000L;
       long round = 0;
-      while (nowMillis < DAY * 1_000L
+      while (nowMillis < dayEnd * 1_000L
           || (closeOut && (!arrivals.isEmpty() || !pending.isEmpty() || !finishing.isEmpty()))) {
         double now = nowMillis / 1_000.0;
         boolean dispatchRequested = releaseCouriers(now);
+        if (dayStart > 0 && now >= DAY && pending.isEmpty() && finishing.isEmpty()) {
+          closeoutEnd = (int) Math.ceil(now);
+          break;
+        }
+        dispatchRequested |= dayStart > 0 && now == DAY;
         if (closeOut && !pending.isEmpty() && now - Math.max(DAY, lastAssignment) > 3 * 3600) {
           throw new IllegalStateException("No assignment during three hours of reserve dispatch");
         }
@@ -263,6 +292,7 @@ final class BarcelonaDay {
             // Previous round sessions are closed, so the node can be refreshed safely.
             engine.deleteRightNode(order.id());
             engine.addRightNode(order.id(), order, nodeOptions(order, true));
+            dispatchRequested |= dayStart > 0;
           }
         }
 
@@ -279,7 +309,8 @@ final class BarcelonaDay {
             round++;
           } while (!fixedClock && claimedOrders.size() > previousClaims);
         }
-        nowMillis = fixedClock ? nowMillis + fixedRoundMillis : nextDispatchEvent(logins, arrivals);
+        nowMillis = fixedClock ? nowMillis + fixedRoundMillis
+            : nextDispatchEvent(now, logins, arrivals, preparing);
       }
     } finally {
       workers.forEach(ExecutorService::close);
@@ -305,7 +336,7 @@ final class BarcelonaDay {
                         Long.toHexString(cell.id()), cell.zone(), cell.point(), cell.boundary()))
             .toList();
     return new Recording(
-        9,
+        dayStart > 0 ? 10 : 9,
         config.solver().name(),
         fixedRoundMillis,
         config.maxOrders(),
@@ -320,7 +351,8 @@ final class BarcelonaDay {
         config.jointDispatch(),
         config.grouping(),
         Long.toString(config.seed()),
-        Math.max(DAY, duration),
+        dayStart,
+        Math.max(dayEnd, duration),
         result.assigned(),
         result.pending(),
         BarcelonaMap.TERRITORY_RESOLUTION,
@@ -331,18 +363,23 @@ final class BarcelonaDay {
         solveNanos.sum() / 1e9,
         map.territories(),
         cells,
-        fleet,
+        dayStart == 0 ? fleet : fleet.stream()
+            .map(profile -> profile.end() == dayEnd
+                ? profile.withHours(profile.start(), closeoutEnd) : profile)
+            .toList(),
         demand,
         capture.routes(),
         capture.dispatches());
   }
 
-  private long nextDispatchEvent(ArrayDeque<Profile> logins, ArrayDeque<Order> arrivals) {
-    double next = DAY;
+  private long nextDispatchEvent(
+      double now, ArrayDeque<Profile> logins, ArrayDeque<Order> arrivals, PriorityQueue<Order> preparing) {
+    double next = dayStart > 0 && now < DAY ? DAY : dayEnd;
     if (!logins.isEmpty()) next = Math.min(next, logins.peek().start());
     if (!arrivals.isEmpty()) next = Math.min(next, arrivals.peek().appears());
     if (!finishing.isEmpty()) next = Math.min(next, finishing.peek().finished());
     if (!returning.isEmpty()) next = Math.min(next, returning.peek().at());
+    if (dayStart > 0 && !preparing.isEmpty()) next = Math.min(next, preparing.peek().ready());
     return (long) Math.ceil(next * 1_000);
   }
 
@@ -375,6 +412,7 @@ final class BarcelonaDay {
   }
 
   private boolean hasNearbyCourier(Cell cell, double now, Set<Long> availableCells) {
+    if (dayStart > 0 && now >= DAY) return !availableCells.isEmpty();
     // The earliest-ready order has the widest search, which contains all other orders' cells.
     int ready =
         pending.get(cell.id()).stream()
@@ -489,7 +527,9 @@ final class BarcelonaDay {
     for (var order : orders) {
       var pickup = map.cell(order.cell());
       int radius = configuredSearchRadius(pickup, order.ready(), now, availableCells);
-      var allowed = Set.copyOf(cellsWithin(pickup, radius));
+      var nearby = cellsWithin(pickup, radius);
+      var allowed = dayStart > 0 && now >= DAY && nearby.stream().noneMatch(availableCells::contains)
+          ? availableCells : Set.copyOf(nearby);
       cellsByOrder.put(order.id(), allowed);
       lookupCells.addAll(allowed);
       if (radius >= 2) expandedOrders++;
@@ -1174,8 +1214,8 @@ final class BarcelonaDay {
   }
 
   private Order order(int id, SplittableRandom random) {
-    int slot = random.nextInt(IntStream.of(DEMAND).sum());
-    int hour = 0;
+    int hour = dayStart / 3600;
+    int slot = random.nextInt(IntStream.of(DEMAND).skip(hour).sum());
     while (slot >= DEMAND[hour]) slot -= DEMAND[hour++];
     int time = hour * 3600 + random.nextInt(3600);
     var pickup = map.pickup(random);
@@ -1250,7 +1290,7 @@ final class BarcelonaDay {
               "solver", "CP_SAT",
               "couriers", "800",
               "pickup-wait-seconds", "300",
-              "require-on-time", "true")
+              "on-time-cost", "true")
           .forEach(
               (key, value) -> {
                 String prefix = "--" + key + "=";
@@ -1373,7 +1413,11 @@ final class BarcelonaDay {
   }
 
   record Profile(
-      int id, int start, int end, long startCell, int zone, Point origin, int speedKmh) {}
+      int id, int start, int end, long startCell, int zone, Point origin, int speedKmh) {
+    Profile withHours(int start, int end) {
+      return new Profile(id, start, end, startCell, zone, origin, speedKmh);
+    }
+  }
 
   private record Proposal(
       Cell cell,
@@ -1442,6 +1486,7 @@ final class BarcelonaDay {
       boolean jointDispatch,
       BarcelonaGrouping.Options grouping,
       String seed,
+      int dayStart,
       double duration,
       int acceptedOrders,
       int pendingOrders,

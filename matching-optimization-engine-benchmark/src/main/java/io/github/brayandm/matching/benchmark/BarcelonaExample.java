@@ -9,7 +9,7 @@ import java.util.Locale;
 
 final class BarcelonaExample {
   static final int ORDERS = 12_000;
-  static final String FLEETS = "600,700,800";
+  static final String FLEETS = "800,700,600";
   private static final String HEADER = "solver,orders,couriers,assigned,pending,solver_s";
 
   public static void main(String[] args) throws Exception {

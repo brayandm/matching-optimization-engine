@@ -131,7 +131,7 @@ mapOf("Pairs" to "pairs", "Mip" to "mip").forEach { (suffix, suite) ->
             layout.buildDirectory.file("reports/example-benchmark/$suite.csv").get().asFile.absolutePath,
             recordings.get().asFile.absolutePath,
             orders,
-            providers.gradleProperty("scaleCouriers").orElse("600,700,800").get(),
+            providers.gradleProperty("scaleCouriers").orElse("800,700,600").get(),
             suite,
         )
         maxHeapSize = providers.gradleProperty("courierHeap").orElse("3g").get()

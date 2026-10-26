@@ -76,7 +76,7 @@ tasks.register<Sync>("documentationSite") {
     inputs.files(reportScript, benchmark.layout.projectDirectory.file("report/regional_sweep.py"))
     from(benchmark.layout.buildDirectory.dir("example-recordings")) {
         include(listOf("hopcroft-karp", "hungarian", "min-cost-max-flow", "scip", "cp-sat", "highs")
-            .flatMap { solver -> listOf(600, 700, 800).map { fleet -> "$solver-$fleet.json.gz" } })
+            .flatMap { solver -> listOf(800, 700, 600).map { fleet -> "$solver-$fleet.json.gz" } })
         into("benchmarks/replay/recordings")
     }
     doLast {

@@ -11,6 +11,8 @@ from pathlib import Path
 
 PAIRS = {("HOPCROFT_KARP", 1), ("HUNGARIAN", 1), ("MIN_COST_MAX_FLOW", 1)}
 MIP = {("SCIP", 3), ("CP_SAT", 3), ("HIGHS", 3)}
+FLEETS = (800, 700, 600)
+OPEN, MIDNIGHT, CLOSE = 28_800, 86_400, 115_200
 
 
 def require(condition, message):
@@ -25,16 +27,16 @@ def read_csv(path):
 
 def verify_benchmarks(directory):
     example = read_csv(directory / "example-benchmark.csv")
-    require(len(example) == 18 and
+    require(len(example) == len(FLEETS) * len(PAIRS | MIP) and
             {(row["solver"], int(row["couriers"])) for row in example}
-            == {(solver, fleet) for solver, _ in PAIRS | MIP for fleet in (600, 700, 800)},
+            == {(solver, fleet) for solver, _ in PAIRS | MIP for fleet in FLEETS},
             "Invalid Barcelona benchmark grid")
     require(all(int(row["orders"]) == 12_000 and 0 <= int(row["assigned"]) <= 12_000 and
                 int(row["assigned"]) + int(row["pending"]) == 12_000 and float(row["solver_s"]) > 0
                 for row in example), "Invalid Barcelona benchmark totals")
 
     html = (directory / "index.html").read_text(encoding="utf-8")
-    for fragment in ("barcelona-benchmark", "fleet-600", "fleet-700", "fleet-800", "benchmark-summary"):
+    for fragment in ("barcelona-benchmark", "benchmark-summary", *(f"fleet-{fleet}" for fleet in FLEETS)):
         require(f'id="{fragment}"' in html, f"Report is missing the {fragment} section")
     for fragment in ("fleet-sweep", "pairs", "mip", "controlled", "candidate-study", "service-study",
                      "comparison", "conclusion"):
@@ -51,14 +53,20 @@ def verify_benchmarks(directory):
 def verify_replay(path, solver, fleet, result):
     with gzip.open(path, "rt", encoding="utf-8") as file:
         data = json.load(file)
-    require(data["version"] == 9, f"{path.name}: incompatible replay schema")
-    require(data["solver"] == solver and len(data["couriers"]) == fleet and
+    require(data["version"] == 10 and data["dayStart"] == OPEN and data["duration"] == CLOSE,
+            f"{path.name}: invalid 08:00 to 08:00 replay window")
+    require(data["onTimeCost"] and not data["requireOnTime"], "45 minutes must be a delivery target")
+    require(data["solver"] == solver and data["seed"] == "0" and len(data["couriers"]) == fleet and
             len(data["orders"]) == 12_000 and data["minRoundMillis"] == 0 and
             data["grouping"]["synergy"] == "MEASURED", f"{path.name}: wrong scenario")
     courier_by_id = {entry["id"]: entry for entry in data["couriers"]}
     order_by_id = {entry["id"]: entry for entry in data["orders"]}
     require(len(courier_by_id) == len(data["couriers"]), "Duplicate courier IDs")
     require(len(order_by_id) == len(data["orders"]), "Duplicate order IDs")
+    require(all(OPEN <= order["appears"] < MIDNIGHT for order in order_by_id.values()),
+            "Order intake occurred outside 08:00 to midnight")
+    require(all(OPEN <= courier["start"] < MIDNIGHT and courier["start"] < courier["end"] <= CLOSE
+                for courier in courier_by_id.values()), "Courier shift is outside the simulated day")
     territory_cells = {entry["id"]: set(entry["children"]) for entry in data["territories"]}
     cell_ids = {entry["id"] for entry in data["cells"]}
     require(all(len(entry["children"]) == 7 and set(entry["children"]) <= cell_ids
@@ -109,9 +117,15 @@ def verify_replay(path, solver, fleet, result):
             "The benchmark and replay must describe the same run")
     require(len(delivered) == data["acceptedOrders"]
             and len(order_by_id) == len(delivered) + data["pendingOrders"], "Replay totals disagree")
+    final_handoff = max((route["finished"] for route in data["routes"]), default=OPEN)
+    expected_end = max(MIDNIGHT, final_handoff) if data["pendingOrders"] == 0 else CLOSE
+    require(all(courier["end"] == expected_end for courier in courier_by_id.values()
+                if courier["end"] >= MIDNIGHT), "Overnight shifts ended at the wrong time")
 
-    events = {entry["start"] for entry in courier_by_id.values()}
+    events = {MIDNIGHT}
+    events.update(entry["start"] for entry in courier_by_id.values())
     events.update(entry["appears"] for entry in order_by_id.values())
+    events.update(entry["ready"] for entry in order_by_id.values())
     events.update(route["finished"] for route in data["routes"]
                   if route["finished"] < courier_by_id[route["courier"]]["end"])
     references = []
@@ -127,7 +141,7 @@ def verify_replay(path, solver, fleet, result):
             at, round_id, worker, cell, routes = (dispatch[key] for key in ("at", "round", "worker", "cell", "routes"))
         require(cell in territory_cells.get(worker, ()),
                 "Dispatch references a cell outside its territory")
-        require(previous_at <= at < 86_400 and at in events, "Dispatch is out of order or has no trigger")
+        require(previous_at <= at < CLOSE and at in events, "Dispatch is out of order or has no trigger")
         if round_id != previous_round:
             require(round_id > previous_round, "Dispatch rounds are out of order")
             require(at != previous_at or matched, "A dispatch pass with no match was retried")
@@ -155,12 +169,14 @@ def main():
     verify_benchmarks(directory)
     results = {(row["solver"], int(row["couriers"])): row
                for row in read_csv(directory / "example-benchmark.csv")}
-    for solver, _ in sorted(PAIRS | MIP):
-        for fleet in (600, 700, 800):
-            slug = solver.lower().replace("_", "-")
-            verify_replay(site / f"benchmarks/replay/recordings/{slug}-{fleet}.json.gz", solver, fleet,
-                          results[solver, fleet])
-    print("Verified Pages assets, matching benchmarks, and the 18 Example recordings")
+    recordings = directory / "replay/recordings"
+    expected = {f"{solver.lower().replace('_', '-')}-{fleet}.json.gz": (solver, fleet)
+                for solver, fleet in results}
+    require({path.name for path in recordings.glob("*.json.gz")} == expected.keys(),
+            "The site must include exactly one recording for each benchmark run")
+    for filename, (solver, fleet) in expected.items():
+        verify_replay(recordings / filename, solver, fleet, results[solver, fleet])
+    print(f"Verified Pages assets, matching benchmarks, and the {len(results)} Example recordings")
 
 
 if __name__ == "__main__":

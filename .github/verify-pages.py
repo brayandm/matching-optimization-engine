@@ -36,7 +36,8 @@ def verify_benchmarks(directory):
                 for row in example), "Invalid Barcelona benchmark totals")
 
     html = (directory / "index.html").read_text(encoding="utf-8")
-    for fragment in ("barcelona-benchmark", "benchmark-summary", *(f"fleet-{fleet}" for fleet in FLEETS)):
+    for fragment in ("barcelona-benchmark", "benchmark-conclusion", *(f"fleet-{fleet}" for fleet in FLEETS),
+                     *(f"benchmark-summary-{fleet}" for fleet in FLEETS)):
         require(f'id="{fragment}"' in html, f"Report is missing the {fragment} section")
     for fragment in ("fleet-sweep", "pairs", "mip", "controlled", "candidate-study", "service-study",
                      "comparison", "conclusion"):

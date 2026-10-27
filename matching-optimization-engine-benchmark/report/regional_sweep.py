@@ -263,6 +263,25 @@ FLEET_CHARTS = (
 )
 
 
+def render_fleet_overview(fleet, rows):
+    midnight = max(row["delivered_by_midnight"] for row in rows)
+    midnight_leaders = ", ".join(SOLVER_NAMES[row["solver"]] for row in rows
+                                 if row["delivered_by_midnight"] == midnight)
+    completed = [int(row["assigned"]) for row in rows]
+    closeout = f"{min(completed):,}"
+    if min(completed) != max(completed):
+        closeout += f"–{max(completed):,}"
+    fastest = min(rows, key=lambda row: float(row["solver_s"]))
+    return f'''<div class="fleet-results" id="benchmark-summary-{fleet}">
+          <h3 id="fleet-{fleet}-title">{fleet:,} courier shifts</h3>
+          <dl class="fleet-metrics">
+            <div><dt>Most delivered by midnight</dt><dd><strong>{midnight:,}</strong><span>{midnight_leaders}</span></dd></div>
+            <div><dt>Delivered by 08:00</dt><dd><strong>{closeout}</strong><span>Across solvers</span></dd></div>
+            <div><dt>Lowest cumulative solver time</dt><dd><strong>{float(fastest["solver_s"]):,.2f} s</strong><span>{SOLVER_NAMES[fastest["solver"]]}</span></dd></div>
+          </dl>
+        </div>'''
+
+
 def render_fleet(fleet, orders, rows, limits):
     coverage = split_chart(rows, orders, "assigned_by_midnight", "Order assignment at midnight",
                            "Share of all orders assigned to a courier by midnight.", "Assigned", "Pending")
@@ -297,7 +316,7 @@ def render_fleet(fleet, orders, rows, limits):
         else "<p>Delivery percentiles only include completed orders. Use the final delivery count to compare coverage.</p>"
     )
     return f'''<section id="fleet-{fleet}" aria-labelledby="fleet-{fleet}-title">
-        <h3 id="fleet-{fleet}-title">{fleet:,} courier shifts</h3>
+        {render_fleet_overview(fleet, rows)}
         {coverage_note}
         <div class="benchmark-charts">
           {coverage}
@@ -337,40 +356,6 @@ def render_fleet(fleet, orders, rows, limits):
       </section>'''
 
 
-def render_fleet_summary(rows, fleets):
-    results = []
-    for fleet in fleets:
-        fleet_rows = [row for row in rows if int(row["couriers"]) == fleet]
-        delivered = max(row["delivered_by_midnight"] for row in fleet_rows)
-        final_min = min(int(row["assigned"]) for row in fleet_rows)
-        final_max = max(int(row["assigned"]) for row in fleet_rows)
-        final_counts = f"{final_min:,}" if final_min == final_max else f"{final_min:,}–{final_max:,}"
-        fastest = min(float(row["solver_s"]) for row in fleet_rows)
-        delivery_leaders = ", ".join(SOLVER_NAMES[row["solver"]] for row in fleet_rows
-                                     if row["delivered_by_midnight"] == delivered)
-        timing_leaders = ", ".join(SOLVER_NAMES[row["solver"]] for row in fleet_rows
-                                   if float(row["solver_s"]) == fastest)
-        results.append(f'<tr><th scope="row">{fleet:,}</th>'
-                       f'<td>{delivery_leaders}</td><td>{delivered:,}</td><td>{final_counts}</td>'
-                       f'<td>{timing_leaders}</td><td>{fastest:,.2f}</td></tr>')
-    return f'''<section id="benchmark-summary" aria-labelledby="benchmark-summary-title">
-      <h2 id="benchmark-summary-title">Summary</h2>
-      <p>Compare the solver with the most deliveries by midnight, the final delivery counts
-        across all solvers, and the lowest total solver time.</p>
-      <div class="table-scroll" tabindex="0" role="region" aria-labelledby="benchmark-summary-title">
-        <table>
-          <thead><tr><th scope="col">Shifts</th><th scope="col">Midnight delivery leader</th>
-            <th scope="col">Delivered by midnight</th><th scope="col">Delivered by 08:00 per solver</th>
-            <th scope="col">Compute leader</th>
-            <th scope="col">Solver time (s)</th></tr></thead>
-          <tbody>{''.join(results)}</tbody>
-        </table>
-      </div>
-      <p>Delivery counts measure this simulated day. Solver time adds up matching calls, including
-        calls that can run in parallel.</p>
-    </section>'''
-
-
 def render_benchmark(orders, rows, jobs, download, recordings):
     rows = [replay_metrics(row, recordings) for row in rows]
     fleets = sorted({int(row["couriers"]) for row in rows}, reverse=True)
@@ -401,12 +386,36 @@ def render_benchmark(orders, rows, jobs, download, recordings):
       <div class="fleet-tabs" role="tablist" aria-label="Fleet size" hidden>{tabs}</div>
       {panels}
     </section>
-    {render_fleet_summary(rows, fleets)}
+    <section class="benchmark-conclusion" id="benchmark-conclusion" aria-labelledby="benchmark-conclusion-title">
+      <h2 id="benchmark-conclusion-title">Overall benchmark conclusion</h2>
+      <dl class="benchmark-families">
+        <div>
+          <dt>Single-order matching without costs</dt>
+          <dd>Hopcroft–Karp maximizes the number of orders assigned.</dd>
+        </div>
+        <div>
+          <dt>Single-order matching with costs</dt>
+          <dd>Hungarian and min-cost max-flow use route costs to choose among assignments that cover the same number of orders.</dd>
+        </div>
+        <div>
+          <dt>Grouped route matching</dt>
+          <dd>SCIP and HiGHS use mixed-integer programming (MIP). CP-SAT solves the same grouped assignment problem.</dd>
+        </div>
+      </dl>
+      <div class="benchmark-recommendation">
+        <h3>Choose grouped routes with CP-SAT</h3>
+        <p>Grouped matching typically takes more computation. It fits delivery because one courier can serve up
+          to three orders in one trip. Across the tested fleets, grouped solvers used fewer courier hours.</p>
+        <p>The three grouped solvers delivered similar numbers of orders by midnight. CP-SAT had the lowest
+          cumulative solver time among them at every tested fleet size.</p>
+      </div>
+    </section>
     <script>
       (() => {{
         const tablist = document.querySelector('#barcelona-benchmark .fleet-tabs');
         const tabs = Array.from(tablist.querySelectorAll('[role=tab]'));
         const panels = tabs.map(tab => document.getElementById(tab.getAttribute('aria-controls')));
+        const overviews = panels.map(panel => panel.querySelector('.fleet-results'));
         panels.forEach((panel, index) => {{
           panel.setAttribute('role', 'tabpanel');
           panel.setAttribute('aria-labelledby', tabs[index].id);
@@ -425,9 +434,10 @@ def render_benchmark(orders, rows, jobs, download, recordings):
         }}
 
         function selectFromUrl() {{
-          const index = panels.findIndex(panel => '#' + panel.id === location.hash ||
-            '#' + panel.querySelector('h3').id === location.hash);
-          select(Math.max(index, 0));
+          const index = panels.findIndex((panel, position) => '#' + panel.id === location.hash ||
+            '#' + panel.querySelector('h3').id === location.hash ||
+            '#' + overviews[position].id === location.hash);
+          if (index >= 0) select(index);
         }}
 
         tabs.forEach((tab, index) => {{
@@ -446,6 +456,7 @@ def render_benchmark(orders, rows, jobs, download, recordings):
           }});
         }});
         window.addEventListener('hashchange', selectFromUrl);
+        select(0);
         selectFromUrl();
         tablist.hidden = false;
       }})();

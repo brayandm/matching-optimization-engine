@@ -15,7 +15,7 @@
     <p>Explore the routes and timings from the current Barcelona runs in the <a href="replay/">Example</a>.</p>
     <nav class="study-links" aria-label="Benchmark sections">
       <a href="#barcelona-benchmark">Current benchmark</a>
-      <a href="#benchmark-summary">Summary</a>
+      <a href="#benchmark-conclusion">Conclusion</a>
     </nav>
     <!-- Barcelona benchmark results -->
     <section id="barcelona-benchmark" aria-labelledby="barcelona-benchmark-title">
@@ -32,7 +32,14 @@
       <p><a href="example-benchmark.csv">Download benchmark CSV</a></p>
       <div class="fleet-tabs" role="tablist" aria-label="Fleet size" hidden><button type="button" role="tab" id="tab-800" aria-controls="fleet-800">800 shifts</button><button type="button" role="tab" id="tab-700" aria-controls="fleet-700">700 shifts</button><button type="button" role="tab" id="tab-600" aria-controls="fleet-600">600 shifts</button></div>
       <section id="fleet-800" aria-labelledby="fleet-800-title">
-        <h3 id="fleet-800-title">800 courier shifts</h3>
+        <div class="fleet-results" id="benchmark-summary-800">
+          <h3 id="fleet-800-title">800 courier shifts</h3>
+          <dl class="fleet-metrics">
+            <div><dt>Most delivered by midnight</dt><dd><strong>11,688</strong><span>HiGHS</span></dd></div>
+            <div><dt>Delivered by 08:00</dt><dd><strong>12,000</strong><span>Across solvers</span></dd></div>
+            <div><dt>Lowest cumulative solver time</dt><dd><strong>75.28 s</strong><span>CP-SAT</span></dd></div>
+          </dl>
+        </div>
         <p>Every solver delivered all orders. Delivery percentiles cover the full workload.</p>
         <div class="benchmark-charts">
           <figure class="benchmark-chart chart-coverage">
@@ -164,7 +171,14 @@
         </div>
       </section>
 <section id="fleet-700" aria-labelledby="fleet-700-title">
-        <h3 id="fleet-700-title">700 courier shifts</h3>
+        <div class="fleet-results" id="benchmark-summary-700">
+          <h3 id="fleet-700-title">700 courier shifts</h3>
+          <dl class="fleet-metrics">
+            <div><dt>Most delivered by midnight</dt><dd><strong>11,687</strong><span>CP-SAT</span></dd></div>
+            <div><dt>Delivered by 08:00</dt><dd><strong>12,000</strong><span>Across solvers</span></dd></div>
+            <div><dt>Lowest cumulative solver time</dt><dd><strong>154.99 s</strong><span>CP-SAT</span></dd></div>
+          </dl>
+        </div>
         <p>Every solver delivered all orders. Delivery percentiles cover the full workload.</p>
         <div class="benchmark-charts">
           <figure class="benchmark-chart chart-coverage">
@@ -296,7 +310,14 @@
         </div>
       </section>
 <section id="fleet-600" aria-labelledby="fleet-600-title">
-        <h3 id="fleet-600-title">600 courier shifts</h3>
+        <div class="fleet-results" id="benchmark-summary-600">
+          <h3 id="fleet-600-title">600 courier shifts</h3>
+          <dl class="fleet-metrics">
+            <div><dt>Most delivered by midnight</dt><dd><strong>11,691</strong><span>CP-SAT</span></dd></div>
+            <div><dt>Delivered by 08:00</dt><dd><strong>12,000</strong><span>Across solvers</span></dd></div>
+            <div><dt>Lowest cumulative solver time</dt><dd><strong>252.47 s</strong><span>Hungarian</span></dd></div>
+          </dl>
+        </div>
         <p>Every solver delivered all orders. Delivery percentiles cover the full workload.</p>
         <div class="benchmark-charts">
           <figure class="benchmark-chart chart-coverage">
@@ -428,27 +449,36 @@
         </div>
       </section>
     </section>
-    <section id="benchmark-summary" aria-labelledby="benchmark-summary-title">
-      <h2 id="benchmark-summary-title">Summary</h2>
-      <p>Compare the solver with the most deliveries by midnight, the final delivery counts
-        across all solvers, and the lowest total solver time.</p>
-      <div class="table-scroll" tabindex="0" role="region" aria-labelledby="benchmark-summary-title">
-        <table>
-          <thead><tr><th scope="col">Shifts</th><th scope="col">Midnight delivery leader</th>
-            <th scope="col">Delivered by midnight</th><th scope="col">Delivered by 08:00 per solver</th>
-            <th scope="col">Compute leader</th>
-            <th scope="col">Solver time (s)</th></tr></thead>
-          <tbody><tr><th scope="row">800</th><td>HiGHS</td><td>11,688</td><td>12,000</td><td>CP-SAT</td><td>75.28</td></tr><tr><th scope="row">700</th><td>CP-SAT</td><td>11,687</td><td>12,000</td><td>CP-SAT</td><td>154.99</td></tr><tr><th scope="row">600</th><td>CP-SAT</td><td>11,691</td><td>12,000</td><td>Hungarian</td><td>252.47</td></tr></tbody>
-        </table>
+    <section class="benchmark-conclusion" id="benchmark-conclusion" aria-labelledby="benchmark-conclusion-title">
+      <h2 id="benchmark-conclusion-title">Overall benchmark conclusion</h2>
+      <dl class="benchmark-families">
+        <div>
+          <dt>Single-order matching without costs</dt>
+          <dd>Hopcroft–Karp maximizes the number of orders assigned.</dd>
+        </div>
+        <div>
+          <dt>Single-order matching with costs</dt>
+          <dd>Hungarian and min-cost max-flow use route costs to choose among assignments that cover the same number of orders.</dd>
+        </div>
+        <div>
+          <dt>Grouped route matching</dt>
+          <dd>SCIP and HiGHS use mixed-integer programming (MIP). CP-SAT solves the same grouped assignment problem.</dd>
+        </div>
+      </dl>
+      <div class="benchmark-recommendation">
+        <h3>Choose grouped routes with CP-SAT</h3>
+        <p>Grouped matching typically takes more computation. It fits delivery because one courier can serve up
+          to three orders in one trip. Across the tested fleets, grouped solvers used fewer courier hours.</p>
+        <p>The three grouped solvers delivered similar numbers of orders by midnight. CP-SAT had the lowest
+          cumulative solver time among them at every tested fleet size.</p>
       </div>
-      <p>Delivery counts measure this simulated day. Solver time adds up matching calls, including
-        calls that can run in parallel.</p>
     </section>
     <script>
       (() => {
         const tablist = document.querySelector('#barcelona-benchmark .fleet-tabs');
         const tabs = Array.from(tablist.querySelectorAll('[role=tab]'));
         const panels = tabs.map(tab => document.getElementById(tab.getAttribute('aria-controls')));
+        const overviews = panels.map(panel => panel.querySelector('.fleet-results'));
         panels.forEach((panel, index) => {
           panel.setAttribute('role', 'tabpanel');
           panel.setAttribute('aria-labelledby', tabs[index].id);
@@ -467,9 +497,10 @@
         }
 
         function selectFromUrl() {
-          const index = panels.findIndex(panel => '#' + panel.id === location.hash ||
-            '#' + panel.querySelector('h3').id === location.hash);
-          select(Math.max(index, 0));
+          const index = panels.findIndex((panel, position) => '#' + panel.id === location.hash ||
+            '#' + panel.querySelector('h3').id === location.hash ||
+            '#' + overviews[position].id === location.hash);
+          if (index >= 0) select(index);
         }
 
         tabs.forEach((tab, index) => {
@@ -488,6 +519,7 @@
           });
         });
         window.addEventListener('hashchange', selectFromUrl);
+        select(0);
         selectFromUrl();
         tablist.hidden = false;
       })();

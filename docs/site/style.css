@@ -35,6 +35,53 @@ code span { color: #9bcaff; }
 .benchmark-results p { max-width: 76ch; color: var(--site-muted); line-height: 1.6; }
 .benchmark-results section { margin-block: 2rem; }
 .benchmark-results h2 { margin: 0; }
+.fleet-results {
+  padding: clamp(1rem, 3vw, 1.75rem);
+  border: 1px solid var(--site-border);
+  border-inline-start: .25rem solid var(--site-accent);
+  border-radius: .75rem;
+  background: #edf3fc;
+}
+.fleet-results h3 { margin: 0; font-size: clamp(1.3rem, 3vw, 1.75rem); }
+.fleet-metrics, .benchmark-families {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: .75rem;
+  margin: 1rem 0 0;
+}
+.fleet-metrics > div, .benchmark-families > div {
+  padding: .85rem 1rem;
+  border-radius: .5rem;
+}
+.fleet-metrics > div { background: var(--site-surface); border: 1px solid var(--site-border); }
+.fleet-metrics dt, .benchmark-families dt { font-weight: 650; }
+.fleet-metrics dd, .benchmark-families dd { margin: .35rem 0 0; }
+.fleet-metrics strong {
+  display: block;
+  color: var(--site-accent);
+  font-size: clamp(1.4rem, 3vw, 2rem);
+  font-variant-numeric: tabular-nums;
+}
+.fleet-metrics span { display: block; color: var(--site-muted); font-size: .9rem; }
+.benchmark-results .benchmark-conclusion {
+  margin-block: 3rem 0;
+  padding: clamp(1.25rem, 4vw, 2.5rem);
+  border-radius: .85rem;
+  background: var(--site-header);
+  color: #fff;
+}
+.benchmark-conclusion h2 { font-size: clamp(1.6rem, 4vw, 2.3rem); }
+.benchmark-families > div { border: 1px solid #536b84; }
+.benchmark-families dd, .benchmark-results .benchmark-recommendation p { color: #dbe8f9; }
+.benchmark-recommendation {
+  margin-top: 1rem;
+  padding: 1rem 1.25rem;
+  border-inline-start: .25rem solid #86bafc;
+  border-radius: .5rem;
+  background: #1c3e60;
+}
+.benchmark-recommendation h3 { margin: 0; font-size: 1.25rem; }
+.benchmark-recommendation p { margin: .55rem 0 0; }
 .benchmark-results .table-scroll {
   overflow-x: auto;
   border: 1px solid var(--site-border);

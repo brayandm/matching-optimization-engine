@@ -31,12 +31,14 @@ python3 -B matching-optimization-engine-benchmark/report/regional_sweep.py
 
 Open the printed `index.html`. Use `--orders`, `--fleets`, and `--output` to
 choose a workload and output directory. The default runs suites sequentially.
+The sweep keeps its recordings next to its report under `recordings/`.
 Run `./gradlew :matching-optimization-engine-benchmark:exampleBenchmark` for
 the 18 Example runs and their CSV. The site build uses those same results and
 recordings.
 The Gradle tasks `regionalScalePairs` and `regionalScaleMip` can also run each
-suite. They write CSVs to `build/reports/example-benchmark/` in this module and
-accept `-PscaleOrders`, `-PscaleCouriers` (a comma-separated list), and
+suite. They write CSVs to `build/reports/example-benchmark/` and recordings to
+`build/regional-scale-recordings/` in this module. They accept
+`-PscaleOrders`, `-PscaleCouriers` (a comma-separated list), and
 `-PcourierHeap`.
 
 The following regional studies collect delivery metrics and continue dispatch

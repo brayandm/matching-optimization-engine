@@ -119,13 +119,13 @@ tasks.register("exampleRecordings") {
 mapOf("Pairs" to "pairs", "Mip" to "mip").forEach { (suffix, suite) ->
     tasks.register<JavaExec>("regionalScale$suffix") {
         group = "verification"
-        description = "Benchmarks ${suite} matching on the example workload and records those runs for Example."
+        description = "Benchmarks ${suite} matching on the example workload and saves a separate set of recordings."
         dependsOn(tasks.classes)
         javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
         classpath = sourceSets.main.get().runtimeClasspath
         mainClass.set("io.github.brayandm.matching.benchmark.BarcelonaExample")
         val orders = providers.gradleProperty("scaleOrders").orElse("12000").get()
-        val recordings = if (orders == "12000") exampleRecordings else layout.buildDirectory.dir("example-recordings-$orders")
+        val recordings = layout.buildDirectory.dir("regional-scale-recordings/$suite-$orders")
         args(
             "benchmark",
             layout.buildDirectory.file("reports/example-benchmark/$suite.csv").get().asFile.absolutePath,

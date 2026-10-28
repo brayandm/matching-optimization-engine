@@ -374,6 +374,8 @@ def render_benchmark(orders, rows, jobs, download, recordings):
     return f'''<section id="barcelona-benchmark" aria-labelledby="barcelona-benchmark-title">
       <h2 id="barcelona-benchmark-title">Barcelona · {orders:,} orders</h2>
       <p>Each solver computes synergy and final assignments on the same workload, generated with seed 0.
+        Dispatch runs when an order arrives, a pending order becomes ready, a courier becomes
+        available, or midnight begins. It repeats at that simulated time while it assigns orders.
         Orders arrive from 08:00 until midnight. Couriers still on duty at midnight continue until
         every order is delivered or until 08:00 the following day. For solvers that optimize route
         cost, every second beyond the 45-minute delivery target adds to the route cost.
@@ -516,8 +518,7 @@ def main():
              f"-PregionalRuntimeFile={manifest}", "--console=plain"], cwd=REPO, check=True
         )
     runtime = manifest.read_text(encoding="utf-8").splitlines()
-    recordings = MODULE / "build" / ("example-recordings" if args.orders == 12_000
-                                     else f"example-recordings-{args.orders}")
+    recordings = root / "recordings"
     for fleet in args.fleets:
         (root / str(fleet)).mkdir()
     with ThreadPoolExecutor(max_workers=args.jobs) as executor:

@@ -106,7 +106,7 @@
   background: var(--arrow);
   clip-path: polygon(19% 7%, 89% 50%, 19% 93%, 9% 79%, 53% 50%, 9% 21%);
 }
-.model { width: var(--site-content-width); padding-block: var(--site-section-space) 3rem; line-height: 1.65; }
+.model { padding-block: var(--site-section-space) 3rem; line-height: 1.65; }
 .model > p { color: var(--muted); font-size: 1.08rem; margin-top: .8rem; }
 .model nav { display: flex; flex-wrap: wrap; gap: .45rem 1rem; padding-block: .65rem 1.35rem; }
 .model section { padding-block: 1.5rem; border-top: 1px solid var(--hairline); scroll-margin-block-start: 1rem; }
@@ -127,6 +127,10 @@
   background: var(--site-surface);
 }
 .model pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.model .table-scroll { overflow-x: auto; }
+.model table { width: 100%; border-collapse: collapse; }
+.model th, .model td { padding: .5rem; border-bottom: 1px solid var(--hairline); text-align: left; }
+.model thead { background: var(--site-surface); }
 .model-formulas { border-inline-start: 3px solid var(--site-accent); }
 .model-formulas code { display: block; }
 .model-formulas code + code { margin-top: .2rem; }
@@ -147,4 +151,16 @@
 @media (max-width: 620px) {
   .map-area { height: clamp(16rem, 46dvh, 28rem); }
   .workspace:fullscreen { padding: .45rem; }
+  .inspector, .workspace:fullscreen .inspector {
+    height: auto;
+    max-height: none;
+    overflow: visible;
+    overflow-wrap: anywhere;
+  }
+  .scenario select, .map-toolbar :is(button, select, .checkbox),
+  .playback :is(button, select) { min-height: 2.75rem; }
+  .playback .jump { flex-wrap: wrap; }
+  #timeline { min-height: 2rem; }
+  .model nav { column-gap: .85rem; row-gap: 0; }
+  .model nav a { display: flex; align-items: center; min-height: 2.75rem; }
 }

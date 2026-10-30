@@ -125,7 +125,9 @@ final class BarcelonaGrouping {
     MEASURED_BINARY;
 
     boolean measured() {
-      return this == CP_SAT || this == CP_SAT_EXCLUSIVE || this == MEASURED
+      return this == CP_SAT
+          || this == CP_SAT_EXCLUSIVE
+          || this == MEASURED
           || this == MEASURED_BINARY;
     }
 

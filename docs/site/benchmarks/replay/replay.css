@@ -98,7 +98,6 @@ footer { display: flex; flex-wrap: wrap; gap: .45rem .95rem; justify-content: sp
   .inspector .activity { border-top: 0; border-left: 1px solid var(--hairline); }
 }
 @media (max-width: 620px) {
-  main { width: calc(100% - 1.15rem); }
   .intro { flex-wrap: wrap; align-items: start; }
   .map-area { height: clamp(16rem, 38vh, 23rem); }
   .inspector { display: block; max-height: none; }

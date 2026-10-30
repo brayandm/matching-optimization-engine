@@ -134,7 +134,11 @@ final class BarcelonaDay {
     grouping = config.grouping() == null ? null : new BarcelonaGrouping(map.cells());
     planner =
         new BarcelonaRoutes(
-            config.seed(), preferOnTime, grid, config.pickupWaitSeconds(), config.requireOnTime(),
+            config.seed(),
+            preferOnTime,
+            grid,
+            config.pickupWaitSeconds(),
+            config.requireOnTime(),
             example ? dayEnd : Double.POSITIVE_INFINITY);
     engine.createLeftHashIndex("cell", Available::cell);
     engine.createRightHashIndex("cell", Order::cell);
@@ -144,14 +148,15 @@ final class BarcelonaDay {
     for (int id = 0; id < config.couriers(); id++) profiles.add(profile(id, courierRandom));
     if (config.peakStaffing()) planPeakShifts(profiles);
     if (example) {
-      profiles.replaceAll(profile -> {
-        int start = Math.max(dayStart, profile.start());
-        int end = profile.end() == DAY ? dayEnd : profile.end();
-        if (profile.start() == 0 || end <= start) {
-          end = start + profile.end() - profile.start();
-        }
-        return profile.withHours(start, end);
-      });
+      profiles.replaceAll(
+          profile -> {
+            int start = Math.max(dayStart, profile.start());
+            int end = profile.end() == DAY ? dayEnd : profile.end();
+            if (profile.start() == 0 || end <= start) {
+              end = start + profile.end() - profile.start();
+            }
+            return profile.withHours(start, end);
+          });
     }
     var reserveRandom = new SplittableRandom(config.seed());
     for (var cell : map.cells()) {
@@ -309,8 +314,10 @@ final class BarcelonaDay {
             round++;
           } while (!fixedClock && claimedOrders.size() > previousClaims);
         }
-        nowMillis = fixedClock ? nowMillis + fixedRoundMillis
-            : nextDispatchEvent(now, logins, arrivals, preparing);
+        nowMillis =
+            fixedClock
+                ? nowMillis + fixedRoundMillis
+                : nextDispatchEvent(now, logins, arrivals, preparing);
       }
     } finally {
       workers.forEach(ExecutorService::close);
@@ -363,17 +370,25 @@ final class BarcelonaDay {
         solveNanos.sum() / 1e9,
         map.territories(),
         cells,
-        dayStart == 0 ? fleet : fleet.stream()
-            .map(profile -> profile.end() == dayEnd
-                ? profile.withHours(profile.start(), closeoutEnd) : profile)
-            .toList(),
+        dayStart == 0
+            ? fleet
+            : fleet.stream()
+                .map(
+                    profile ->
+                        profile.end() == dayEnd
+                            ? profile.withHours(profile.start(), closeoutEnd)
+                            : profile)
+                .toList(),
         demand,
         capture.routes(),
         capture.dispatches());
   }
 
   private long nextDispatchEvent(
-      double now, ArrayDeque<Profile> logins, ArrayDeque<Order> arrivals, PriorityQueue<Order> preparing) {
+      double now,
+      ArrayDeque<Profile> logins,
+      ArrayDeque<Order> arrivals,
+      PriorityQueue<Order> preparing) {
     double next = dayStart > 0 && now < DAY ? DAY : dayEnd;
     if (!logins.isEmpty()) next = Math.min(next, logins.peek().start());
     if (!arrivals.isEmpty()) next = Math.min(next, arrivals.peek().appears());
@@ -528,8 +543,10 @@ final class BarcelonaDay {
       var pickup = map.cell(order.cell());
       int radius = configuredSearchRadius(pickup, order.ready(), now, availableCells);
       var nearby = cellsWithin(pickup, radius);
-      var allowed = dayStart > 0 && now >= DAY && nearby.stream().noneMatch(availableCells::contains)
-          ? availableCells : Set.copyOf(nearby);
+      var allowed =
+          dayStart > 0 && now >= DAY && nearby.stream().noneMatch(availableCells::contains)
+              ? availableCells
+              : Set.copyOf(nearby);
       cellsByOrder.put(order.id(), allowed);
       lookupCells.addAll(allowed);
       if (radius >= 2) expandedOrders++;
@@ -782,8 +799,13 @@ final class BarcelonaDay {
     if (!a.optimal() || !b.optimal() || !merged.optimal()) return BarcelonaGrouping.Gain.NONE;
     int orderCount =
         (int) joint.stream().flatMap(route -> route.orders().stream()).distinct().count();
-    var gain = BarcelonaGrouping.Gain.from(
-        orderCount, a.orders() + b.orders(), a.cost() + b.cost(), merged.orders(), merged.cost());
+    var gain =
+        BarcelonaGrouping.Gain.from(
+            orderCount,
+            a.orders() + b.orders(),
+            a.cost() + b.cost(),
+            merged.orders(),
+            merged.cost());
     return config.grouping().synergy() == BarcelonaGrouping.Synergy.MEASURED_BINARY
         ? gain.withBinaryCoverage()
         : gain;
@@ -1412,8 +1434,7 @@ final class BarcelonaDay {
     }
   }
 
-  record Profile(
-      int id, int start, int end, long startCell, int zone, Point origin, int speedKmh) {
+  record Profile(int id, int start, int end, long startCell, int zone, Point origin, int speedKmh) {
     Profile withHours(int start, int end) {
       return new Profile(id, start, end, startCell, zone, origin, speedKmh);
     }

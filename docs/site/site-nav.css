@@ -63,4 +63,6 @@
 .product-header a:focus-visible { outline: 2px solid #a9d2ff; outline-offset: 2px; }
 @media (max-width: 620px) {
   :root { --site-gutter: .75rem; }
+  .product-header__menu { width: 100%; }
+  .product-header__menu a { display: flex; align-items: center; min-height: 2.75rem; }
 }

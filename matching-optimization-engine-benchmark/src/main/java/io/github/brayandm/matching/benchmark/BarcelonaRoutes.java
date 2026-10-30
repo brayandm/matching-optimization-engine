@@ -388,7 +388,8 @@ final class BarcelonaRoutes {
             pickup
                 ? Math.max(arrival, order.ready()) + PICKUP_HANDOFF_SECONDS
                 : arrival + DROPOFF_HANDOFF_SECONDS;
-        if (departure > latestHandoff || (requireOnTime && !pickup && lateness(order, departure) > 0)) continue;
+        if (departure > latestHandoff
+            || (requireOnTime && !pickup && lateness(order, departure) > 0)) continue;
         path[depth] =
             new Stop(
                 order.id(),

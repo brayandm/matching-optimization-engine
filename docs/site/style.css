@@ -167,13 +167,6 @@ code span { color: #9bcaff; }
   border-top: 1px solid var(--site-border);
   color: var(--site-ink);
 }
-@media (max-width: 420px) {
-  .benchmark-chart {
-    --chart-label-width: 7rem;
-  }
-  .chart-axis span:nth-child(2) { display: none; }
-}
-
 .benchmark-charts .delivery-split { grid-column: span 2; }
 .benchmark-results .study-question {
   color: var(--site-ink);
@@ -316,4 +309,21 @@ code span { color: #9bcaff; }
 #barcelona-benchmark :is([role=tab], [role=tabpanel]):focus-visible {
   outline: 3px solid #3370cf;
   outline-offset: 3px;
+}
+@media (max-width: 620px) {
+  #barcelona-benchmark [role=tab] {
+    flex: 1 1 auto;
+    min-height: 2.75rem;
+  }
+}
+@media (max-width: 420px) {
+  .chart-rows { gap: .75rem; }
+  .chart-rows li {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: .2rem .5rem;
+  }
+  .chart-rows strong { grid-column: 2; grid-row: 1; }
+  .chart-rows :is(.chart-track, .split-track, .split-counts) { grid-column: 1 / -1; }
+  .chart-rows :is(.chart-track, .split-track) { grid-row: 2; }
+  .chart-axis { margin-inline: 0; }
 }

@@ -376,9 +376,10 @@ def render_benchmark(orders, rows, jobs, download, recordings):
       <p>Each solver computes synergy and final assignments on the same workload, generated with seed 0.
         Dispatch runs when an order arrives, a pending order becomes ready, a courier becomes
         available, or midnight begins. It repeats at that simulated time while it assigns orders.
-        Orders arrive from 08:00 until midnight. Couriers still on duty at midnight continue until
-        every order is delivered or until 08:00 the following day. For solvers that optimize route
-        cost, every second beyond the 45-minute delivery target adds to the route cost.
+        Dispatch continues for pending orders after intake closes. Couriers still on duty at
+        midnight continue until every order is delivered or until 08:00 the following day.
+        For solvers that optimize route cost, every second beyond the 45-minute delivery target
+        adds to the route cost.
         Solver time sums matching calls, including synergy and final assignments. Calls can overlap,
         and solver time limits can affect assignments even with the same seed.
         Replay data comes from the same runs.

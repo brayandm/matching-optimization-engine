@@ -1,6 +1,7 @@
 package io.github.brayandm.matching.benchmark;
 
 import io.github.brayandm.matching.benchmark.BarcelonaMap.Cell;
+import io.github.brayandm.matching.benchmark.BarcelonaRoutes.Route;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -49,17 +50,21 @@ final class BarcelonaGrouping {
       var right = eligible.get(pair.right());
       if (left.isEmpty() || right.isEmpty()) continue;
       tasks.add(
-          scoring.submit(() -> new Edge(pair, new Gain(0, options.synergy().score(left, right)))));
+          scoring.submit(
+              () -> {
+                var gain = new Gain(0, options.synergy().score(left, right));
+                return new Edge(pair, new Comparison(gain, List.of()));
+              }));
     }
-    return merge(tasks, loads, options);
+    return merge(tasks, loads, options).groups();
   }
 
-  Map<Long, Integer> groupByMeasuredGain(
+  Result groupByMeasuredGain(
       Map<Long, Load> loads,
       Map<Long, Set<Integer>> couriers,
       Options options,
       ExecutorService workers,
-      BiFunction<Long, Long, Gain> measure)
+      BiFunction<Long, Long, Comparison> measure)
       throws Exception {
     var cellsByCourier = new HashMap<Integer, List<Integer>>();
     couriers.forEach(
@@ -92,27 +97,31 @@ final class BarcelonaGrouping {
     return merge(tasks, loads, options);
   }
 
-  private Map<Long, Integer> merge(List<Future<Edge>> tasks, Map<Long, Load> loads, Options options)
+  private Result merge(List<Future<Edge>> tasks, Map<Long, Load> loads, Options options)
       throws Exception {
     var sets = new DisjointCells(cellsByIndex.length);
     loads.forEach((cell, load) -> sets.load[indexByCell.get(cell)] = load);
     var edges = new ArrayList<Edge>();
     for (var task : tasks) {
       var edge = task.get();
-      if (edge.gain().compareTo(Gain.NONE) > 0) edges.add(edge);
+      if (edge.comparison().gain().compareTo(Gain.NONE) > 0) edges.add(edge);
     }
     edges.sort(
-        Comparator.comparing(Edge::gain)
+        Comparator.comparing((Edge edge) -> edge.comparison().gain())
             .reversed()
             .thenComparingInt(edge -> edge.pair().left())
             .thenComparingInt(edge -> edge.pair().right()));
+    var mixedRoutes = new ArrayList<Route>();
     for (var edge : edges) {
-      sets.join(edge.pair().left(), edge.pair().right(), options);
+      var routes = edge.comparison().mixedRoutes();
+      if (sets.join(edge.pair().left(), edge.pair().right(), routes.size(), options)) {
+        mixedRoutes.addAll(routes);
+      }
     }
 
     var groups = new HashMap<Long, Integer>();
     indexByCell.forEach((cell, index) -> groups.put(cell, sets.find(index)));
-    return groups;
+    return new Result(groups, mixedRoutes);
   }
 
   enum Synergy {
@@ -164,7 +173,13 @@ final class BarcelonaGrouping {
 
   private record Neighbors(int left, int right) {}
 
-  private record Edge(Neighbors pair, Gain gain) {}
+  private record Edge(Neighbors pair, Comparison comparison) {}
+
+  record Comparison(Gain gain, List<Route> mixedRoutes) {
+    static final Comparison NONE = new Comparison(Gain.NONE, List.of());
+  }
+
+  record Result(Map<Long, Integer> groups, List<Route> mixedRoutes) {}
 
   record Gain(double coverage, double cost) implements Comparable<Gain> {
     static final Gain NONE = new Gain(0, 0);
@@ -214,12 +229,12 @@ final class BarcelonaGrouping {
       return index;
     }
 
-    void join(int left, int right, Options options) {
+    boolean join(int left, int right, int addedRoutes, Options options) {
       int first = find(left);
       int second = find(right);
-      if (first == second) return;
-      var total = load[first].plus(load[second]);
-      if (total.exceeds(options)) return;
+      if (first == second) return false;
+      var total = load[first].plus(load[second]).plus(new Load(0, addedRoutes));
+      if (total.exceeds(options)) return false;
       if (size[first] < size[second]) {
         int swap = first;
         first = second;
@@ -228,6 +243,7 @@ final class BarcelonaGrouping {
       parent[second] = first;
       size[first] += size[second];
       load[first] = total;
+      return true;
     }
   }
 }

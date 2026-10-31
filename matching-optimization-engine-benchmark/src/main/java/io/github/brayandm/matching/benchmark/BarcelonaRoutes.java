@@ -89,6 +89,29 @@ final class BarcelonaRoutes {
       feasibleRoutes(couriers, List.of(order), now, inRange, singleCourierLimit)
           .forEach(result::add);
     }
+    addCombinations(orders, couriers, now, maxOrders, inRange, false, result);
+    return result;
+  }
+
+  List<Route> mixedCandidates(
+      List<Order> orders,
+      List<Available> couriers,
+      double now,
+      int maxOrders,
+      BiPredicate<Available, Order> inRange) {
+    var result = new ArrayList<Route>();
+    addCombinations(orders, couriers, now, maxOrders, inRange, true, result);
+    return result;
+  }
+
+  private void addCombinations(
+      List<Order> orders,
+      List<Available> couriers,
+      double now,
+      int maxOrders,
+      BiPredicate<Available, Order> inRange,
+      boolean mixedOnly,
+      List<Route> result) {
     var seen = new HashSet<List<Integer>>();
     if (maxOrders > 1) {
       Comparator<Route> rank = Comparator.comparingLong(Route::cost);
@@ -116,7 +139,14 @@ final class BarcelonaRoutes {
         var quadruples = new ArrayList<List<Route>>();
         for (int first = 0; first < companions.size(); first++) {
           evaluate(
-              List.of(anchor, companions.get(first)), couriers, seen, now, pairs, inRange, rank);
+              List.of(anchor, companions.get(first)),
+              couriers,
+              seen,
+              now,
+              pairs,
+              inRange,
+              rank,
+              mixedOnly);
           if (maxOrders >= 3) {
             for (int second = first + 1; second < companions.size(); second++) {
               evaluate(
@@ -126,7 +156,8 @@ final class BarcelonaRoutes {
                   now,
                   triples,
                   inRange,
-                  rank);
+                  rank,
+                  mixedOnly);
               if (maxOrders == MAX_ROUTE_ORDERS) {
                 for (int third = second + 1; third < companions.size(); third++) {
                   evaluate(
@@ -140,7 +171,8 @@ final class BarcelonaRoutes {
                       now,
                       quadruples,
                       inRange,
-                      rank);
+                      rank,
+                      mixedOnly);
                 }
               }
             }
@@ -151,7 +183,6 @@ final class BarcelonaRoutes {
         retain(quadruples, result, seen, 1, rank);
       }
     }
-    return result;
   }
 
   private void evaluate(
@@ -161,7 +192,11 @@ final class BarcelonaRoutes {
       double now,
       List<List<Route>> alternatives,
       BiPredicate<Available, Order> inRange,
-      Comparator<Route> rank) {
+      Comparator<Route> rank,
+      boolean mixedOnly) {
+    if (mixedOnly && orders.stream().allMatch(order -> order.cell() == orders.getFirst().cell())) {
+      return;
+    }
     var ids = orders.stream().map(Order::id).sorted().toList();
     if (seen.contains(ids)) return;
     var routes =

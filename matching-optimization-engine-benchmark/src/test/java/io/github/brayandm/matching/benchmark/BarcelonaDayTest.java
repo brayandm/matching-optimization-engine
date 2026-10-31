@@ -32,6 +32,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.SplittableRandom;
 import java.util.concurrent.Executors;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -96,9 +97,10 @@ class BarcelonaDayTest {
             new Cell(3, 1, null, List.of(2L, 3L), List.of(), List.of(), List.of(), List.of()));
     var grouping = new BarcelonaGrouping(cells);
     var load = new BarcelonaGrouping.Load(2, 10);
-    var options = new BarcelonaGrouping.Options(BarcelonaGrouping.Synergy.CP_SAT, 4, 20);
+    var options = new BarcelonaGrouping.Options(BarcelonaGrouping.Synergy.CP_SAT, 4, 21);
+    var mixed = new Route(7, null, 0, 80, 0, 0, List.of(1, 3), List.of());
     try (var workers = Executors.newSingleThreadExecutor()) {
-      var groups =
+      var result =
           grouping.groupByMeasuredGain(
               Map.of(1L, load, 3L, load),
               Map.of(1L, Set.of(7), 3L, Set.of(7)),
@@ -107,14 +109,52 @@ class BarcelonaDayTest {
               (left, right) -> {
                 assertEquals(1L, left.longValue());
                 assertEquals(3L, right.longValue());
-                return BarcelonaGrouping.Gain.from(4, 2, 100, 2, 80);
+                return new BarcelonaGrouping.Comparison(
+                    BarcelonaGrouping.Gain.from(4, 2, 100, 2, 80), List.of(mixed));
               });
+      var groups = result.groups();
       assertEquals(groups.get(1L), groups.get(3L));
       assertTrue(!groups.get(1L).equals(groups.get(2L)));
+      assertEquals(List.of(mixed), result.mixedRoutes());
+      var capped =
+          grouping.groupByMeasuredGain(
+              Map.of(1L, load, 3L, load),
+              Map.of(1L, Set.of(7), 3L, Set.of(7)),
+              new BarcelonaGrouping.Options(BarcelonaGrouping.Synergy.CP_SAT, 4, 20),
+              workers,
+              (left, right) ->
+                  new BarcelonaGrouping.Comparison(
+                      new BarcelonaGrouping.Gain(1, 0), List.of(mixed)));
+      assertTrue(!capped.groups().get(1L).equals(capped.groups().get(3L)));
+      assertTrue(capped.mixedRoutes().isEmpty());
     }
     assertEquals(0.20, BarcelonaGrouping.Gain.from(4, 2, 100, 2, 80).cost());
     assertEquals(0.25, BarcelonaGrouping.Gain.from(4, 2, 100, 3, 120).coverage());
     assertEquals(BarcelonaGrouping.Gain.NONE, BarcelonaGrouping.Gain.from(4, 2, 100, 1, 60));
+  }
+
+  @Test
+  void pairProbeGeneratesOnlyMixedRoutesAcrossBothOrderBatches() {
+    var planner = new BarcelonaRoutes(0);
+    var point = new Point(41.38, 2.17);
+    var courier = new Available(0, 1, point, 19);
+    var orders =
+        java.util.stream.IntStream.range(0, 2 * BarcelonaRoutes.ORDER_LIMIT)
+            .mapToObj(
+                id -> {
+                  long cell = 1 + id % 2;
+                  return new Order(id, 0, 0, cell, 0, point, cell, 0, point);
+                })
+            .toList();
+    var routes = planner.mixedCandidates(orders, List.of(courier), 0, 3, (c, order) -> true);
+    assertTrue(routes.stream().anyMatch(route -> route.orders().size() == 2));
+    assertTrue(routes.stream().anyMatch(route -> route.orders().size() == 3));
+    assertTrue(
+        routes.stream()
+            .allMatch(
+                route ->
+                    route.orders().stream().map(id -> orders.get(id).cell()).distinct().count()
+                        == 2));
   }
 
   @Test
@@ -504,6 +544,19 @@ class BarcelonaDayTest {
     assertEquals(early.id(), pooled.stops().getFirst().order());
     assertEquals(List.of(early.id(), late.id()), pooled.orders());
     assertTrue(pooled.pickupWaitSeconds() <= 600);
+  }
+
+  @Test
+  void zeroStepsKeepDropOffInPickupCellWhenNeighborsAreAvailable() throws Exception {
+    var map = new BarcelonaMap(BarcelonaDay.DEFAULT_WORKERS);
+    var pickup = map.cells().getFirst();
+    assertTrue(
+        pickup.neighbors().stream()
+            .anyMatch(id -> id != pickup.id() && !map.cell(id).locations().isEmpty()));
+
+    long seed = 12;
+    assertEquals(0, new SplittableRandom(seed).nextInt(9));
+    assertEquals(pickup.id(), map.dropOff(pickup, new SplittableRandom(seed)).id());
   }
 
   @Test

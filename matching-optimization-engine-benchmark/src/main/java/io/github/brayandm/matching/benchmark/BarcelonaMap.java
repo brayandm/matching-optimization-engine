@@ -239,7 +239,7 @@ final class BarcelonaMap {
     Cell target = from;
     var visited = new HashSet<Long>();
     visited.add(from.id());
-    int steps = random.nextInt(2, 9);
+    int steps = random.nextInt(9);
     for (int step = 0; step < steps; step++) {
       var neighbors =
           target.neighbors().stream()

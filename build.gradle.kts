@@ -38,10 +38,30 @@ fun productHeader(root: String, current: String, tag: String): String {
         "<nav class=\"product-header__menu\" aria-label=\"Documentation\">$menu</nav></div></$tag>"
 }
 
+val site = layout.projectDirectory.dir("docs/site")
+val benchmark = project(":matching-optimization-engine-benchmark")
+val benchmarkResults = "benchmarks/example-benchmark.csv"
+val benchmarkRecordings = "benchmarks/replay/recordings"
+
+tasks.register<Copy>("refreshExampleSiteData") {
+    group = "documentation"
+    description = "Runs the Example benchmark and updates the site data for publication."
+    dependsOn(":matching-optimization-engine-benchmark:exampleBenchmark")
+    from(benchmark.layout.buildDirectory.file("reports/example-benchmark/results.csv")) {
+        into("benchmarks")
+        rename { "example-benchmark.csv" }
+    }
+    from(benchmark.layout.buildDirectory.dir("example-recordings")) {
+        include(listOf("hopcroft-karp", "hungarian", "min-cost-max-flow", "scip", "cp-sat", "highs")
+            .flatMap { solver -> listOf(800, 700, 600).map { fleet -> "$solver-$fleet.json.gz" } })
+        into(benchmarkRecordings)
+    }
+    into(site)
+}
+
 tasks.register<Sync>("documentationSite") {
     group = "documentation"
     description = "Builds the GitHub Pages site with the generated API reference."
-    val site = layout.projectDirectory.dir("docs/site").asFile
     val headerMarker = Regex("""<header class="product-header" data-site-page="(\w+)">.*</header>""")
     from(site) {
         exclude(
@@ -60,7 +80,7 @@ tasks.register<Sync>("documentationSite") {
             "benchmarks/latency.png",
         )
         filesMatching("**/*.html") {
-            val root = "../".repeat(file.relativeTo(site).invariantSeparatorsPath.count { it == '/' })
+            val root = "../".repeat(file.relativeTo(site.asFile).invariantSeparatorsPath.count { it == '/' })
                 .ifEmpty { "./" }
             filter { line: String ->
                 val marker = headerMarker.matchEntire(line.trim())
@@ -68,21 +88,13 @@ tasks.register<Sync>("documentationSite") {
             }
         }
     }
-    val benchmark = project(":matching-optimization-engine-benchmark")
-    val results = benchmark.layout.buildDirectory.file("reports/example-benchmark/results.csv")
     val reportScript = benchmark.layout.projectDirectory.file("report/regional_scale_report.py")
-    dependsOn(":matching-optimization-engine-benchmark:exampleBenchmark")
-    inputs.file(results)
     inputs.files(reportScript, benchmark.layout.projectDirectory.file("report/regional_sweep.py"))
-    from(benchmark.layout.buildDirectory.dir("example-recordings")) {
-        include(listOf("hopcroft-karp", "hungarian", "min-cost-max-flow", "scip", "cp-sat", "highs")
-            .flatMap { solver -> listOf(800, 700, 600).map { fleet -> "$solver-$fleet.json.gz" } })
-        into("benchmarks/replay/recordings")
-    }
     doLast {
         providers.exec {
             commandLine("python3", "-B", reportScript.asFile.absolutePath, "--refresh-example",
-                destinationDir.resolve("benchmarks").absolutePath, results.get().asFile.absolutePath)
+                destinationDir.resolve("benchmarks").absolutePath,
+                destinationDir.resolve(benchmarkResults).absolutePath)
         }.result.get().assertNormalExitValue()
     }
     from(apiDocumentation) {

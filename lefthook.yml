@@ -22,10 +22,7 @@ pre-commit:
         ' sh {staged_files}
       stage_fixed: true
     - name: gradle-verification
-      # Reuse the last benchmark data locally. Generate it explicitly with ./gradlew exampleBenchmark.
-      run: >-
-        ./gradlew --no-daemon check documentationSite publishToMavenLocal
-        -x :matching-optimization-engine-benchmark:exampleBenchmark
+      run: ./gradlew --no-daemon check documentationSite publishToMavenLocal
 
 pre-push:
   commands:

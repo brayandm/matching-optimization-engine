@@ -44,7 +44,7 @@
 }
 @keyframes pickup-cell-pulse {
   from { fill-opacity: .50; }
-  to { fill-opacity: .12; }
+  to { fill-opacity: .36; }
 }
 #territory { width: min(12rem, 55vw); }
 #load-status {

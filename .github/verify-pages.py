@@ -13,6 +13,9 @@ PAIRS = {("HOPCROFT_KARP", 1), ("HUNGARIAN", 1), ("MIN_COST_MAX_FLOW", 1)}
 MIP = {("SCIP", 3), ("CP_SAT", 3), ("HIGHS", 3)}
 FLEETS = (800, 700, 600)
 OPEN, MIDNIGHT, CLOSE = 28_800, 86_400, 115_200
+INTAKE_END = 23 * 3600
+LAST_SHIFT_START = 20 * 3600
+SHIFT_DURATION = 7 * 3600
 
 
 def require(condition, message):
@@ -64,8 +67,8 @@ def verify_replay(path, solver, fleet, result):
     order_by_id = {entry["id"]: entry for entry in data["orders"]}
     require(len(courier_by_id) == len(data["couriers"]), "Duplicate courier IDs")
     require(len(order_by_id) == len(data["orders"]), "Duplicate order IDs")
-    require(all(OPEN <= order["appears"] < MIDNIGHT for order in order_by_id.values()),
-            "Order intake occurred outside 08:00 to midnight")
+    require(all(OPEN <= order["appears"] < INTAKE_END for order in order_by_id.values()),
+            "Order intake occurred outside 08:00 to 23:00")
     require(all(OPEN <= courier["start"] < MIDNIGHT and courier["start"] < courier["end"] <= CLOSE
                 for courier in courier_by_id.values()), "Courier shift is outside the simulated day")
     territory_cells = {entry["id"]: set(entry["children"]) for entry in data["territories"]}
@@ -120,8 +123,9 @@ def verify_replay(path, solver, fleet, result):
             and len(order_by_id) == len(delivered) + data["pendingOrders"], "Replay totals disagree")
     final_handoff = max((route["finished"] for route in data["routes"]), default=OPEN)
     expected_end = max(MIDNIGHT, final_handoff) if data["pendingOrders"] == 0 else CLOSE
-    require(all(courier["end"] == expected_end for courier in courier_by_id.values()
-                if courier["end"] >= MIDNIGHT), "Overnight shifts ended at the wrong time")
+    require(all(courier["end"] == (expected_end if courier["start"] >= LAST_SHIFT_START
+                                  else courier["start"] + SHIFT_DURATION)
+                for courier in courier_by_id.values()), "Courier shifts ended at the wrong time")
 
     events = {MIDNIGHT}
     events.update(entry["start"] for entry in courier_by_id.values())

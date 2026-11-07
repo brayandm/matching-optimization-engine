@@ -99,7 +99,7 @@ val exampleResults = layout.buildDirectory.file("reports/example-benchmark/resul
 
 tasks.register<JavaExec>("exampleBenchmark") {
     group = "verification"
-    description = "Benchmarks all six solvers and records the same runs for Example."
+    description = "Benchmarks all six solvers and records the same runs for the delivery simulation."
     outputs.dir(exampleRecordings)
     outputs.file(exampleResults)
     dependsOn(tasks.classes)
@@ -112,7 +112,7 @@ tasks.register<JavaExec>("exampleBenchmark") {
 
 tasks.register("exampleRecordings") {
     group = "documentation"
-    description = "Produces the benchmark results and Example recordings together."
+    description = "Produces the benchmark results and simulation recordings together."
     dependsOn("exampleBenchmark")
 }
 

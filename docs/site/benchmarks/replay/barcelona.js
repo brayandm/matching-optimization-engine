@@ -1022,21 +1022,8 @@ for (const name of ["solver", "couriers"]) {
   if (Array.from(field.options).some((option) => option.value === value)) field.value = value;
 }
 async function loadRecording(solver, couriers, signal) {
-  const file = `${solver}-${couriers}.json.gz`;
-  let recordingPath = `recordings/${file}`;
-  const isDefaultScenario = solver === "cp-sat" && couriers === "800";
-  const localPreview = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname) &&
-    /\/docs\/site\/benchmarks\/replay\/(?:index\.html)?$/.test(location.pathname);
-  if (localPreview) {
-    // A server rooted at the checkout can serve each recording as soon as the benchmark writes it.
-    recordingPath = `../../../../matching-optimization-engine-benchmark/build/example-recordings/${file}`;
-  }
-  let response = await fetch(recordingPath, { signal, cache: localPreview ? "no-store" : "default" });
-  const fallback = response.status === 404 && isDefaultScenario;
-  if (fallback) {
-    recordingPath = "barcelona.json.gz";
-    response = await fetch(recordingPath, { signal });
-  }
+  const recordingPath = `recordings/${solver}-${couriers}.json.gz`;
+  const response = await fetch(recordingPath, { signal });
   if (!response.ok) throw new Error(`HTTP ${response.status}: ${recordingPath}`);
 
   const bytes = await response.arrayBuffer();
@@ -1045,7 +1032,7 @@ async function loadRecording(solver, couriers, signal) {
   const body = prefix[0] === 0x1f && prefix[1] === 0x8b
     ? new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip")))
     : new Response(bytes);
-  return { data: await body.json(), path: recordingPath, fallback };
+  return { data: await body.json(), path: recordingPath };
 }
 
 function showStreetMap() {
@@ -1083,7 +1070,7 @@ async function showScenario(updateUrl = true) {
   setText($("load-message"), "Loading the Barcelona day…");
 
   try {
-    const { data, path, fallback } = await loadRecording(solver, couriers, signal);
+    const { data, path } = await loadRecording(solver, couriers, signal);
     if (signal.aborted) return;
     if (![7, 8, 9, 10].includes(data.version) || !data.territories.length ||
         data.territories.some(({children}) => children?.length !== 7)) {
@@ -1107,13 +1094,11 @@ async function showScenario(updateUrl = true) {
         panel.inert = true;
       }
       $("recording-download").hidden = true;
-      $("fallback-recording").hidden = true;
       throw error;
     }
     activeReplay = replay;
     $("recording-download").href = path;
     $("recording-download").hidden = false;
-    $("fallback-recording").hidden = !fallback;
     $("load-status").hidden = true;
   } catch (error) {
     if (signal.aborted) return;

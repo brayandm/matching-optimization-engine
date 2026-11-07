@@ -23,8 +23,8 @@ fun productHeader(root: String, current: String, tag: String): String {
     val links = listOf(
         Triple("home", "", "Home"),
         Triple("model", "benchmarks/replay/model.html", "Delivery model"),
-        Triple("replay", "benchmarks/replay/", "Example"),
         Triple("benchmarks", "benchmarks/", "Benchmarks"),
+        Triple("replay", "benchmarks/replay/", "Simulation"),
         Triple("api", "api/", "Java API"),
         Triple("github", "https://github.com/brayandm/matching-optimization-engine", "GitHub")
     )
@@ -45,7 +45,7 @@ val benchmarkRecordings = "benchmarks/replay/recordings"
 
 tasks.register<Copy>("refreshExampleSiteData") {
     group = "documentation"
-    description = "Runs the Example benchmark and updates the site data for publication."
+    description = "Runs the Barcelona delivery benchmark and updates the site data for publication."
     dependsOn(":matching-optimization-engine-benchmark:exampleBenchmark")
     from(benchmark.layout.buildDirectory.file("reports/example-benchmark/results.csv")) {
         into("benchmarks")

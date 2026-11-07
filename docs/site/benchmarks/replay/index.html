@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Compare six matching algorithms over a Barcelona delivery day with 800, 700, or 600 courier shifts.">
-  <title>Example · Matching Optimization Engine</title>
+  <title>Delivery simulation · Matching Optimization Engine</title>
   <link rel="stylesheet" href="vendor/leaflet.css">
   <link rel="stylesheet" href="replay.css">
   <link rel="stylesheet" href="barcelona.css">
@@ -13,13 +13,13 @@
   <link rel="stylesheet" href="../../site-nav.css">
 </head>
 <body>
-  <header class="product-header" data-site-page="replay"><div class="product-header__inner"><a class="product-header__brand" href="../../">Matching Optimization Engine</a><nav class="product-header__menu" aria-label="Documentation"><a href="../../">Home</a><a href="../../benchmarks/replay/model.html">Delivery model</a><a href="../../benchmarks/replay/" aria-current="page">Example</a><a href="../../benchmarks/">Benchmarks</a><a href="../../api/">Java API</a><a href="https://github.com/brayandm/matching-optimization-engine">GitHub</a></nav></div></header>
+  <header class="product-header" data-site-page="replay"><div class="product-header__inner"><a class="product-header__brand" href="../../">Matching Optimization Engine</a><nav class="product-header__menu" aria-label="Documentation"><a href="../../">Home</a><a href="../../benchmarks/replay/model.html">Delivery model</a><a href="../../benchmarks/">Benchmarks</a><a href="../../benchmarks/replay/" aria-current="page">Simulation</a><a href="../../api/">Java API</a><a href="https://github.com/brayandm/matching-optimization-engine">GitHub</a></nav></div></header>
   <main>
     <section class="intro">
       <div>
-        <h1 class="page-title">Example</h1>
+        <h1 class="page-title">Delivery simulation</h1>
         <p>New assignments show numbered stops for two real seconds, then fade over the next two. A faint line marks routes still in progress. Select a courier on route or either point of an assigned order to see the full route.</p>
-        <div class="scenario" role="group" aria-label="Example configuration">
+        <div class="scenario" role="group" aria-label="Simulation configuration">
           <label for="scenario-solver">Algorithm</label>
           <select id="scenario-solver" name="solver">
             <option value="hopcroft-karp">Hopcroft–Karp</option>
@@ -31,12 +31,11 @@
           </select>
           <label for="scenario-couriers">Courier shifts</label>
           <select id="scenario-couriers" name="couriers">
-            <option value="800" selected>800</option>
+            <option value="800">800</option>
             <option value="700">700</option>
-            <option value="600">600</option>
+            <option value="600" selected>600</option>
           </select>
         </div>
-        <p id="fallback-recording" role="status" hidden>Showing the bundled CP-SAT recording with 800 couriers.</p>
       </div>
     </section>
     <section class="workspace" id="workspace" aria-busy="true">

@@ -3,9 +3,9 @@
 ## Matching at scale
 
 Run all six solvers on a Barcelona delivery day with 12,000 orders and
-800, 700, or 600 courier shifts. Each run uses seed `0` and produces the interactive Example
-recording. The simulated day starts at 08:00. Dispatch is triggered by arrivals,
-pickup readiness, courier availability, and midnight. It repeats at that
+800, 700, or 600 courier shifts. Each run uses seed `0` and produces a recording
+for the interactive simulation. The simulated day starts at 08:00. Dispatch is
+triggered by arrivals, pickup readiness, courier availability, and midnight. It repeats at that
 timestamp while it continues assigning orders, then jumps to the next event.
 Order intake closes at midnight. Couriers still on duty keep dispatching
 until all orders are delivered or the clock reaches 08:00 the following day.
@@ -19,7 +19,7 @@ coverage when the solver supports costs. The coordinator merges positive-gain
 pairs up to 24 orders and 240 candidate routes per group, then gives each
 courier to one group before the same solver resolves the groups in parallel.
 
-Each benchmark run writes a CSV row and its Example replay. Solver time sums
+Each benchmark run writes a CSV row and its simulation recording. Solver time sums
 matching calls for synergy and final assignments, including calls that overlap.
 Event processing, route generation, and replay writing are outside that timer.
 Pair solvers receive routes for one order. SCIP, CP-SAT, and HiGHS receive
@@ -33,7 +33,7 @@ Open the printed `index.html`. Use `--orders`, `--fleets`, and `--output` to
 choose a workload and output directory. The default runs suites sequentially.
 The sweep keeps its recordings next to its report under `recordings/`.
 Run `./gradlew :matching-optimization-engine-benchmark:exampleBenchmark` for
-the 18 Example runs and their CSV. Run `./gradlew refreshExampleSiteData` to
+the 18 simulation runs and their CSV. Run `./gradlew refreshExampleSiteData` to
 copy that CSV and its recordings into `docs/site` for publication. Commit
 the CSV and recordings together. The site build uses this versioned snapshot.
 The Gradle tasks `regionalScalePairs` and `regionalScaleMip` can also run each
@@ -101,10 +101,10 @@ The default measured strategy uses the standard CSV filenames. Explicit
 alternative strategies add their name to the filenames. Grouped runs include
 the failed route claim count. Each run uses a fixed one-second dispatch interval.
 
-## Example
+## Delivery simulation
 
 Build and serve the full replay grid, then open `/benchmarks/replay/`.
-The Example defaults to CP-SAT and 800 courier shifts.
+The simulation defaults to CP-SAT and 600 courier shifts.
 The same build updates `/benchmarks/` with charts, tables, and a CSV download
 generated from the 18 Barcelona runs.
 
@@ -165,7 +165,7 @@ neighboring-cell score.
 Open `/benchmarks/replay/`. The [delivery model](../docs/site/benchmarks/replay/model.html)
 describes the synthetic inputs, node and candidate definitions, indexes,
 and route filters used in the replay. The default scenario uses CP-SAT for a
-weekday with 12,000 synthetic orders and 800 courier shifts, with more staffing
+weekday with 12,000 synthetic orders and 600 courier shifts, with more staffing
 for dinner and demand peaks at lunch and dinner. The other scenarios use the
 same orders. The [UOC study on Barcelona's delivery market](https://www.uoc.edu/es/news/2021/160-comida-domicilio-riders)
 estimated a break-even scale of about 8,000 daily orders in a large city

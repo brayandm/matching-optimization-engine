@@ -40,7 +40,7 @@ def verify_benchmarks(directory):
 
     html = (directory / "index.html").read_text(encoding="utf-8")
     for fragment in ("barcelona-benchmark", "benchmark-conclusion", *(f"fleet-{fleet}" for fleet in FLEETS),
-                     *(f"benchmark-summary-{fleet}" for fleet in FLEETS)):
+                     *(f"fleet-{fleet}-title" for fleet in FLEETS)):
         require(f'id="{fragment}"' in html, f"Report is missing the {fragment} section")
     for fragment in ("fleet-sweep", "pairs", "mip", "controlled", "candidate-study", "service-study",
                      "comparison", "conclusion"):
@@ -181,7 +181,7 @@ def main():
             "The site must include exactly one recording for each benchmark run")
     for filename, (solver, fleet) in expected.items():
         verify_replay(recordings / filename, solver, fleet, results[solver, fleet])
-    print(f"Verified Pages assets, matching benchmarks, and the {len(results)} Example recordings")
+    print(f"Verified Pages assets, matching benchmarks, and the {len(results)} simulation recordings")
 
 
 if __name__ == "__main__":

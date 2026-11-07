@@ -1,4 +1,4 @@
-"""Benchmark all six solvers on the Barcelona workload and record the same runs for Example."""
+"""Benchmark all six solvers on the Barcelona workload and record the same runs for the delivery simulation."""
 
 import argparse
 import csv
@@ -221,9 +221,10 @@ def replay_metrics(row, recordings):
         **percentiles,
         "assigned_by_midnight": sum(len(route["orders"]) for route in replay["routes"] if route["started"] < 86_400),
         "delivered_by_midnight": sum(completed <= 86_400 for completed in deliveries.values()),
+        "last_delivery": last_delivery,
         "last_delivery_clock": last_delivery_clock,
-        "delivered_within_40": sum(
-            completed - orders[order]["appears"] <= 40 * 60 for order, completed in deliveries.items()
+        "delivered_within_45": sum(
+            completed - orders[order]["appears"] <= 45 * 60 for order, completed in deliveries.items()
         ),
         "route_h": sum(route["finished"] - route["started"] for route in replay["routes"]) / 3600,
         "routes": len(replay["routes"]),
@@ -263,32 +264,12 @@ FLEET_CHARTS = (
 )
 
 
-def render_fleet_overview(fleet, rows):
-    midnight = max(row["delivered_by_midnight"] for row in rows)
-    midnight_leaders = ", ".join(SOLVER_NAMES[row["solver"]] for row in rows
-                                 if row["delivered_by_midnight"] == midnight)
-    completed = [int(row["assigned"]) for row in rows]
-    closeout = f"{min(completed):,}"
-    if min(completed) != max(completed):
-        closeout += f"–{max(completed):,}"
-    fastest = min(rows, key=lambda row: float(row["solver_s"]))
-    return f'''<div class="fleet-results" id="benchmark-summary-{fleet}">
-          <h3 id="fleet-{fleet}-title">{fleet:,} courier shifts</h3>
-          <dl class="fleet-metrics">
-            <div><dt>Most delivered by midnight</dt><dd><strong>{midnight:,}</strong><span>{midnight_leaders}</span></dd></div>
-            <div><dt>Delivered by 08:00</dt><dd><strong>{closeout}</strong><span>Across solvers</span></dd></div>
-            <div><dt>Lowest cumulative solver time</dt><dd><strong>{float(fastest["solver_s"]):,.2f} s</strong><span>{SOLVER_NAMES[fastest["solver"]]}</span></dd></div>
-          </dl>
-        </div>'''
-
-
 def render_fleet(fleet, orders, rows, limits):
-    coverage = split_chart(rows, orders, "assigned_by_midnight", "Order assignment at midnight",
-                           "Share of all orders assigned to a courier by midnight.", "Assigned", "Pending")
+    within_target = split_chart(rows, orders, "delivered_within_45", "Delivery within 45 minutes",
+                                "Share of all orders delivered within 45 minutes of placement, including preparation time.",
+                                "Within 45 min", "Outside window")
     delivery = split_chart(rows, orders, "delivered_by_midnight", "Delivery completion at midnight",
                            "Share of all orders handed off to customers by midnight.", "Delivered", "Still open")
-    closeout = split_chart(rows, orders, "assigned", "Delivery completion by 08:00",
-                           "Share of all orders delivered by the end of the simulation.", "Delivered", "Still open")
     charts = [render_chart(rows, key, title, description, unit, style, axis_limit=limits[key], heading="h4").strip()
               for key, title, description, unit, style, _ in FLEET_CHARTS]
     table = "".join(
@@ -297,7 +278,7 @@ def render_fleet(fleet, orders, rows, limits):
         f'<td>{int(row["assigned"]) - row["delivered_by_midnight"]:,}</td>'
         f'<td>{int(row["assigned"]):,}</td><td>{int(row["pending"]):,}</td>'
         f'<td>{row["last_delivery_clock"]}</td>'
-        f'<td>{row["delivered_within_40"]:,} ({row["delivered_within_40"] / orders:.2%})</td>'
+        f'<td>{row["delivered_within_45"]:,} ({row["delivered_within_45"] / orders:.2%})</td>'
         f'<td>{row["routes"]:,}</td><td>{row["pooled_routes"]:,}</td>'
         f'<td>{row["route_h"]:,.2f}</td><td>{float(row["solver_s"]):,.2f}</td></tr>'
         for row in rows
@@ -309,19 +290,16 @@ def render_fleet(fleet, orders, rows, limits):
         ) + "</tr>"
         for row in rows
     )
-    coverage_by_solver = [int(row["assigned"]) / orders for row in rows]
     coverage_note = (
-        "<p>Every solver delivered all orders. Delivery percentiles cover the full workload.</p>"
-        if min(coverage_by_solver) == 1
-        else "<p>Delivery percentiles only include completed orders. Use the final delivery count to compare coverage.</p>"
+        "\n        <p>Delivery percentiles only include completed orders. Use the final delivery count to compare coverage.</p>"
+        if any(int(row["assigned"]) < orders for row in rows)
+        else ""
     )
     return f'''<section id="fleet-{fleet}" aria-labelledby="fleet-{fleet}-title">
-        {render_fleet_overview(fleet, rows)}
-        {coverage_note}
+        <h3 id="fleet-{fleet}-title">{fleet:,} courier shifts</h3>
         <div class="benchmark-charts">
-          {coverage}
+          {within_target}
           {delivery}
-          {closeout}
           {''.join(charts)}
         </div>
         <div class="table-scroll" tabindex="0" role="region" aria-labelledby="fleet-{fleet}-title">
@@ -331,14 +309,14 @@ def render_fleet(fleet, orders, rows, limits):
               <th scope="col">Delivered after midnight</th>
               <th scope="col">Delivered by 08:00</th><th scope="col">Pending at 08:00</th>
               <th scope="col">Last delivery</th>
-              <th scope="col">Delivered within 40 min</th>
+              <th scope="col">Delivered within 45 min</th>
               <th scope="col">Routes</th><th scope="col">Routes with 2+ orders</th>
               <th scope="col">Courier time (h)</th><th scope="col">Solver time (s)</th></tr></thead>
             <tbody>{table}</tbody>
           </table>
         </div>
-        <h4 id="fleet-{fleet}-delivery-times">Delivery times among completed orders</h4>
-        <p>The 40-minute share uses all {orders:,} orders and measures delivery from placement.
+        <h4 id="fleet-{fleet}-delivery-times">Delivery times among completed orders</h4>{coverage_note}
+        <p>The 45-minute share uses all {orders:,} orders and measures delivery from placement.
           Both measures include handoffs after midnight. The first percentile clock
           includes preparation. The second starts when the order is ready for pickup.</p>
         <div class="table-scroll" tabindex="0" role="region" aria-labelledby="fleet-{fleet}-delivery-times">
@@ -358,6 +336,13 @@ def render_fleet(fleet, orders, rows, limits):
 
 def render_benchmark(orders, rows, jobs, download, recordings):
     rows = [replay_metrics(row, recordings) for row in rows]
+    delivery_summary = ""
+    if all(int(row["assigned"]) == orders for row in rows):
+        last = max(rows, key=lambda row: row["last_delivery"])
+        delivery_summary = (
+            f'\n      <p>Every solver delivered all {orders:,} orders at each fleet size. '
+            f'The latest delivery finished at {last["last_delivery_clock"]}.</p>'
+        )
     fleets = sorted({int(row["couriers"]) for row in rows}, reverse=True)
     limits = {
         key: max(step, ceil(max(float(row[key] or 0) for row in rows) / step) * step)
@@ -384,41 +369,40 @@ def render_benchmark(orders, rows, jobs, download, recordings):
         and solver time limits can affect assignments even with the same seed.
         Replay data comes from the same runs.
         The report shows progress at midnight and at the end of the simulation. Delivery percentiles
-        and route hours include handoffs after midnight. {timing}</p>
+        and route hours include handoffs after midnight. {timing}</p>{delivery_summary}
       <p><a href="{download}">Download benchmark CSV</a></p>
       <div class="fleet-tabs" role="tablist" aria-label="Fleet size" hidden>{tabs}</div>
       {panels}
     </section>
     <section class="benchmark-conclusion" id="benchmark-conclusion" aria-labelledby="benchmark-conclusion-title">
       <h2 id="benchmark-conclusion-title">Overall benchmark conclusion</h2>
-      <dl class="benchmark-families">
-        <div>
-          <dt>Single-order matching without costs</dt>
-          <dd>Hopcroft–Karp maximizes the number of orders assigned.</dd>
-        </div>
-        <div>
-          <dt>Single-order matching with costs</dt>
-          <dd>Hungarian and min-cost max-flow use route costs to choose among assignments that cover the same number of orders.</dd>
-        </div>
-        <div>
-          <dt>Grouped route matching</dt>
-          <dd>SCIP and HiGHS use mixed-integer programming (MIP). CP-SAT solves the same grouped assignment problem.</dd>
-        </div>
-      </dl>
-      <div class="benchmark-recommendation">
-        <h3>Choose grouped routes with CP-SAT</h3>
-        <p>Grouped matching typically takes more computation. It fits delivery because one courier can serve up
-          to three orders in one trip. Across the tested fleets, grouped solvers used fewer courier hours.</p>
-        <p>The three grouped solvers delivered similar numbers of orders by midnight. CP-SAT had the lowest
-          cumulative solver time among them at every tested fleet size.</p>
-      </div>
+      <h3>Grouped routes with CP-SAT performed best overall</h3>
+      <p>Grouping lets one courier deliver up to three orders on a route. Across the tested fleets, grouped
+        matching used fewer courier hours and reduced the longest delivery times. With 600 shifts, 95% of
+        orders arrived within about 50 minutes of placement with grouped routes, compared with about
+        95 minutes for the fastest single-order solver on that measure.</p>
+      <p>With 800 shifts, CP-SAT delivered 92.5% of orders within 45 minutes of placement, and
+        Hopcroft–Karp delivered 92.3% within that window. CP-SAT used about 425 fewer courier hours in total.
+        From placement, 99% of orders arrived within about 55 minutes with CP-SAT and about 2 hours
+        31 minutes with Hopcroft–Karp.</p>
+      <p>Model route selection with a binary decision for each candidate route and linear constraints that
+        prevent assigning a courier or an order twice. This model can be solved with MIP solvers such as
+        SCIP and HiGHS or with CP-SAT. CP-SAT used the fewest courier hours and had the lowest cumulative
+        solver time of all six solvers at every tested fleet size. It's the first choice at this scale.
+        Larger matching problems may take longer to solve.</p>
+      <p>These results come from simulated orders and routes. Before using this approach in production,
+        validate it with real order and courier data, actual road distances, estimated travel times checked
+        against observed trips, and restaurant preparation times.</p>
+      <p>To adapt the matching to local demand and courier availability, improve how candidate routes are
+        generated and test larger sets of routes, couriers, and orders in each solve. Larger H3 cells can
+        bring more nearby orders and couriers into the same solve. Measure the effect on courier hours,
+        delivery times, and dispatch latency before raising these limits.</p>
     </section>
     <script>
       (() => {{
         const tablist = document.querySelector('#barcelona-benchmark .fleet-tabs');
         const tabs = Array.from(tablist.querySelectorAll('[role=tab]'));
         const panels = tabs.map(tab => document.getElementById(tab.getAttribute('aria-controls')));
-        const overviews = panels.map(panel => panel.querySelector('.fleet-results'));
         panels.forEach((panel, index) => {{
           panel.setAttribute('role', 'tabpanel');
           panel.setAttribute('aria-labelledby', tabs[index].id);
@@ -437,9 +421,9 @@ def render_benchmark(orders, rows, jobs, download, recordings):
         }}
 
         function selectFromUrl() {{
-          const index = panels.findIndex((panel, position) => '#' + panel.id === location.hash ||
-            '#' + panel.querySelector('h3').id === location.hash ||
-            '#' + overviews[position].id === location.hash);
+          const hash = location.hash.replace(/^#benchmark-summary-/, '#fleet-');
+          const index = panels.findIndex(panel => '#' + panel.id === hash ||
+            '#' + panel.querySelector('h3').id === hash);
           if (index >= 0) select(index);
         }}
 

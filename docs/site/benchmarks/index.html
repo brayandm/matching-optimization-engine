@@ -3,16 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="benchmark-data-sha256" content="4d48db50236f285437614ad25fbd083fb67de4201d6d9a37d124023cae026e99">
+  <meta name="benchmark-data-sha256" content="e100cad14d3b1b0a2412d84aced3bbfdee5d28179f6187f3ba3b1bbb5c39ce19">
   <title>Benchmarks · Matching Optimization Engine</title>
   <link rel="stylesheet" href="../style.css">
   <link rel="stylesheet" href="../site-nav.css">
 </head>
 <body>
-  <header class="product-header" data-site-page="benchmarks"><div class="product-header__inner"><a class="product-header__brand" href="../">Matching Optimization Engine</a><nav class="product-header__menu" aria-label="Documentation"><a href="../">Home</a><a href="../benchmarks/replay/model.html">Delivery model</a><a href="../benchmarks/replay/">Example</a><a href="../benchmarks/" aria-current="page">Benchmarks</a><a href="../api/">Java API</a><a href="https://github.com/brayandm/matching-optimization-engine">GitHub</a></nav></div></header>
+  <header class="product-header" data-site-page="benchmarks"><div class="product-header__inner"><a class="product-header__brand" href="../">Matching Optimization Engine</a><nav class="product-header__menu" aria-label="Documentation"><a href="../">Home</a><a href="../benchmarks/replay/model.html">Delivery model</a><a href="../benchmarks/" aria-current="page">Benchmarks</a><a href="../benchmarks/replay/">Simulation</a><a href="../api/">Java API</a><a href="https://github.com/brayandm/matching-optimization-engine">GitHub</a></nav></div></header>
   <main class="container benchmark-results">
     <h1 class="page-title">Benchmarks</h1>
-    <p>Explore the routes and timings from the current Barcelona runs in the <a href="replay/">Example</a>.</p>
+    <p>Explore the routes and timings from the current Barcelona runs in the <a href="replay/">delivery simulation</a>.</p>
     <nav class="study-links" aria-label="Benchmark sections">
       <a href="#barcelona-benchmark">Current benchmark</a>
       <a href="#benchmark-conclusion">Conclusion</a>
@@ -23,47 +23,33 @@
       <p>Each solver computes synergy and final assignments on the same workload, generated with seed 0.
         Dispatch runs when an order arrives, a pending order becomes ready, a courier becomes
         available, or midnight begins. It repeats at that simulated time while it assigns orders.
-        Orders arrive from 08:00 until midnight. Couriers still on duty at midnight continue until
-        every order is delivered or until 08:00 the following day. For solvers that optimize route
-        cost, every second beyond the 45-minute delivery target adds to the route cost.
+        Dispatch continues for pending orders after intake closes. Couriers still on duty at
+        midnight continue until every order is delivered or until 08:00 the following day.
+        For solvers that optimize route cost, every second beyond the 45-minute delivery target
+        adds to the route cost.
         Solver time sums matching calls, including synergy and final assignments. Calls can overlap,
         and solver time limits can affect assignments even with the same seed.
         Replay data comes from the same runs.
         The report shows progress at midnight and at the end of the simulation. Delivery percentiles
         and route hours include handoffs after midnight. Suites ran sequentially.</p>
+      <p>Every solver delivered all 12,000 orders at each fleet size. The latest delivery finished at 00:35:32 next day.</p>
       <p><a href="example-benchmark.csv">Download benchmark CSV</a></p>
       <div class="fleet-tabs" role="tablist" aria-label="Fleet size" hidden><button type="button" role="tab" id="tab-800" aria-controls="fleet-800">800 shifts</button><button type="button" role="tab" id="tab-700" aria-controls="fleet-700">700 shifts</button><button type="button" role="tab" id="tab-600" aria-controls="fleet-600">600 shifts</button></div>
       <section id="fleet-800" aria-labelledby="fleet-800-title">
-        <div class="fleet-results" id="benchmark-summary-800">
-          <h3 id="fleet-800-title">800 courier shifts</h3>
-          <dl class="fleet-metrics">
-            <div><dt>Most delivered by midnight</dt><dd><strong>11,688</strong><span>HiGHS</span></dd></div>
-            <div><dt>Delivered by 08:00</dt><dd><strong>12,000</strong><span>Across solvers</span></dd></div>
-            <div><dt>Lowest cumulative solver time</dt><dd><strong>75.28 s</strong><span>CP-SAT</span></dd></div>
-          </dl>
-        </div>
-        <p>Every solver delivered all orders. Delivery percentiles cover the full workload.</p>
+        <h3 id="fleet-800-title">800 courier shifts</h3>
         <div class="benchmark-charts">
           <figure class="benchmark-chart chart-coverage">
             <figcaption>
-              <h4>Order assignment at midnight</h4>
-              <p>Share of all orders assigned to a courier by midnight.</p>
+              <h4>Delivery within 45 minutes</h4>
+              <p>Share of all orders delivered within 45 minutes of placement, including preparation time.</p>
             </figcaption>
-            <div class="split-key"><span>Assigned</span><span class="after">Pending</span></div>
-            <ul class="chart-rows"><li><span>Hopcroft–Karp</span><span class="split-track" aria-hidden="true"><span style="--before-width: 98.6083%"></span></span><strong>98.6%</strong><span class="split-counts">11,833 assigned · 167 pending</span></li><li><span>Min-cost max-flow</span><span class="split-track" aria-hidden="true"><span style="--before-width: 99.3000%"></span></span><strong>99.3%</strong><span class="split-counts">11,916 assigned · 84 pending</span></li><li><span>Hungarian</span><span class="split-track" aria-hidden="true"><span style="--before-width: 99.4583%"></span></span><strong>99.5%</strong><span class="split-counts">11,935 assigned · 65 pending</span></li><li><span>SCIP</span><span class="split-track" aria-hidden="true"><span style="--before-width: 99.7083%"></span></span><strong>99.7%</strong><span class="split-counts">11,965 assigned · 35 pending</span></li><li><span>CP-SAT</span><span class="split-track" aria-hidden="true"><span style="--before-width: 99.6583%"></span></span><strong>99.7%</strong><span class="split-counts">11,959 assigned · 41 pending</span></li><li><span>HiGHS</span><span class="split-track" aria-hidden="true"><span style="--before-width: 99.6667%"></span></span><strong>99.7%</strong><span class="split-counts">11,960 assigned · 40 pending</span></li></ul>
+            <div class="split-key"><span>Within 45 min</span><span class="after">Outside window</span></div>
+            <ul class="chart-rows"><li><span>Hopcroft–Karp</span><span class="split-track" aria-hidden="true"><span style="--before-width: 92.3167%"></span></span><strong>92.3%</strong><span class="split-counts">11,078 within 45 min · 922 outside window</span></li><li><span>Min-cost max-flow</span><span class="split-track" aria-hidden="true"><span style="--before-width: 92.9583%"></span></span><strong>93.0%</strong><span class="split-counts">11,155 within 45 min · 845 outside window</span></li><li><span>Hungarian</span><span class="split-track" aria-hidden="true"><span style="--before-width: 92.8667%"></span></span><strong>92.9%</strong><span class="split-counts">11,144 within 45 min · 856 outside window</span></li><li><span>SCIP</span><span class="split-track" aria-hidden="true"><span style="--before-width: 92.3083%"></span></span><strong>92.3%</strong><span class="split-counts">11,077 within 45 min · 923 outside window</span></li><li><span>CP-SAT</span><span class="split-track" aria-hidden="true"><span style="--before-width: 92.4833%"></span></span><strong>92.5%</strong><span class="split-counts">11,098 within 45 min · 902 outside window</span></li><li><span>HiGHS</span><span class="split-track" aria-hidden="true"><span style="--before-width: 92.2333%"></span></span><strong>92.2%</strong><span class="split-counts">11,068 within 45 min · 932 outside window</span></li></ul>
           </figure>
           <figure class="benchmark-chart chart-coverage">
             <figcaption>
               <h4>Delivery completion at midnight</h4>
               <p>Share of all orders handed off to customers by midnight.</p>
-            </figcaption>
-            <div class="split-key"><span>Delivered</span><span class="after">Still open</span></div>
-            <ul class="chart-rows"><li><span>Hopcroft–Karp</span><span class="split-track" aria-hidden="true"><span style="--before-width: 95.9250%"></span></span><strong>95.9%</strong><span class="split-counts">11,511 delivered · 489 still open</span></li><li><span>Min-cost max-flow</span><span class="split-track" aria-hidden="true"><span style="--before-width: 97.0250%"></span></span><strong>97.0%</strong><span class="split-counts">11,643 delivered · 357 still open</span></li><li><span>Hungarian</span><span class="split-track" aria-hidden="true"><span style="--before-width: 97.2333%"></span></span><strong>97.2%</strong><span class="split-counts">11,668 delivered · 332 still open</span></li><li><span>SCIP</span><span class="split-track" aria-hidden="true"><span style="--before-width: 97.3500%"></span></span><strong>97.4%</strong><span class="split-counts">11,682 delivered · 318 still open</span></li><li><span>CP-SAT</span><span class="split-track" aria-hidden="true"><span style="--before-width: 97.3333%"></span></span><strong>97.3%</strong><span class="split-counts">11,680 delivered · 320 still open</span></li><li><span>HiGHS</span><span class="split-track" aria-hidden="true"><span style="--before-width: 97.4000%"></span></span><strong>97.4%</strong><span class="split-counts">11,688 delivered · 312 still open</span></li></ul>
-          </figure>
-          <figure class="benchmark-chart chart-coverage">
-            <figcaption>
-              <h4>Delivery completion by 08:00</h4>
-              <p>Share of all orders delivered by the end of the simulation.</p>
             </figcaption>
             <div class="split-key"><span>Delivered</span><span class="after">Still open</span></div>
             <ul class="chart-rows"><li><span>Hopcroft–Karp</span><span class="split-track" aria-hidden="true"><span style="--before-width: 100.0000%"></span></span><strong>100.0%</strong><span class="split-counts">12,000 delivered · 0 still open</span></li><li><span>Min-cost max-flow</span><span class="split-track" aria-hidden="true"><span style="--before-width: 100.0000%"></span></span><strong>100.0%</strong><span class="split-counts">12,000 delivered · 0 still open</span></li><li><span>Hungarian</span><span class="split-track" aria-hidden="true"><span style="--before-width: 100.0000%"></span></span><strong>100.0%</strong><span class="split-counts">12,000 delivered · 0 still open</span></li><li><span>SCIP</span><span class="split-track" aria-hidden="true"><span style="--before-width: 100.0000%"></span></span><strong>100.0%</strong><span class="split-counts">12,000 delivered · 0 still open</span></li><li><span>CP-SAT</span><span class="split-track" aria-hidden="true"><span style="--before-width: 100.0000%"></span></span><strong>100.0%</strong><span class="split-counts">12,000 delivered · 0 still open</span></li><li><span>HiGHS</span><span class="split-track" aria-hidden="true"><span style="--before-width: 100.0000%"></span></span><strong>100.0%</strong><span class="split-counts">12,000 delivered · 0 still open</span></li></ul>
@@ -74,72 +60,72 @@
           <p>Cumulative time in matching calls, including synergy and final assignments.</p>
         </figcaption>
         <ul class="chart-rows">
-          <li><span>Hopcroft–Karp</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 14.9713%"></span></span><strong>~4 min 29 s</strong></li>
-          <li><span>Min-cost max-flow</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 8.6037%"></span></span><strong>~2 min 35 s</strong></li>
-          <li><span>Hungarian</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 8.3515%"></span></span><strong>~2 min 30 s</strong></li>
-          <li><span>SCIP</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 20.2883%"></span></span><strong>~6 min 5 s</strong></li>
-          <li><span>CP-SAT</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 4.1820%"></span></span><strong>~1 min 15 s</strong></li>
-          <li><span>HiGHS</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 9.0395%"></span></span><strong>~2 min 43 s</strong></li>
+          <li><span>Hopcroft–Karp</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 19.0641%"></span></span><strong>~3 min 49 s</strong></li>
+          <li><span>Min-cost max-flow</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 10.7764%"></span></span><strong>~2 min 9 s</strong></li>
+          <li><span>Hungarian</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 9.8276%"></span></span><strong>~1 min 58 s</strong></li>
+          <li><span>SCIP</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 18.9220%"></span></span><strong>~3 min 47 s</strong></li>
+          <li><span>CP-SAT</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 4.2019%"></span></span><strong>~50 s</strong></li>
+          <li><span>HiGHS</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 8.7050%"></span></span><strong>~1 min 44 s</strong></li>
         </ul>
         <div class="chart-axis" aria-hidden="true">
-          <span>0</span><span>15 min</span>
-          <span>30 min</span>
+          <span>0</span><span>10 min</span>
+          <span>20 min</span>
         </div>
-        <p class="chart-result">CP-SAT recorded the lowest value at ~1 min 15 s.</p>
+        <p class="chart-result">CP-SAT recorded the lowest value at ~50 s.</p>
       </figure><figure class="benchmark-chart chart-latency">
         <figcaption>
           <h4>Delivery P95 from placement</h4>
           <p>Measured from placement among completed orders only.</p>
         </figcaption>
         <ul class="chart-rows">
-          <li><span>Hopcroft–Karp</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 30.9225%"></span></span><strong>~1 h 6 min</strong></li>
-          <li><span>Min-cost max-flow</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 23.2713%"></span></span><strong>50 min 2 s</strong></li>
-          <li><span>Hungarian</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 23.1085%"></span></span><strong>49 min 41 s</strong></li>
-          <li><span>SCIP</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 22.6434%"></span></span><strong>48 min 41 s</strong></li>
-          <li><span>CP-SAT</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 22.6977%"></span></span><strong>48 min 48 s</strong></li>
-          <li><span>HiGHS</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 22.5116%"></span></span><strong>48 min 24 s</strong></li>
+          <li><span>Hopcroft–Karp</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 45.2273%"></span></span><strong>49 min 45 s</strong></li>
+          <li><span>Min-cost max-flow</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 42.8333%"></span></span><strong>47 min 7 s</strong></li>
+          <li><span>Hungarian</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 42.9697%"></span></span><strong>47 min 16 s</strong></li>
+          <li><span>SCIP</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 42.9091%"></span></span><strong>47 min 12 s</strong></li>
+          <li><span>CP-SAT</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 42.7424%"></span></span><strong>47 min 1 s</strong></li>
+          <li><span>HiGHS</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 43.0606%"></span></span><strong>47 min 22 s</strong></li>
         </ul>
         <div class="chart-axis" aria-hidden="true">
-          <span>0</span><span>1 h 48 min</span>
-          <span>3 h 35 min</span>
+          <span>0</span><span>55 min</span>
+          <span>1 h 50 min</span>
         </div>
-        <p class="chart-result">HiGHS recorded the lowest value at 48 min 24 s.</p>
+        <p class="chart-result">CP-SAT recorded the lowest value at 47 min 1 s.</p>
       </figure><figure class="benchmark-chart chart-latency">
         <figcaption>
           <h4>Delivery P95 from readiness</h4>
           <p>Measured from pickup readiness among completed orders only.</p>
         </figcaption>
         <ul class="chart-rows">
-          <li><span>Hopcroft–Karp</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 23.1966%"></span></span><strong>45 min 14 s</strong></li>
-          <li><span>Min-cost max-flow</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 15.8803%"></span></span><strong>30 min 58 s</strong></li>
-          <li><span>Hungarian</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 15.7094%"></span></span><strong>30 min 38 s</strong></li>
-          <li><span>SCIP</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 13.9060%"></span></span><strong>27 min 7 s</strong></li>
-          <li><span>CP-SAT</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 13.9316%"></span></span><strong>27 min 10 s</strong></li>
-          <li><span>HiGHS</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 13.8462%"></span></span><strong>27 min</strong></li>
+          <li><span>Hopcroft–Karp</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 32.5926%"></span></span><strong>29 min 20 s</strong></li>
+          <li><span>Min-cost max-flow</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 30.1667%"></span></span><strong>27 min 9 s</strong></li>
+          <li><span>Hungarian</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 30.7037%"></span></span><strong>27 min 38 s</strong></li>
+          <li><span>SCIP</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 28.1852%"></span></span><strong>25 min 22 s</strong></li>
+          <li><span>CP-SAT</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 28.2963%"></span></span><strong>25 min 28 s</strong></li>
+          <li><span>HiGHS</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 28.3148%"></span></span><strong>25 min 29 s</strong></li>
         </ul>
         <div class="chart-axis" aria-hidden="true">
-          <span>0</span><span>1 h 38 min</span>
-          <span>3 h 15 min</span>
+          <span>0</span><span>45 min</span>
+          <span>1 h 30 min</span>
         </div>
-        <p class="chart-result">HiGHS recorded the lowest value at 27 min.</p>
+        <p class="chart-result">SCIP recorded the lowest value at 25 min 22 s.</p>
       </figure><figure class="benchmark-chart chart-effort">
         <figcaption>
           <h4>Total courier time on routes</h4>
           <p>Sum of the time from each assigned route’s start to its last handoff.</p>
         </figcaption>
         <ul class="chart-rows">
-          <li><span>Hopcroft–Karp</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 99.5173%"></span></span><strong>~4,080 h</strong></li>
-          <li><span>Min-cost max-flow</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 96.5707%"></span></span><strong>~3,959 h</strong></li>
-          <li><span>Hungarian</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 96.6088%"></span></span><strong>~3,961 h</strong></li>
-          <li><span>SCIP</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 84.5850%"></span></span><strong>~3,468 h</strong></li>
-          <li><span>CP-SAT</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 84.6379%"></span></span><strong>~3,470 h</strong></li>
-          <li><span>HiGHS</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 84.6398%"></span></span><strong>~3,470 h</strong></li>
+          <li><span>Hopcroft–Karp</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 99.0993%"></span></span><strong>~3,766 h</strong></li>
+          <li><span>Min-cost max-flow</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 96.6430%"></span></span><strong>~3,672 h</strong></li>
+          <li><span>Hungarian</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 96.5813%"></span></span><strong>~3,670 h</strong></li>
+          <li><span>SCIP</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 88.4099%"></span></span><strong>~3,360 h</strong></li>
+          <li><span>CP-SAT</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 87.9184%"></span></span><strong>~3,341 h</strong></li>
+          <li><span>HiGHS</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 88.0356%"></span></span><strong>~3,345 h</strong></li>
         </ul>
         <div class="chart-axis" aria-hidden="true">
-          <span>0</span><span>2,050 h</span>
-          <span>4,100 h</span>
+          <span>0</span><span>1,900 h</span>
+          <span>3,800 h</span>
         </div>
-        <p class="chart-result">SCIP recorded the lowest value at ~3,468 h.</p>
+        <p class="chart-result">CP-SAT recorded the lowest value at ~3,341 h.</p>
       </figure>
         </div>
         <div class="table-scroll" tabindex="0" role="region" aria-labelledby="fleet-800-title">
@@ -149,14 +135,14 @@
               <th scope="col">Delivered after midnight</th>
               <th scope="col">Delivered by 08:00</th><th scope="col">Pending at 08:00</th>
               <th scope="col">Last delivery</th>
-              <th scope="col">Delivered within 40 min</th>
+              <th scope="col">Delivered within 45 min</th>
               <th scope="col">Routes</th><th scope="col">Routes with 2+ orders</th>
               <th scope="col">Courier time (h)</th><th scope="col">Solver time (s)</th></tr></thead>
-            <tbody><tr><th scope="row">Hopcroft–Karp</th><td>11,833</td><td>11,511</td><td>489</td><td>12,000</td><td>0</td><td>01:18:11 next day</td><td>9,744 (81.20%)</td><td>12,000</td><td>0</td><td>4,080.21</td><td>269.48</td></tr><tr><th scope="row">Min-cost max-flow</th><td>11,916</td><td>11,643</td><td>357</td><td>12,000</td><td>0</td><td>00:53:45 next day</td><td>9,533 (79.44%)</td><td>12,000</td><td>0</td><td>3,959.40</td><td>154.87</td></tr><tr><th scope="row">Hungarian</th><td>11,935</td><td>11,668</td><td>332</td><td>12,000</td><td>0</td><td>00:53:45 next day</td><td>9,564 (79.70%)</td><td>12,000</td><td>0</td><td>3,960.96</td><td>150.33</td></tr><tr><th scope="row">SCIP</th><td>11,965</td><td>11,682</td><td>318</td><td>12,000</td><td>0</td><td>00:53:45 next day</td><td>9,200 (76.67%)</td><td>7,131</td><td>3,680</td><td>3,467.98</td><td>365.19</td></tr><tr><th scope="row">CP-SAT</th><td>11,959</td><td>11,680</td><td>320</td><td>12,000</td><td>0</td><td>00:53:45 next day</td><td>9,244 (77.03%)</td><td>7,167</td><td>3,682</td><td>3,470.15</td><td>75.28</td></tr><tr><th scope="row">HiGHS</th><td>11,960</td><td>11,688</td><td>312</td><td>12,000</td><td>0</td><td>00:53:45 next day</td><td>9,202 (76.68%)</td><td>7,173</td><td>3,641</td><td>3,470.23</td><td>162.71</td></tr></tbody>
+            <tbody><tr><th scope="row">Hopcroft–Karp</th><td>12,000</td><td>12,000</td><td>0</td><td>12,000</td><td>0</td><td>23:56:12</td><td>11,078 (92.32%)</td><td>12,000</td><td>0</td><td>3,765.78</td><td>228.77</td></tr><tr><th scope="row">Min-cost max-flow</th><td>12,000</td><td>12,000</td><td>0</td><td>12,000</td><td>0</td><td>23:53:15</td><td>11,155 (92.96%)</td><td>12,000</td><td>0</td><td>3,672.43</td><td>129.32</td></tr><tr><th scope="row">Hungarian</th><td>12,000</td><td>12,000</td><td>0</td><td>12,000</td><td>0</td><td>23:54:59</td><td>11,144 (92.87%)</td><td>12,000</td><td>0</td><td>3,670.09</td><td>117.93</td></tr><tr><th scope="row">SCIP</th><td>12,000</td><td>12,000</td><td>0</td><td>12,000</td><td>0</td><td>23:47:46</td><td>11,077 (92.31%)</td><td>7,794</td><td>3,106</td><td>3,359.58</td><td>227.06</td></tr><tr><th scope="row">CP-SAT</th><td>12,000</td><td>12,000</td><td>0</td><td>12,000</td><td>0</td><td>23:53:15</td><td>11,098 (92.48%)</td><td>7,741</td><td>3,151</td><td>3,340.90</td><td>50.42</td></tr><tr><th scope="row">HiGHS</th><td>12,000</td><td>12,000</td><td>0</td><td>12,000</td><td>0</td><td>23:53:15</td><td>11,068 (92.23%)</td><td>7,765</td><td>3,128</td><td>3,345.35</td><td>104.46</td></tr></tbody>
           </table>
         </div>
         <h4 id="fleet-800-delivery-times">Delivery times among completed orders</h4>
-        <p>The 40-minute share uses all 12,000 orders and measures delivery from placement.
+        <p>The 45-minute share uses all 12,000 orders and measures delivery from placement.
           Both measures include handoffs after midnight. The first percentile clock
           includes preparation. The second starts when the order is ready for pickup.</p>
         <div class="table-scroll" tabindex="0" role="region" aria-labelledby="fleet-800-delivery-times">
@@ -168,28 +154,20 @@
                 <th scope="colgroup" colspan="3">From readiness</th></tr>
               <tr><th scope="col">P50</th><th scope="col">P95</th><th scope="col">P99</th><th scope="col">P50</th><th scope="col">P95</th><th scope="col">P99</th></tr>
             </thead>
-            <tbody><tr><th scope="row">Hopcroft–Karp</th><td>30 min 41 s</td><td>~1 h 6 min</td><td>~2 h 54 min</td><td>11 min 43 s</td><td>45 min 14 s</td><td>~2 h 31 min</td></tr><tr><th scope="row">Min-cost max-flow</th><td>31 min 29 s</td><td>50 min 2 s</td><td>~1 h 22 min</td><td>12 min 6 s</td><td>30 min 58 s</td><td>~1 h 5 min</td></tr><tr><th scope="row">Hungarian</th><td>31 min 25 s</td><td>49 min 41 s</td><td>~1 h 23 min</td><td>12 min 2 s</td><td>30 min 38 s</td><td>~1 h 5 min</td></tr><tr><th scope="row">SCIP</th><td>32 min 27 s</td><td>48 min 41 s</td><td>56 min 7 s</td><td>13 min 47 s</td><td>27 min 7 s</td><td>35 min 7 s</td></tr><tr><th scope="row">CP-SAT</th><td>32 min 33 s</td><td>48 min 48 s</td><td>55 min 52 s</td><td>13 min 46 s</td><td>27 min 10 s</td><td>34 min 18 s</td></tr><tr><th scope="row">HiGHS</th><td>32 min 31 s</td><td>48 min 24 s</td><td>55 min 57 s</td><td>13 min 47 s</td><td>27 min</td><td>34 min 39 s</td></tr></tbody>
+            <tbody><tr><th scope="row">Hopcroft–Karp</th><td>28 min 37 s</td><td>49 min 45 s</td><td>~2 h 31 min</td><td>9 min 48 s</td><td>29 min 20 s</td><td>~2 h 11 min</td></tr><tr><th scope="row">Min-cost max-flow</th><td>29 min 16 s</td><td>47 min 7 s</td><td>58 min 50 s</td><td>9 min 55 s</td><td>27 min 9 s</td><td>40 min 50 s</td></tr><tr><th scope="row">Hungarian</th><td>29 min 15 s</td><td>47 min 16 s</td><td>~1 h 1 min</td><td>10 min 2 s</td><td>27 min 38 s</td><td>42 min 49 s</td></tr><tr><th scope="row">SCIP</th><td>30 min 3 s</td><td>47 min 12 s</td><td>55 min 18 s</td><td>11 min 32 s</td><td>25 min 22 s</td><td>32 min 56 s</td></tr><tr><th scope="row">CP-SAT</th><td>30 min 14 s</td><td>47 min 1 s</td><td>55 min 6 s</td><td>11 min 35 s</td><td>25 min 28 s</td><td>33 min 24 s</td></tr><tr><th scope="row">HiGHS</th><td>30 min 8 s</td><td>47 min 22 s</td><td>55 min 45 s</td><td>11 min 32 s</td><td>25 min 29 s</td><td>33 min 51 s</td></tr></tbody>
           </table>
         </div>
       </section>
 <section id="fleet-700" aria-labelledby="fleet-700-title">
-        <div class="fleet-results" id="benchmark-summary-700">
-          <h3 id="fleet-700-title">700 courier shifts</h3>
-          <dl class="fleet-metrics">
-            <div><dt>Most delivered by midnight</dt><dd><strong>11,687</strong><span>CP-SAT</span></dd></div>
-            <div><dt>Delivered by 08:00</dt><dd><strong>12,000</strong><span>Across solvers</span></dd></div>
-            <div><dt>Lowest cumulative solver time</dt><dd><strong>154.99 s</strong><span>CP-SAT</span></dd></div>
-          </dl>
-        </div>
-        <p>Every solver delivered all orders. Delivery percentiles cover the full workload.</p>
+        <h3 id="fleet-700-title">700 courier shifts</h3>
         <div class="benchmark-charts">
           <figure class="benchmark-chart chart-coverage">
             <figcaption>
-              <h4>Order assignment at midnight</h4>
-              <p>Share of all orders assigned to a courier by midnight.</p>
+              <h4>Delivery within 45 minutes</h4>
+              <p>Share of all orders delivered within 45 minutes of placement, including preparation time.</p>
             </figcaption>
-            <div class="split-key"><span>Assigned</span><span class="after">Pending</span></div>
-            <ul class="chart-rows"><li><span>Hopcroft–Karp</span><span class="split-track" aria-hidden="true"><span style="--before-width: 95.3167%"></span></span><strong>95.3%</strong><span class="split-counts">11,438 assigned · 562 pending</span></li><li><span>Min-cost max-flow</span><span class="split-track" aria-hidden="true"><span style="--before-width: 97.2750%"></span></span><strong>97.3%</strong><span class="split-counts">11,673 assigned · 327 pending</span></li><li><span>Hungarian</span><span class="split-track" aria-hidden="true"><span style="--before-width: 97.6667%"></span></span><strong>97.7%</strong><span class="split-counts">11,720 assigned · 280 pending</span></li><li><span>SCIP</span><span class="split-track" aria-hidden="true"><span style="--before-width: 99.7000%"></span></span><strong>99.7%</strong><span class="split-counts">11,964 assigned · 36 pending</span></li><li><span>CP-SAT</span><span class="split-track" aria-hidden="true"><span style="--before-width: 99.6917%"></span></span><strong>99.7%</strong><span class="split-counts">11,963 assigned · 37 pending</span></li><li><span>HiGHS</span><span class="split-track" aria-hidden="true"><span style="--before-width: 99.6500%"></span></span><strong>99.7%</strong><span class="split-counts">11,958 assigned · 42 pending</span></li></ul>
+            <div class="split-key"><span>Within 45 min</span><span class="after">Outside window</span></div>
+            <ul class="chart-rows"><li><span>Hopcroft–Karp</span><span class="split-track" aria-hidden="true"><span style="--before-width: 89.1250%"></span></span><strong>89.1%</strong><span class="split-counts">10,695 within 45 min · 1,305 outside window</span></li><li><span>Min-cost max-flow</span><span class="split-track" aria-hidden="true"><span style="--before-width: 88.3750%"></span></span><strong>88.4%</strong><span class="split-counts">10,605 within 45 min · 1,395 outside window</span></li><li><span>Hungarian</span><span class="split-track" aria-hidden="true"><span style="--before-width: 88.9000%"></span></span><strong>88.9%</strong><span class="split-counts">10,668 within 45 min · 1,332 outside window</span></li><li><span>SCIP</span><span class="split-track" aria-hidden="true"><span style="--before-width: 91.4500%"></span></span><strong>91.5%</strong><span class="split-counts">10,974 within 45 min · 1,026 outside window</span></li><li><span>CP-SAT</span><span class="split-track" aria-hidden="true"><span style="--before-width: 91.7750%"></span></span><strong>91.8%</strong><span class="split-counts">11,013 within 45 min · 987 outside window</span></li><li><span>HiGHS</span><span class="split-track" aria-hidden="true"><span style="--before-width: 91.5750%"></span></span><strong>91.6%</strong><span class="split-counts">10,989 within 45 min · 1,011 outside window</span></li></ul>
           </figure>
           <figure class="benchmark-chart chart-coverage">
             <figcaption>
@@ -197,15 +175,7 @@
               <p>Share of all orders handed off to customers by midnight.</p>
             </figcaption>
             <div class="split-key"><span>Delivered</span><span class="after">Still open</span></div>
-            <ul class="chart-rows"><li><span>Hopcroft–Karp</span><span class="split-track" aria-hidden="true"><span style="--before-width: 92.8167%"></span></span><strong>92.8%</strong><span class="split-counts">11,138 delivered · 862 still open</span></li><li><span>Min-cost max-flow</span><span class="split-track" aria-hidden="true"><span style="--before-width: 94.9250%"></span></span><strong>94.9%</strong><span class="split-counts">11,391 delivered · 609 still open</span></li><li><span>Hungarian</span><span class="split-track" aria-hidden="true"><span style="--before-width: 95.2750%"></span></span><strong>95.3%</strong><span class="split-counts">11,433 delivered · 567 still open</span></li><li><span>SCIP</span><span class="split-track" aria-hidden="true"><span style="--before-width: 97.3667%"></span></span><strong>97.4%</strong><span class="split-counts">11,684 delivered · 316 still open</span></li><li><span>CP-SAT</span><span class="split-track" aria-hidden="true"><span style="--before-width: 97.3917%"></span></span><strong>97.4%</strong><span class="split-counts">11,687 delivered · 313 still open</span></li><li><span>HiGHS</span><span class="split-track" aria-hidden="true"><span style="--before-width: 97.3417%"></span></span><strong>97.3%</strong><span class="split-counts">11,681 delivered · 319 still open</span></li></ul>
-          </figure>
-          <figure class="benchmark-chart chart-coverage">
-            <figcaption>
-              <h4>Delivery completion by 08:00</h4>
-              <p>Share of all orders delivered by the end of the simulation.</p>
-            </figcaption>
-            <div class="split-key"><span>Delivered</span><span class="after">Still open</span></div>
-            <ul class="chart-rows"><li><span>Hopcroft–Karp</span><span class="split-track" aria-hidden="true"><span style="--before-width: 100.0000%"></span></span><strong>100.0%</strong><span class="split-counts">12,000 delivered · 0 still open</span></li><li><span>Min-cost max-flow</span><span class="split-track" aria-hidden="true"><span style="--before-width: 100.0000%"></span></span><strong>100.0%</strong><span class="split-counts">12,000 delivered · 0 still open</span></li><li><span>Hungarian</span><span class="split-track" aria-hidden="true"><span style="--before-width: 100.0000%"></span></span><strong>100.0%</strong><span class="split-counts">12,000 delivered · 0 still open</span></li><li><span>SCIP</span><span class="split-track" aria-hidden="true"><span style="--before-width: 100.0000%"></span></span><strong>100.0%</strong><span class="split-counts">12,000 delivered · 0 still open</span></li><li><span>CP-SAT</span><span class="split-track" aria-hidden="true"><span style="--before-width: 100.0000%"></span></span><strong>100.0%</strong><span class="split-counts">12,000 delivered · 0 still open</span></li><li><span>HiGHS</span><span class="split-track" aria-hidden="true"><span style="--before-width: 100.0000%"></span></span><strong>100.0%</strong><span class="split-counts">12,000 delivered · 0 still open</span></li></ul>
+            <ul class="chart-rows"><li><span>Hopcroft–Karp</span><span class="split-track" aria-hidden="true"><span style="--before-width: 99.9417%"></span></span><strong>99.9%</strong><span class="split-counts">11,993 delivered · 7 still open</span></li><li><span>Min-cost max-flow</span><span class="split-track" aria-hidden="true"><span style="--before-width: 99.9917%"></span></span><strong>100.0%</strong><span class="split-counts">11,999 delivered · 1 still open</span></li><li><span>Hungarian</span><span class="split-track" aria-hidden="true"><span style="--before-width: 100.0000%"></span></span><strong>100.0%</strong><span class="split-counts">12,000 delivered · 0 still open</span></li><li><span>SCIP</span><span class="split-track" aria-hidden="true"><span style="--before-width: 100.0000%"></span></span><strong>100.0%</strong><span class="split-counts">12,000 delivered · 0 still open</span></li><li><span>CP-SAT</span><span class="split-track" aria-hidden="true"><span style="--before-width: 100.0000%"></span></span><strong>100.0%</strong><span class="split-counts">12,000 delivered · 0 still open</span></li><li><span>HiGHS</span><span class="split-track" aria-hidden="true"><span style="--before-width: 100.0000%"></span></span><strong>100.0%</strong><span class="split-counts">12,000 delivered · 0 still open</span></li></ul>
           </figure>
           <figure class="benchmark-chart chart-latency">
         <figcaption>
@@ -213,72 +183,72 @@
           <p>Cumulative time in matching calls, including synergy and final assignments.</p>
         </figcaption>
         <ul class="chart-rows">
-          <li><span>Hopcroft–Karp</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 20.2140%"></span></span><strong>~6 min 4 s</strong></li>
-          <li><span>Min-cost max-flow</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 12.2541%"></span></span><strong>~3 min 41 s</strong></li>
-          <li><span>Hungarian</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 10.8696%"></span></span><strong>~3 min 16 s</strong></li>
-          <li><span>SCIP</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 42.5335%"></span></span><strong>~12 min 46 s</strong></li>
-          <li><span>CP-SAT</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 8.6105%"></span></span><strong>~2 min 35 s</strong></li>
-          <li><span>HiGHS</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 18.8940%"></span></span><strong>~5 min 40 s</strong></li>
+          <li><span>Hopcroft–Karp</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 29.8050%"></span></span><strong>~5 min 58 s</strong></li>
+          <li><span>Min-cost max-flow</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 17.3216%"></span></span><strong>~3 min 28 s</strong></li>
+          <li><span>Hungarian</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 14.8710%"></span></span><strong>~2 min 58 s</strong></li>
+          <li><span>SCIP</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 36.9550%"></span></span><strong>~7 min 23 s</strong></li>
+          <li><span>CP-SAT</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 7.8192%"></span></span><strong>~1 min 34 s</strong></li>
+          <li><span>HiGHS</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 18.2490%"></span></span><strong>~3 min 39 s</strong></li>
         </ul>
         <div class="chart-axis" aria-hidden="true">
-          <span>0</span><span>15 min</span>
-          <span>30 min</span>
+          <span>0</span><span>10 min</span>
+          <span>20 min</span>
         </div>
-        <p class="chart-result">CP-SAT recorded the lowest value at ~2 min 35 s.</p>
+        <p class="chart-result">CP-SAT recorded the lowest value at ~1 min 34 s.</p>
       </figure><figure class="benchmark-chart chart-latency">
         <figcaption>
           <h4>Delivery P95 from placement</h4>
           <p>Measured from placement among completed orders only.</p>
         </figcaption>
         <ul class="chart-rows">
-          <li><span>Hopcroft–Karp</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 65.5349%"></span></span><strong>~2 h 21 min</strong></li>
-          <li><span>Min-cost max-flow</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 30.3953%"></span></span><strong>~1 h 5 min</strong></li>
-          <li><span>Hungarian</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 30.7674%"></span></span><strong>~1 h 6 min</strong></li>
-          <li><span>SCIP</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 22.8682%"></span></span><strong>49 min 10 s</strong></li>
-          <li><span>CP-SAT</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 22.8682%"></span></span><strong>49 min 10 s</strong></li>
-          <li><span>HiGHS</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 22.9302%"></span></span><strong>49 min 18 s</strong></li>
+          <li><span>Hopcroft–Karp</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 89.5152%"></span></span><strong>~1 h 38 min</strong></li>
+          <li><span>Min-cost max-flow</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 51.5000%"></span></span><strong>56 min 39 s</strong></li>
+          <li><span>Hungarian</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 50.3636%"></span></span><strong>55 min 24 s</strong></li>
+          <li><span>SCIP</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 43.6667%"></span></span><strong>48 min 2 s</strong></li>
+          <li><span>CP-SAT</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 43.5000%"></span></span><strong>47 min 51 s</strong></li>
+          <li><span>HiGHS</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 43.7576%"></span></span><strong>48 min 8 s</strong></li>
         </ul>
         <div class="chart-axis" aria-hidden="true">
-          <span>0</span><span>1 h 48 min</span>
-          <span>3 h 35 min</span>
+          <span>0</span><span>55 min</span>
+          <span>1 h 50 min</span>
         </div>
-        <p class="chart-result">SCIP and CP-SAT recorded the lowest value at 49 min 10 s.</p>
+        <p class="chart-result">CP-SAT recorded the lowest value at 47 min 51 s.</p>
       </figure><figure class="benchmark-chart chart-latency">
         <figcaption>
           <h4>Delivery P95 from readiness</h4>
           <p>Measured from pickup readiness among completed orders only.</p>
         </figcaption>
         <ul class="chart-rows">
-          <li><span>Hopcroft–Karp</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 62.5043%"></span></span><strong>~2 h 2 min</strong></li>
-          <li><span>Min-cost max-flow</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 24.0513%"></span></span><strong>46 min 54 s</strong></li>
-          <li><span>Hungarian</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 23.8803%"></span></span><strong>46 min 34 s</strong></li>
-          <li><span>SCIP</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 14.4615%"></span></span><strong>28 min 12 s</strong></li>
-          <li><span>CP-SAT</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 14.4017%"></span></span><strong>28 min 5 s</strong></li>
-          <li><span>HiGHS</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 14.4615%"></span></span><strong>28 min 12 s</strong></li>
+          <li><span>Hopcroft–Karp</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 90.2593%"></span></span><strong>~1 h 21 min</strong></li>
+          <li><span>Min-cost max-flow</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 43.2037%"></span></span><strong>38 min 53 s</strong></li>
+          <li><span>Hungarian</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 41.5556%"></span></span><strong>37 min 24 s</strong></li>
+          <li><span>SCIP</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 29.5185%"></span></span><strong>26 min 34 s</strong></li>
+          <li><span>CP-SAT</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 29.5185%"></span></span><strong>26 min 34 s</strong></li>
+          <li><span>HiGHS</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 29.6111%"></span></span><strong>26 min 39 s</strong></li>
         </ul>
         <div class="chart-axis" aria-hidden="true">
-          <span>0</span><span>1 h 38 min</span>
-          <span>3 h 15 min</span>
+          <span>0</span><span>45 min</span>
+          <span>1 h 30 min</span>
         </div>
-        <p class="chart-result">CP-SAT recorded the lowest value at 28 min 5 s.</p>
+        <p class="chart-result">SCIP and CP-SAT recorded the lowest value at 26 min 34 s.</p>
       </figure><figure class="benchmark-chart chart-effort">
         <figcaption>
           <h4>Total courier time on routes</h4>
           <p>Sum of the time from each assigned route’s start to its last handoff.</p>
         </figcaption>
         <ul class="chart-rows">
-          <li><span>Hopcroft–Karp</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 97.4257%"></span></span><strong>~3,994 h</strong></li>
-          <li><span>Min-cost max-flow</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 93.4503%"></span></span><strong>~3,831 h</strong></li>
-          <li><span>Hungarian</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 93.1948%"></span></span><strong>~3,821 h</strong></li>
-          <li><span>SCIP</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 80.9532%"></span></span><strong>~3,319 h</strong></li>
-          <li><span>CP-SAT</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 80.3570%"></span></span><strong>~3,295 h</strong></li>
-          <li><span>HiGHS</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 80.6164%"></span></span><strong>~3,305 h</strong></li>
+          <li><span>Hopcroft–Karp</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 95.0342%"></span></span><strong>~3,611 h</strong></li>
+          <li><span>Min-cost max-flow</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 92.0398%"></span></span><strong>~3,498 h</strong></li>
+          <li><span>Hungarian</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 91.8502%"></span></span><strong>~3,490 h</strong></li>
+          <li><span>SCIP</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 83.9888%"></span></span><strong>~3,192 h</strong></li>
+          <li><span>CP-SAT</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 83.6014%"></span></span><strong>~3,177 h</strong></li>
+          <li><span>HiGHS</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 83.8059%"></span></span><strong>~3,185 h</strong></li>
         </ul>
         <div class="chart-axis" aria-hidden="true">
-          <span>0</span><span>2,050 h</span>
-          <span>4,100 h</span>
+          <span>0</span><span>1,900 h</span>
+          <span>3,800 h</span>
         </div>
-        <p class="chart-result">CP-SAT recorded the lowest value at ~3,295 h.</p>
+        <p class="chart-result">CP-SAT recorded the lowest value at ~3,177 h.</p>
       </figure>
         </div>
         <div class="table-scroll" tabindex="0" role="region" aria-labelledby="fleet-700-title">
@@ -288,14 +258,14 @@
               <th scope="col">Delivered after midnight</th>
               <th scope="col">Delivered by 08:00</th><th scope="col">Pending at 08:00</th>
               <th scope="col">Last delivery</th>
-              <th scope="col">Delivered within 40 min</th>
+              <th scope="col">Delivered within 45 min</th>
               <th scope="col">Routes</th><th scope="col">Routes with 2+ orders</th>
               <th scope="col">Courier time (h)</th><th scope="col">Solver time (s)</th></tr></thead>
-            <tbody><tr><th scope="row">Hopcroft–Karp</th><td>11,438</td><td>11,138</td><td>862</td><td>12,000</td><td>0</td><td>01:25:45 next day</td><td>9,250 (77.08%)</td><td>12,000</td><td>0</td><td>3,994.45</td><td>363.85</td></tr><tr><th scope="row">Min-cost max-flow</th><td>11,673</td><td>11,391</td><td>609</td><td>12,000</td><td>0</td><td>01:14:15 next day</td><td>8,910 (74.25%)</td><td>12,000</td><td>0</td><td>3,831.46</td><td>220.57</td></tr><tr><th scope="row">Hungarian</th><td>11,720</td><td>11,433</td><td>567</td><td>12,000</td><td>0</td><td>01:09:11 next day</td><td>8,958 (74.65%)</td><td>12,000</td><td>0</td><td>3,820.99</td><td>195.65</td></tr><tr><th scope="row">SCIP</th><td>11,964</td><td>11,684</td><td>316</td><td>12,000</td><td>0</td><td>00:53:45 next day</td><td>9,113 (75.94%)</td><td>6,880</td><td>3,789</td><td>3,319.08</td><td>765.60</td></tr><tr><th scope="row">CP-SAT</th><td>11,963</td><td>11,687</td><td>313</td><td>12,000</td><td>0</td><td>00:53:45 next day</td><td>9,127 (76.06%)</td><td>6,837</td><td>3,804</td><td>3,294.64</td><td>154.99</td></tr><tr><th scope="row">HiGHS</th><td>11,958</td><td>11,681</td><td>319</td><td>12,000</td><td>0</td><td>00:53:45 next day</td><td>9,110 (75.92%)</td><td>6,834</td><td>3,812</td><td>3,305.27</td><td>340.09</td></tr></tbody>
+            <tbody><tr><th scope="row">Hopcroft–Karp</th><td>12,000</td><td>11,993</td><td>7</td><td>12,000</td><td>0</td><td>00:10:58 next day</td><td>10,695 (89.12%)</td><td>12,000</td><td>0</td><td>3,611.30</td><td>357.66</td></tr><tr><th scope="row">Min-cost max-flow</th><td>12,000</td><td>11,999</td><td>1</td><td>12,000</td><td>0</td><td>00:06:42 next day</td><td>10,605 (88.38%)</td><td>12,000</td><td>0</td><td>3,497.51</td><td>207.86</td></tr><tr><th scope="row">Hungarian</th><td>12,000</td><td>12,000</td><td>0</td><td>12,000</td><td>0</td><td>23:57:27</td><td>10,668 (88.90%)</td><td>12,000</td><td>0</td><td>3,490.31</td><td>178.45</td></tr><tr><th scope="row">SCIP</th><td>12,000</td><td>12,000</td><td>0</td><td>12,000</td><td>0</td><td>23:53:15</td><td>10,974 (91.45%)</td><td>7,370</td><td>3,280</td><td>3,191.57</td><td>443.46</td></tr><tr><th scope="row">CP-SAT</th><td>12,000</td><td>12,000</td><td>0</td><td>12,000</td><td>0</td><td>23:53:15</td><td>11,013 (91.77%)</td><td>7,335</td><td>3,299</td><td>3,176.85</td><td>93.83</td></tr><tr><th scope="row">HiGHS</th><td>12,000</td><td>12,000</td><td>0</td><td>12,000</td><td>0</td><td>23:53:15</td><td>10,989 (91.57%)</td><td>7,364</td><td>3,276</td><td>3,184.63</td><td>218.99</td></tr></tbody>
           </table>
         </div>
         <h4 id="fleet-700-delivery-times">Delivery times among completed orders</h4>
-        <p>The 40-minute share uses all 12,000 orders and measures delivery from placement.
+        <p>The 45-minute share uses all 12,000 orders and measures delivery from placement.
           Both measures include handoffs after midnight. The first percentile clock
           includes preparation. The second starts when the order is ready for pickup.</p>
         <div class="table-scroll" tabindex="0" role="region" aria-labelledby="fleet-700-delivery-times">
@@ -307,28 +277,20 @@
                 <th scope="colgroup" colspan="3">From readiness</th></tr>
               <tr><th scope="col">P50</th><th scope="col">P95</th><th scope="col">P99</th><th scope="col">P50</th><th scope="col">P95</th><th scope="col">P99</th></tr>
             </thead>
-            <tbody><tr><th scope="row">Hopcroft–Karp</th><td>31 min 24 s</td><td>~2 h 21 min</td><td>~4 h 2 min</td><td>12 min 13 s</td><td>~2 h 2 min</td><td>~3 h 37 min</td></tr><tr><th scope="row">Min-cost max-flow</th><td>32 min 43 s</td><td>~1 h 5 min</td><td>~2 h 34 min</td><td>12 min 59 s</td><td>46 min 54 s</td><td>~2 h 16 min</td></tr><tr><th scope="row">Hungarian</th><td>32 min 36 s</td><td>~1 h 6 min</td><td>~2 h 25 min</td><td>12 min 54 s</td><td>46 min 34 s</td><td>~2 h 9 min</td></tr><tr><th scope="row">SCIP</th><td>32 min 45 s</td><td>49 min 10 s</td><td>57 min 44 s</td><td>13 min 58 s</td><td>28 min 12 s</td><td>36 min 28 s</td></tr><tr><th scope="row">CP-SAT</th><td>32 min 50 s</td><td>49 min 10 s</td><td>57 min 51 s</td><td>14 min 6 s</td><td>28 min 5 s</td><td>36 min 48 s</td></tr><tr><th scope="row">HiGHS</th><td>32 min 44 s</td><td>49 min 18 s</td><td>58 min 2 s</td><td>14 min 2 s</td><td>28 min 12 s</td><td>36 min 31 s</td></tr></tbody>
+            <tbody><tr><th scope="row">Hopcroft–Karp</th><td>29 min 15 s</td><td>~1 h 38 min</td><td>~3 h 31 min</td><td>10 min 14 s</td><td>~1 h 21 min</td><td>~3 h 10 min</td></tr><tr><th scope="row">Min-cost max-flow</th><td>30 min 27 s</td><td>56 min 39 s</td><td>~2 h 18 min</td><td>10 min 47 s</td><td>38 min 53 s</td><td>~2 h 2 min</td></tr><tr><th scope="row">Hungarian</th><td>30 min 21 s</td><td>55 min 24 s</td><td>~2 h 4 min</td><td>10 min 48 s</td><td>37 min 24 s</td><td>~1 h 47 min</td></tr><tr><th scope="row">SCIP</th><td>30 min 27 s</td><td>48 min 2 s</td><td>57 min 5 s</td><td>11 min 48 s</td><td>26 min 34 s</td><td>36 min 20 s</td></tr><tr><th scope="row">CP-SAT</th><td>30 min 31 s</td><td>47 min 51 s</td><td>58 min 8 s</td><td>11 min 44 s</td><td>26 min 34 s</td><td>37 min 58 s</td></tr><tr><th scope="row">HiGHS</th><td>30 min 33 s</td><td>48 min 8 s</td><td>57 min 31 s</td><td>11 min 48 s</td><td>26 min 39 s</td><td>36 min 34 s</td></tr></tbody>
           </table>
         </div>
       </section>
 <section id="fleet-600" aria-labelledby="fleet-600-title">
-        <div class="fleet-results" id="benchmark-summary-600">
-          <h3 id="fleet-600-title">600 courier shifts</h3>
-          <dl class="fleet-metrics">
-            <div><dt>Most delivered by midnight</dt><dd><strong>11,691</strong><span>CP-SAT</span></dd></div>
-            <div><dt>Delivered by 08:00</dt><dd><strong>12,000</strong><span>Across solvers</span></dd></div>
-            <div><dt>Lowest cumulative solver time</dt><dd><strong>252.47 s</strong><span>Hungarian</span></dd></div>
-          </dl>
-        </div>
-        <p>Every solver delivered all orders. Delivery percentiles cover the full workload.</p>
+        <h3 id="fleet-600-title">600 courier shifts</h3>
         <div class="benchmark-charts">
           <figure class="benchmark-chart chart-coverage">
             <figcaption>
-              <h4>Order assignment at midnight</h4>
-              <p>Share of all orders assigned to a courier by midnight.</p>
+              <h4>Delivery within 45 minutes</h4>
+              <p>Share of all orders delivered within 45 minutes of placement, including preparation time.</p>
             </figcaption>
-            <div class="split-key"><span>Assigned</span><span class="after">Pending</span></div>
-            <ul class="chart-rows"><li><span>Hopcroft–Karp</span><span class="split-track" aria-hidden="true"><span style="--before-width: 90.6167%"></span></span><strong>90.6%</strong><span class="split-counts">10,874 assigned · 1,126 pending</span></li><li><span>Min-cost max-flow</span><span class="split-track" aria-hidden="true"><span style="--before-width: 92.7333%"></span></span><strong>92.7%</strong><span class="split-counts">11,128 assigned · 872 pending</span></li><li><span>Hungarian</span><span class="split-track" aria-hidden="true"><span style="--before-width: 92.7917%"></span></span><strong>92.8%</strong><span class="split-counts">11,135 assigned · 865 pending</span></li><li><span>SCIP</span><span class="split-track" aria-hidden="true"><span style="--before-width: 99.5917%"></span></span><strong>99.6%</strong><span class="split-counts">11,951 assigned · 49 pending</span></li><li><span>CP-SAT</span><span class="split-track" aria-hidden="true"><span style="--before-width: 99.5917%"></span></span><strong>99.6%</strong><span class="split-counts">11,951 assigned · 49 pending</span></li><li><span>HiGHS</span><span class="split-track" aria-hidden="true"><span style="--before-width: 99.6250%"></span></span><strong>99.6%</strong><span class="split-counts">11,955 assigned · 45 pending</span></li></ul>
+            <div class="split-key"><span>Within 45 min</span><span class="after">Outside window</span></div>
+            <ul class="chart-rows"><li><span>Hopcroft–Karp</span><span class="split-track" aria-hidden="true"><span style="--before-width: 79.9250%"></span></span><strong>79.9%</strong><span class="split-counts">9,591 within 45 min · 2,409 outside window</span></li><li><span>Min-cost max-flow</span><span class="split-track" aria-hidden="true"><span style="--before-width: 81.8917%"></span></span><strong>81.9%</strong><span class="split-counts">9,827 within 45 min · 2,173 outside window</span></li><li><span>Hungarian</span><span class="split-track" aria-hidden="true"><span style="--before-width: 81.7417%"></span></span><strong>81.7%</strong><span class="split-counts">9,809 within 45 min · 2,191 outside window</span></li><li><span>SCIP</span><span class="split-track" aria-hidden="true"><span style="--before-width: 90.3083%"></span></span><strong>90.3%</strong><span class="split-counts">10,837 within 45 min · 1,163 outside window</span></li><li><span>CP-SAT</span><span class="split-track" aria-hidden="true"><span style="--before-width: 90.0000%"></span></span><strong>90.0%</strong><span class="split-counts">10,800 within 45 min · 1,200 outside window</span></li><li><span>HiGHS</span><span class="split-track" aria-hidden="true"><span style="--before-width: 90.7250%"></span></span><strong>90.7%</strong><span class="split-counts">10,887 within 45 min · 1,113 outside window</span></li></ul>
           </figure>
           <figure class="benchmark-chart chart-coverage">
             <figcaption>
@@ -336,15 +298,7 @@
               <p>Share of all orders handed off to customers by midnight.</p>
             </figcaption>
             <div class="split-key"><span>Delivered</span><span class="after">Still open</span></div>
-            <ul class="chart-rows"><li><span>Hopcroft–Karp</span><span class="split-track" aria-hidden="true"><span style="--before-width: 88.5417%"></span></span><strong>88.5%</strong><span class="split-counts">10,625 delivered · 1,375 still open</span></li><li><span>Min-cost max-flow</span><span class="split-track" aria-hidden="true"><span style="--before-width: 90.7000%"></span></span><strong>90.7%</strong><span class="split-counts">10,884 delivered · 1,116 still open</span></li><li><span>Hungarian</span><span class="split-track" aria-hidden="true"><span style="--before-width: 90.7667%"></span></span><strong>90.8%</strong><span class="split-counts">10,892 delivered · 1,108 still open</span></li><li><span>SCIP</span><span class="split-track" aria-hidden="true"><span style="--before-width: 97.3917%"></span></span><strong>97.4%</strong><span class="split-counts">11,687 delivered · 313 still open</span></li><li><span>CP-SAT</span><span class="split-track" aria-hidden="true"><span style="--before-width: 97.4250%"></span></span><strong>97.4%</strong><span class="split-counts">11,691 delivered · 309 still open</span></li><li><span>HiGHS</span><span class="split-track" aria-hidden="true"><span style="--before-width: 97.4167%"></span></span><strong>97.4%</strong><span class="split-counts">11,690 delivered · 310 still open</span></li></ul>
-          </figure>
-          <figure class="benchmark-chart chart-coverage">
-            <figcaption>
-              <h4>Delivery completion by 08:00</h4>
-              <p>Share of all orders delivered by the end of the simulation.</p>
-            </figcaption>
-            <div class="split-key"><span>Delivered</span><span class="after">Still open</span></div>
-            <ul class="chart-rows"><li><span>Hopcroft–Karp</span><span class="split-track" aria-hidden="true"><span style="--before-width: 100.0000%"></span></span><strong>100.0%</strong><span class="split-counts">12,000 delivered · 0 still open</span></li><li><span>Min-cost max-flow</span><span class="split-track" aria-hidden="true"><span style="--before-width: 100.0000%"></span></span><strong>100.0%</strong><span class="split-counts">12,000 delivered · 0 still open</span></li><li><span>Hungarian</span><span class="split-track" aria-hidden="true"><span style="--before-width: 100.0000%"></span></span><strong>100.0%</strong><span class="split-counts">12,000 delivered · 0 still open</span></li><li><span>SCIP</span><span class="split-track" aria-hidden="true"><span style="--before-width: 100.0000%"></span></span><strong>100.0%</strong><span class="split-counts">12,000 delivered · 0 still open</span></li><li><span>CP-SAT</span><span class="split-track" aria-hidden="true"><span style="--before-width: 100.0000%"></span></span><strong>100.0%</strong><span class="split-counts">12,000 delivered · 0 still open</span></li><li><span>HiGHS</span><span class="split-track" aria-hidden="true"><span style="--before-width: 100.0000%"></span></span><strong>100.0%</strong><span class="split-counts">12,000 delivered · 0 still open</span></li></ul>
+            <ul class="chart-rows"><li><span>Hopcroft–Karp</span><span class="split-track" aria-hidden="true"><span style="--before-width: 99.8250%"></span></span><strong>99.8%</strong><span class="split-counts">11,979 delivered · 21 still open</span></li><li><span>Min-cost max-flow</span><span class="split-track" aria-hidden="true"><span style="--before-width: 99.4417%"></span></span><strong>99.4%</strong><span class="split-counts">11,933 delivered · 67 still open</span></li><li><span>Hungarian</span><span class="split-track" aria-hidden="true"><span style="--before-width: 99.3500%"></span></span><strong>99.4%</strong><span class="split-counts">11,922 delivered · 78 still open</span></li><li><span>SCIP</span><span class="split-track" aria-hidden="true"><span style="--before-width: 100.0000%"></span></span><strong>100.0%</strong><span class="split-counts">12,000 delivered · 0 still open</span></li><li><span>CP-SAT</span><span class="split-track" aria-hidden="true"><span style="--before-width: 100.0000%"></span></span><strong>100.0%</strong><span class="split-counts">12,000 delivered · 0 still open</span></li><li><span>HiGHS</span><span class="split-track" aria-hidden="true"><span style="--before-width: 100.0000%"></span></span><strong>100.0%</strong><span class="split-counts">12,000 delivered · 0 still open</span></li></ul>
           </figure>
           <figure class="benchmark-chart chart-latency">
         <figcaption>
@@ -352,72 +306,72 @@
           <p>Cumulative time in matching calls, including synergy and final assignments.</p>
         </figcaption>
         <ul class="chart-rows">
-          <li><span>Hopcroft–Karp</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 31.6097%"></span></span><strong>~9 min 29 s</strong></li>
-          <li><span>Min-cost max-flow</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 15.7622%"></span></span><strong>~4 min 44 s</strong></li>
-          <li><span>Hungarian</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 14.0263%"></span></span><strong>~4 min 12 s</strong></li>
-          <li><span>SCIP</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 99.9151%"></span></span><strong>~29 min 58 s</strong></li>
-          <li><span>CP-SAT</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 22.9401%"></span></span><strong>~6 min 53 s</strong></li>
-          <li><span>HiGHS</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 76.6837%"></span></span><strong>~23 min</strong></li>
+          <li><span>Hopcroft–Karp</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 22.1242%"></span></span><strong>~4 min 25 s</strong></li>
+          <li><span>Min-cost max-flow</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 21.5516%"></span></span><strong>~4 min 19 s</strong></li>
+          <li><span>Hungarian</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 20.0456%"></span></span><strong>~4 min 1 s</strong></li>
+          <li><span>SCIP</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 93.1659%"></span></span><strong>~18 min 38 s</strong></li>
+          <li><span>CP-SAT</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 19.2740%"></span></span><strong>~3 min 51 s</strong></li>
+          <li><span>HiGHS</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 46.8801%"></span></span><strong>~9 min 23 s</strong></li>
         </ul>
         <div class="chart-axis" aria-hidden="true">
-          <span>0</span><span>15 min</span>
-          <span>30 min</span>
+          <span>0</span><span>10 min</span>
+          <span>20 min</span>
         </div>
-        <p class="chart-result">Hungarian recorded the lowest value at ~4 min 12 s.</p>
+        <p class="chart-result">CP-SAT recorded the lowest value at ~3 min 51 s.</p>
       </figure><figure class="benchmark-chart chart-latency">
         <figcaption>
           <h4>Delivery P95 from placement</h4>
           <p>Measured from placement among completed orders only.</p>
         </figcaption>
         <ul class="chart-rows">
-          <li><span>Hopcroft–Karp</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 97.9380%"></span></span><strong>~3 h 31 min</strong></li>
-          <li><span>Min-cost max-flow</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 73.6279%"></span></span><strong>~2 h 38 min</strong></li>
-          <li><span>Hungarian</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 72.0543%"></span></span><strong>~2 h 35 min</strong></li>
-          <li><span>SCIP</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 23.7752%"></span></span><strong>51 min 7 s</strong></li>
-          <li><span>CP-SAT</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 23.7674%"></span></span><strong>51 min 6 s</strong></li>
-          <li><span>HiGHS</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 23.8992%"></span></span><strong>51 min 23 s</strong></li>
+          <li><span>Hopcroft–Karp</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 86.1970%"></span></span><strong>~1 h 35 min</strong></li>
+          <li><span>Min-cost max-flow</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 97.8030%"></span></span><strong>~1 h 48 min</strong></li>
+          <li><span>Hungarian</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 94.3636%"></span></span><strong>~1 h 44 min</strong></li>
+          <li><span>SCIP</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 44.9697%"></span></span><strong>49 min 28 s</strong></li>
+          <li><span>CP-SAT</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 45.2424%"></span></span><strong>49 min 46 s</strong></li>
+          <li><span>HiGHS</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 44.4242%"></span></span><strong>48 min 52 s</strong></li>
         </ul>
         <div class="chart-axis" aria-hidden="true">
-          <span>0</span><span>1 h 48 min</span>
-          <span>3 h 35 min</span>
+          <span>0</span><span>55 min</span>
+          <span>1 h 50 min</span>
         </div>
-        <p class="chart-result">CP-SAT recorded the lowest value at 51 min 6 s.</p>
+        <p class="chart-result">HiGHS recorded the lowest value at 48 min 52 s.</p>
       </figure><figure class="benchmark-chart chart-latency">
         <figcaption>
           <h4>Delivery P95 from readiness</h4>
           <p>Measured from pickup readiness among completed orders only.</p>
         </figcaption>
         <ul class="chart-rows">
-          <li><span>Hopcroft–Karp</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 98.5556%"></span></span><strong>~3 h 12 min</strong></li>
-          <li><span>Min-cost max-flow</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 71.1624%"></span></span><strong>~2 h 19 min</strong></li>
-          <li><span>Hungarian</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 70.6239%"></span></span><strong>~2 h 18 min</strong></li>
-          <li><span>SCIP</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 16.0000%"></span></span><strong>31 min 12 s</strong></li>
-          <li><span>CP-SAT</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 16.0513%"></span></span><strong>31 min 18 s</strong></li>
-          <li><span>HiGHS</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 15.9487%"></span></span><strong>31 min 6 s</strong></li>
+          <li><span>Hopcroft–Karp</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 86.4444%"></span></span><strong>~1 h 18 min</strong></li>
+          <li><span>Min-cost max-flow</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 99.5000%"></span></span><strong>~1 h 30 min</strong></li>
+          <li><span>Hungarian</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 98.3148%"></span></span><strong>~1 h 28 min</strong></li>
+          <li><span>SCIP</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 31.7593%"></span></span><strong>28 min 35 s</strong></li>
+          <li><span>CP-SAT</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 32.2778%"></span></span><strong>29 min 3 s</strong></li>
+          <li><span>HiGHS</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 31.2037%"></span></span><strong>28 min 5 s</strong></li>
         </ul>
         <div class="chart-axis" aria-hidden="true">
-          <span>0</span><span>1 h 38 min</span>
-          <span>3 h 15 min</span>
+          <span>0</span><span>45 min</span>
+          <span>1 h 30 min</span>
         </div>
-        <p class="chart-result">HiGHS recorded the lowest value at 31 min 6 s.</p>
+        <p class="chart-result">HiGHS recorded the lowest value at 28 min 5 s.</p>
       </figure><figure class="benchmark-chart chart-effort">
         <figcaption>
           <h4>Total courier time on routes</h4>
           <p>Sum of the time from each assigned route’s start to its last handoff.</p>
         </figcaption>
         <ul class="chart-rows">
-          <li><span>Hopcroft–Karp</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 94.4767%"></span></span><strong>~3,874 h</strong></li>
-          <li><span>Min-cost max-flow</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 91.3218%"></span></span><strong>~3,744 h</strong></li>
-          <li><span>Hungarian</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 90.7883%"></span></span><strong>~3,722 h</strong></li>
-          <li><span>SCIP</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 75.3442%"></span></span><strong>~3,089 h</strong></li>
-          <li><span>CP-SAT</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 75.3384%"></span></span><strong>~3,089 h</strong></li>
-          <li><span>HiGHS</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 75.4293%"></span></span><strong>~3,093 h</strong></li>
+          <li><span>Hopcroft–Karp</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 86.5252%"></span></span><strong>~3,288 h</strong></li>
+          <li><span>Min-cost max-flow</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 87.3021%"></span></span><strong>~3,317 h</strong></li>
+          <li><span>Hungarian</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 87.1616%"></span></span><strong>~3,312 h</strong></li>
+          <li><span>SCIP</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 77.6037%"></span></span><strong>~2,949 h</strong></li>
+          <li><span>CP-SAT</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 77.0920%"></span></span><strong>~2,929 h</strong></li>
+          <li><span>HiGHS</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 77.6679%"></span></span><strong>~2,951 h</strong></li>
         </ul>
         <div class="chart-axis" aria-hidden="true">
-          <span>0</span><span>2,050 h</span>
-          <span>4,100 h</span>
+          <span>0</span><span>1,900 h</span>
+          <span>3,800 h</span>
         </div>
-        <p class="chart-result">CP-SAT recorded the lowest value. See the table for differences hidden by rounding.</p>
+        <p class="chart-result">CP-SAT recorded the lowest value at ~2,929 h.</p>
       </figure>
         </div>
         <div class="table-scroll" tabindex="0" role="region" aria-labelledby="fleet-600-title">
@@ -427,14 +381,14 @@
               <th scope="col">Delivered after midnight</th>
               <th scope="col">Delivered by 08:00</th><th scope="col">Pending at 08:00</th>
               <th scope="col">Last delivery</th>
-              <th scope="col">Delivered within 40 min</th>
+              <th scope="col">Delivered within 45 min</th>
               <th scope="col">Routes</th><th scope="col">Routes with 2+ orders</th>
               <th scope="col">Courier time (h)</th><th scope="col">Solver time (s)</th></tr></thead>
-            <tbody><tr><th scope="row">Hopcroft–Karp</th><td>10,874</td><td>10,625</td><td>1,375</td><td>12,000</td><td>0</td><td>02:21:02 next day</td><td>8,564 (71.37%)</td><td>12,000</td><td>0</td><td>3,873.55</td><td>568.97</td></tr><tr><th scope="row">Min-cost max-flow</th><td>11,128</td><td>10,884</td><td>1,116</td><td>12,000</td><td>0</td><td>02:09:30 next day</td><td>7,991 (66.59%)</td><td>12,000</td><td>0</td><td>3,744.20</td><td>283.72</td></tr><tr><th scope="row">Hungarian</th><td>11,135</td><td>10,892</td><td>1,108</td><td>12,000</td><td>0</td><td>01:58:39 next day</td><td>8,042 (67.02%)</td><td>12,000</td><td>0</td><td>3,722.32</td><td>252.47</td></tr><tr><th scope="row">SCIP</th><td>11,951</td><td>11,687</td><td>313</td><td>12,000</td><td>0</td><td>00:53:45 next day</td><td>8,847 (73.72%)</td><td>6,438</td><td>3,858</td><td>3,089.11</td><td>1,798.47</td></tr><tr><th scope="row">CP-SAT</th><td>11,951</td><td>11,691</td><td>309</td><td>12,000</td><td>0</td><td>00:53:45 next day</td><td>8,869 (73.91%)</td><td>6,437</td><td>3,905</td><td>3,088.88</td><td>412.92</td></tr><tr><th scope="row">HiGHS</th><td>11,955</td><td>11,690</td><td>310</td><td>12,000</td><td>0</td><td>00:53:45 next day</td><td>8,826 (73.55%)</td><td>6,449</td><td>3,862</td><td>3,092.60</td><td>1,380.31</td></tr></tbody>
+            <tbody><tr><th scope="row">Hopcroft–Karp</th><td>12,000</td><td>11,979</td><td>21</td><td>12,000</td><td>0</td><td>00:16:55 next day</td><td>9,591 (79.92%)</td><td>12,000</td><td>0</td><td>3,287.96</td><td>265.49</td></tr><tr><th scope="row">Min-cost max-flow</th><td>12,000</td><td>11,933</td><td>67</td><td>12,000</td><td>0</td><td>00:26:18 next day</td><td>9,827 (81.89%)</td><td>12,000</td><td>0</td><td>3,317.48</td><td>258.62</td></tr><tr><th scope="row">Hungarian</th><td>12,000</td><td>11,922</td><td>78</td><td>12,000</td><td>0</td><td>00:35:32 next day</td><td>9,809 (81.74%)</td><td>12,000</td><td>0</td><td>3,312.14</td><td>240.55</td></tr><tr><th scope="row">SCIP</th><td>12,000</td><td>12,000</td><td>0</td><td>12,000</td><td>0</td><td>23:54:59</td><td>10,837 (90.31%)</td><td>6,759</td><td>3,502</td><td>2,948.94</td><td>1,117.99</td></tr><tr><th scope="row">CP-SAT</th><td>12,000</td><td>12,000</td><td>0</td><td>12,000</td><td>0</td><td>23:53:15</td><td>10,800 (90.00%)</td><td>6,713</td><td>3,515</td><td>2,929.50</td><td>231.29</td></tr><tr><th scope="row">HiGHS</th><td>12,000</td><td>12,000</td><td>0</td><td>12,000</td><td>0</td><td>23:50:38</td><td>10,887 (90.72%)</td><td>6,785</td><td>3,535</td><td>2,951.38</td><td>562.56</td></tr></tbody>
           </table>
         </div>
         <h4 id="fleet-600-delivery-times">Delivery times among completed orders</h4>
-        <p>The 40-minute share uses all 12,000 orders and measures delivery from placement.
+        <p>The 45-minute share uses all 12,000 orders and measures delivery from placement.
           Both measures include handoffs after midnight. The first percentile clock
           includes preparation. The second starts when the order is ready for pickup.</p>
         <div class="table-scroll" tabindex="0" role="region" aria-labelledby="fleet-600-delivery-times">
@@ -446,41 +400,40 @@
                 <th scope="colgroup" colspan="3">From readiness</th></tr>
               <tr><th scope="col">P50</th><th scope="col">P95</th><th scope="col">P99</th><th scope="col">P50</th><th scope="col">P95</th><th scope="col">P99</th></tr>
             </thead>
-            <tbody><tr><th scope="row">Hopcroft–Karp</th><td>32 min 37 s</td><td>~3 h 31 min</td><td>~5 h 10 min</td><td>13 min 1 s</td><td>~3 h 12 min</td><td>~4 h 48 min</td></tr><tr><th scope="row">Min-cost max-flow</th><td>34 min 28 s</td><td>~2 h 38 min</td><td>~3 h 49 min</td><td>14 min 14 s</td><td>~2 h 19 min</td><td>~3 h 32 min</td></tr><tr><th scope="row">Hungarian</th><td>34 min 23 s</td><td>~2 h 35 min</td><td>~3 h 54 min</td><td>14 min 22 s</td><td>~2 h 18 min</td><td>~3 h 35 min</td></tr><tr><th scope="row">SCIP</th><td>33 min 23 s</td><td>51 min 7 s</td><td>~1 h 6 min</td><td>14 min 29 s</td><td>31 min 12 s</td><td>46 min 54 s</td></tr><tr><th scope="row">CP-SAT</th><td>33 min 23 s</td><td>51 min 6 s</td><td>~1 h 6 min</td><td>14 min 28 s</td><td>31 min 18 s</td><td>46 min 48 s</td></tr><tr><th scope="row">HiGHS</th><td>33 min 25 s</td><td>51 min 23 s</td><td>~1 h 6 min</td><td>14 min 32 s</td><td>31 min 6 s</td><td>46 min 43 s</td></tr></tbody>
+            <tbody><tr><th scope="row">Hopcroft–Karp</th><td>32 min 46 s</td><td>~1 h 35 min</td><td>~2 h 55 min</td><td>13 min 8 s</td><td>~1 h 18 min</td><td>~2 h 38 min</td></tr><tr><th scope="row">Min-cost max-flow</th><td>31 min 54 s</td><td>~1 h 48 min</td><td>~3 h 8 min</td><td>11 min 55 s</td><td>~1 h 30 min</td><td>~2 h 50 min</td></tr><tr><th scope="row">Hungarian</th><td>31 min 52 s</td><td>~1 h 44 min</td><td>~3 h 7 min</td><td>12 min 2 s</td><td>~1 h 28 min</td><td>~2 h 49 min</td></tr><tr><th scope="row">SCIP</th><td>30 min 47 s</td><td>49 min 28 s</td><td>~1 h 1 min</td><td>12 min 8 s</td><td>28 min 35 s</td><td>43 min 45 s</td></tr><tr><th scope="row">CP-SAT</th><td>30 min 55 s</td><td>49 min 46 s</td><td>~1 h 3 min</td><td>12 min 8 s</td><td>29 min 3 s</td><td>45 min 37 s</td></tr><tr><th scope="row">HiGHS</th><td>30 min 52 s</td><td>48 min 52 s</td><td>~1 h 3 min</td><td>12 min 9 s</td><td>28 min 5 s</td><td>44 min 21 s</td></tr></tbody>
           </table>
         </div>
       </section>
     </section>
     <section class="benchmark-conclusion" id="benchmark-conclusion" aria-labelledby="benchmark-conclusion-title">
       <h2 id="benchmark-conclusion-title">Overall benchmark conclusion</h2>
-      <dl class="benchmark-families">
-        <div>
-          <dt>Single-order matching without costs</dt>
-          <dd>Hopcroft–Karp maximizes the number of orders assigned.</dd>
-        </div>
-        <div>
-          <dt>Single-order matching with costs</dt>
-          <dd>Hungarian and min-cost max-flow use route costs to choose among assignments that cover the same number of orders.</dd>
-        </div>
-        <div>
-          <dt>Grouped route matching</dt>
-          <dd>SCIP and HiGHS use mixed-integer programming (MIP). CP-SAT solves the same grouped assignment problem.</dd>
-        </div>
-      </dl>
-      <div class="benchmark-recommendation">
-        <h3>Choose grouped routes with CP-SAT</h3>
-        <p>Grouped matching typically takes more computation. It fits delivery because one courier can serve up
-          to three orders in one trip. Across the tested fleets, grouped solvers used fewer courier hours.</p>
-        <p>The three grouped solvers delivered similar numbers of orders by midnight. CP-SAT had the lowest
-          cumulative solver time among them at every tested fleet size.</p>
-      </div>
+      <h3>Grouped routes with CP-SAT performed best overall</h3>
+      <p>Grouping lets one courier deliver up to three orders on a route. Across the tested fleets, grouped
+        matching used fewer courier hours and reduced the longest delivery times. With 600 shifts, 95% of
+        orders arrived within about 50 minutes of placement with grouped routes, compared with about
+        95 minutes for the fastest single-order solver on that measure.</p>
+      <p>With 800 shifts, CP-SAT delivered 92.5% of orders within 45 minutes of placement, and
+        Hopcroft–Karp delivered 92.3% within that window. CP-SAT used about 425 fewer courier hours in total.
+        From placement, 99% of orders arrived within about 55 minutes with CP-SAT and about 2 hours
+        31 minutes with Hopcroft–Karp.</p>
+      <p>Model route selection with a binary decision for each candidate route and linear constraints that
+        prevent assigning a courier or an order twice. This model can be solved with MIP solvers such as
+        SCIP and HiGHS or with CP-SAT. CP-SAT used the fewest courier hours and had the lowest cumulative
+        solver time of all six solvers at every tested fleet size. It's the first choice at this scale.
+        Larger matching problems may take longer to solve.</p>
+      <p>These results come from simulated orders and routes. Before using this approach in production,
+        validate it with real order and courier data, actual road distances, estimated travel times checked
+        against observed trips, and restaurant preparation times.</p>
+      <p>To adapt the matching to local demand and courier availability, improve how candidate routes are
+        generated and test larger sets of routes, couriers, and orders in each solve. Larger H3 cells can
+        bring more nearby orders and couriers into the same solve. Measure the effect on courier hours,
+        delivery times, and dispatch latency before raising these limits.</p>
     </section>
     <script>
       (() => {
         const tablist = document.querySelector('#barcelona-benchmark .fleet-tabs');
         const tabs = Array.from(tablist.querySelectorAll('[role=tab]'));
         const panels = tabs.map(tab => document.getElementById(tab.getAttribute('aria-controls')));
-        const overviews = panels.map(panel => panel.querySelector('.fleet-results'));
         panels.forEach((panel, index) => {
           panel.setAttribute('role', 'tabpanel');
           panel.setAttribute('aria-labelledby', tabs[index].id);
@@ -499,9 +452,9 @@
         }
 
         function selectFromUrl() {
-          const index = panels.findIndex((panel, position) => '#' + panel.id === location.hash ||
-            '#' + panel.querySelector('h3').id === location.hash ||
-            '#' + overviews[position].id === location.hash);
+          const hash = location.hash.replace(/^#benchmark-summary-/, '#fleet-');
+          const index = panels.findIndex(panel => '#' + panel.id === hash ||
+            '#' + panel.querySelector('h3').id === hash);
           if (index >= 0) select(index);
         }
 

@@ -173,7 +173,7 @@ def write_report(output, source, rows, cases, meta):
     best_rows = "".join(f"<tr>{''.join(f'<td>{escape(cell.strip())}</td>' for cell in item.split(' | '))}</tr>" for item in summaries)
     has_replay = (output / "replay/index.html").is_file()
     replay_intro = (
-        '<p><a href="replay/">Open the Example</a> to inspect eight territories, '
+        '<p><a href="replay/">Open the delivery simulation</a> to inspect eight territories, '
         'courier shifts, and timed delivery routes.</p>'
         if has_replay
         else ""

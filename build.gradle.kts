@@ -42,21 +42,31 @@ val site = layout.projectDirectory.dir("docs/site")
 val benchmark = project(":matching-optimization-engine-benchmark")
 val benchmarkResults = "benchmarks/example-benchmark.csv"
 val benchmarkRecordings = "benchmarks/replay/recordings"
+val rawBenchmarkResults = benchmark.layout.buildDirectory.file("reports/example-benchmark/results.csv")
+val reportScript = benchmark.layout.projectDirectory.file("report/regional_scale_report.py")
+val reportSources = files(reportScript, benchmark.layout.projectDirectory.file("report/regional_sweep.py"))
+
+fun renderBenchmarkReport(directory: File, results: File) {
+    providers.exec {
+        commandLine("python3", "-B", reportScript.asFile.absolutePath, "--refresh-example",
+            directory.absolutePath, results.absolutePath)
+    }.result.get().assertNormalExitValue()
+}
 
 tasks.register<Copy>("refreshExampleSiteData") {
     group = "documentation"
     description = "Runs the Barcelona delivery benchmark and updates the site data for publication."
     dependsOn(":matching-optimization-engine-benchmark:exampleBenchmark")
-    from(benchmark.layout.buildDirectory.file("reports/example-benchmark/results.csv")) {
-        into("benchmarks")
-        rename { "example-benchmark.csv" }
-    }
+    inputs.files(rawBenchmarkResults, reportSources)
     from(benchmark.layout.buildDirectory.dir("example-recordings")) {
         include(listOf("hopcroft-karp", "hungarian", "min-cost-max-flow", "scip", "cp-sat", "highs")
             .flatMap { solver -> listOf(800, 700, 600).map { fleet -> "$solver-$fleet.json.gz" } })
         into(benchmarkRecordings)
     }
     into(site)
+    doLast {
+        renderBenchmarkReport(site.dir("benchmarks").asFile, rawBenchmarkResults.get().asFile)
+    }
 }
 
 tasks.register<Sync>("documentationSite") {
@@ -88,14 +98,9 @@ tasks.register<Sync>("documentationSite") {
             }
         }
     }
-    val reportScript = benchmark.layout.projectDirectory.file("report/regional_scale_report.py")
-    inputs.files(reportScript, benchmark.layout.projectDirectory.file("report/regional_sweep.py"))
+    inputs.files(reportSources)
     doLast {
-        providers.exec {
-            commandLine("python3", "-B", reportScript.asFile.absolutePath, "--refresh-example",
-                destinationDir.resolve("benchmarks").absolutePath,
-                destinationDir.resolve(benchmarkResults).absolutePath)
-        }.result.get().assertNormalExitValue()
+        renderBenchmarkReport(destinationDir.resolve("benchmarks"), destinationDir.resolve(benchmarkResults))
     }
     from(apiDocumentation) {
         into("api")

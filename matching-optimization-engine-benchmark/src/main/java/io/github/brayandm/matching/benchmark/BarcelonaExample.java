@@ -20,17 +20,20 @@ final class BarcelonaExample {
     var output = Path.of(args[1]).toAbsolutePath().normalize();
     var recordings = Path.of(args[2]).toAbsolutePath().normalize();
     int orders = args.length > 3 ? Integer.parseInt(args[3]) : ORDERS;
-    String fleets = args.length > 4 ? args[4] : FLEETS;
+    var fleets = (args.length > 4 ? args[4] : FLEETS).split(",");
     var solvers = solvers(args.length > 5 ? args[5] : "all");
     Files.createDirectories(output.getParent());
 
+    int totalRuns = fleets.length * solvers.length;
+    int run = 0;
+    System.out.printf("Barcelona benchmark · %d runs%n", totalRuns);
     try (var csv = Files.newBufferedWriter(output)) {
       csv.write(HEADER);
       csv.newLine();
-      for (String fleet : fleets.split(",")) {
+      for (String fleet : fleets) {
         int couriers = Integer.parseInt(fleet);
         for (var solver : solvers) {
-          System.out.printf("%s · %,d couriers%n", solver, couriers);
+          System.out.printf("Run %d of %d%n", ++run, totalRuns);
           var config =
               scenario(
                   orders,
@@ -55,6 +58,7 @@ final class BarcelonaExample {
         }
       }
     }
+    System.out.printf("Benchmark CSV saved to %s%n", output);
   }
 
   static BarcelonaDay.Config scenario(

@@ -33,9 +33,9 @@ Open the printed `index.html`. Use `--orders`, `--fleets`, and `--output` to
 choose a workload and output directory. The default runs suites sequentially.
 The sweep keeps its recordings next to its report under `recordings/`.
 Run `./gradlew :matching-optimization-engine-benchmark:exampleBenchmark` for
-the 18 simulation runs and their CSV. Run `./gradlew refreshExampleSiteData` to
-copy that CSV and its recordings into `docs/site` for publication. Commit
-the CSV and recordings together. The site build uses this versioned snapshot.
+the 18 simulation runs and their raw totals. Run `./gradlew refreshExampleSiteData`
+to copy the recordings into `docs/site` and regenerate the benchmark page and
+its detailed CSV. Commit the page, CSV, and recordings together.
 The Gradle tasks `regionalScalePairs` and `regionalScaleMip` can also run each
 suite. They write CSVs to `build/reports/example-benchmark/` and recordings to
 `build/regional-scale-recordings/` in this module. They accept

@@ -38,9 +38,9 @@ code span { color: #9bcaff; }
 .benchmark-results .benchmark-conclusion {
   margin-block: 3rem 0;
   padding: clamp(1rem, 3vw, 2rem);
-  border: 1px solid var(--site-border);
+  border: 1px solid #d5e3f5;
   border-radius: .6rem;
-  background: var(--site-surface);
+  background: #edf4ff;
 }
 .benchmark-conclusion h3 { margin: 1rem 0 0; font-size: 1.25rem; }
 .benchmark-conclusion p { margin: .65rem 0 0; }
@@ -55,6 +55,13 @@ code span { color: #9bcaff; }
   background: var(--site-surface);
   font-size: .9rem;
   font-variant-numeric: tabular-nums;
+}
+.benchmark-results caption {
+  padding: .8rem .65rem;
+  background: var(--site-surface);
+  font-size: 1rem;
+  font-weight: 650;
+  text-align: left;
 }
 .benchmark-results th, .benchmark-results td {
   text-align: left;

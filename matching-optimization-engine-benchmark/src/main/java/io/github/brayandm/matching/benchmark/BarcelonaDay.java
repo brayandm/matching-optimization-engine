@@ -50,6 +50,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.LongAdder;
 import java.util.function.Predicate;
 import java.util.function.ToIntFunction;
@@ -74,6 +75,7 @@ final class BarcelonaDay {
   private static final int READY_PRIORITY_BONUS = 5_000;
   private static final int MIN_PREPARATION_SECONDS = 5 * 60;
   private static final int MAX_PREPARATION_SECONDS = 30 * 60;
+  private static final long PROGRESS_INTERVAL_NANOS = TimeUnit.SECONDS.toNanos(30);
   private final BarcelonaMap map;
   private final Config config;
   private final int dayStart;
@@ -181,8 +183,18 @@ final class BarcelonaDay {
   }
 
   static Recording record(Config config) throws Exception {
+    var synergy = config.grouping() == null ? "off" : config.grouping().synergy().name();
+    System.out.printf(
+        Locale.ROOT,
+        "Starting Barcelona · %s · %,d orders · %,d shifts · seed %d · synergy %s%n",
+        config.solver(),
+        config.orders(),
+        config.couriers(),
+        config.seed(),
+        synergy.toLowerCase(Locale.ROOT).replace('_', '-'));
     var recording = new BarcelonaDay(config, true).run();
     var output = config.output().toAbsolutePath().normalize();
+    System.out.printf("Writing recording to %s%n", output);
     Files.createDirectories(output.getParent());
     var defaultJson = new Gson();
     JsonSerializer<Dispatch> dispatchJson =
@@ -206,13 +218,14 @@ final class BarcelonaDay {
     }
     System.out.printf(
         Locale.ROOT,
-        "%s · %,d orders · %,d claimed · %,d pending · %,d pooled routes · %.2f s%n",
-        output,
+        "Finished · %,d orders · %,d assigned · %,d pending · %,d pooled routes"
+            + " · %.2f s elapsed · %.2f s solver time%n",
         recording.orders().size(),
         recording.acceptedOrders(),
         recording.pendingOrders(),
         recording.routes().stream().filter(route -> route.orders().size() > 1).count(),
-        recording.wallSeconds());
+        recording.wallSeconds(),
+        recording.solverSeconds());
     return recording;
   }
 
@@ -253,6 +266,7 @@ final class BarcelonaDay {
             .mapToObj(zone -> new CellPass(map.rotation(zone)))
             .toList();
     long started = System.nanoTime();
+    long nextProgress = started + PROGRESS_INTERVAL_NANOS;
     try (var scoring = grouped ? Executors.newVirtualThreadPerTaskExecutor() : null;
         var dispatchPool =
             grouped
@@ -312,6 +326,26 @@ final class BarcelonaDay {
             }
             round++;
           } while (!fixedClock && claimedOrders.size() > previousClaims);
+        }
+        if (dayStart > 0) {
+          long clock = System.nanoTime();
+          if (clock - nextProgress >= 0) {
+            int assigned = claimedOrders.size();
+            int waiting = demand.size() - arrivals.size() - assigned;
+            int seconds = (int) now % DAY;
+            System.out.printf(
+                Locale.ROOT,
+                "Progress · simulated %02d:%02d%s · %,d / %,d orders assigned"
+                    + " · %,d waiting for assignment · %.0f s elapsed%n",
+                seconds / 3600,
+                seconds / 60 % 60,
+                now >= DAY ? " next day" : "",
+                assigned,
+                demand.size(),
+                waiting,
+                (clock - started) / 1e9);
+            nextProgress = clock + PROGRESS_INTERVAL_NANOS;
+          }
         }
         nowMillis =
             fixedClock

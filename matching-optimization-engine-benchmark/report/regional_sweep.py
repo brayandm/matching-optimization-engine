@@ -204,11 +204,11 @@ def replay_metrics(row, recordings):
     if len(deliveries) != replay["acceptedOrders"]:
         raise ValueError(f"Missing delivery times in {file}")
     percentiles = {}
-    for start in ("appears", "ready"):
+    for label, start in (("placement", "appears"), ("ready", "ready")):
         elapsed = sorted(completed - orders[order][start] for order, completed in deliveries.items())
         for percentile in (50, 95, 99):
             rank = ceil(percentile * len(elapsed) / 100) - 1
-            percentiles[f"{start}_p{percentile}_s"] = elapsed[rank] if elapsed else None
+            percentiles[f"{label}_p{percentile}_s"] = elapsed[rank] if elapsed else None
     last_delivery = max(deliveries.values(), default=None)
     last_delivery_clock = "—"
     if last_delivery is not None:
@@ -216,31 +216,54 @@ def replay_metrics(row, recordings):
         hours, remainder = divmod(local_seconds, 3600)
         minutes, seconds = divmod(remainder, 60)
         last_delivery_clock = f"{hours:02}:{minutes:02}:{seconds:02}" + (" next day" if day else "")
+    delivered_by_midnight = sum(completed <= 86_400 for completed in deliveries.values())
+    delivered_within_45 = sum(
+        completed - orders[order]["appears"] <= 45 * 60 for order, completed in deliveries.items()
+    )
     return {
         **row,
         **percentiles,
         "assigned_by_midnight": sum(len(route["orders"]) for route in replay["routes"] if route["started"] < 86_400),
-        "delivered_by_midnight": sum(completed <= 86_400 for completed in deliveries.values()),
+        "delivered_by_midnight": delivered_by_midnight,
+        "delivered_after_midnight": len(deliveries) - delivered_by_midnight,
+        "delivered": len(deliveries),
         "last_delivery": last_delivery,
         "last_delivery_clock": last_delivery_clock,
-        "delivered_within_45": sum(
-            completed - orders[order]["appears"] <= 45 * 60 for order, completed in deliveries.items()
-        ),
+        "delivered_within_45": delivered_within_45,
+        "delivered_within_45_pct": round(100 * delivered_within_45 / len(orders), 6),
         "route_h": sum(route["finished"] - route["started"] for route in replay["routes"]) / 3600,
         "routes": len(replay["routes"]),
         "pooled_routes": sum(len(route["orders"]) > 1 for route in replay["routes"]),
+        "wall_s": replay["wallSeconds"],
     }
 
 
-def split_chart(rows, orders, key, title, explanation, before, after):
+def write_benchmark_csv(path, rows):
+    fields = (
+        "solver", "orders", "couriers", "assigned", "pending", "solver_s",
+        "assigned_by_midnight", "delivered_by_midnight", "delivered_after_midnight", "delivered",
+        "last_delivery_clock", "delivered_within_45", "delivered_within_45_pct",
+        "placement_p50_s", "placement_p95_s", "placement_p99_s", "ready_p50_s", "ready_p95_s", "ready_p99_s",
+        "routes", "pooled_routes", "route_h", "wall_s",
+    )
+    with path.open("w", encoding="utf-8", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=fields, extrasaction="ignore", lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def split_chart(rows, orders, key, title, explanation, before, after, *, show_last_delivery=False):
     bars = []
     for row in rows:
         count = int(row[key])
         share = count / orders
+        counts = f"{count:,} {before.lower()} · {orders - count:,} {after.lower()}"
+        if show_last_delivery:
+            counts += f' · Last delivery {row["last_delivery_clock"]}'
         bars.append(
             f'<li><span>{SOLVER_NAMES[row["solver"]]}</span><span class="split-track" aria-hidden="true">'
             f'<span style="--before-width: {share:.4%}"></span></span><strong>{share:.1%}</strong>'
-            f'<span class="split-counts">{count:,} {before.lower()} · {orders - count:,} {after.lower()}</span></li>'
+            f'<span class="split-counts">{counts}</span></li>'
         )
     return f'''<figure class="benchmark-chart chart-coverage">
             <figcaption>
@@ -255,7 +278,7 @@ def split_chart(rows, orders, key, title, explanation, before, after):
 FLEET_CHARTS = (
     ("solver_s", "Total solver time", "Cumulative time in matching calls, including synergy and final assignments.",
      "s", "latency", 100),
-    ("appears_p95_s", "Delivery P95 from placement", "Measured from placement among completed orders only.",
+    ("placement_p95_s", "Delivery P95 from placement", "Measured from placement among completed orders only.",
      "s", "latency", 300),
     ("ready_p95_s", "Delivery P95 from readiness", "Measured from pickup readiness among completed orders only.",
      "s", "latency", 300),
@@ -269,31 +292,16 @@ def render_fleet(fleet, orders, rows, limits):
                                 "Share of all orders delivered within 45 minutes of placement, including preparation time.",
                                 "Within 45 min", "Outside window")
     delivery = split_chart(rows, orders, "delivered_by_midnight", "Delivery completion at midnight",
-                           "Share of all orders handed off to customers by midnight.", "Delivered", "Still open")
+                           "Share of all orders handed off to customers by midnight.", "Delivered", "Still open",
+                           show_last_delivery=True)
     charts = [render_chart(rows, key, title, description, unit, style, axis_limit=limits[key], heading="h4").strip()
               for key, title, description, unit, style, _ in FLEET_CHARTS]
-    table = "".join(
-        f'<tr><th scope="row">{SOLVER_NAMES[row["solver"]]}</th>'
-        f'<td>{row["assigned_by_midnight"]:,}</td><td>{row["delivered_by_midnight"]:,}</td>'
-        f'<td>{int(row["assigned"]) - row["delivered_by_midnight"]:,}</td>'
-        f'<td>{int(row["assigned"]):,}</td><td>{int(row["pending"]):,}</td>'
-        f'<td>{row["last_delivery_clock"]}</td>'
-        f'<td>{row["delivered_within_45"]:,} ({row["delivered_within_45"] / orders:.2%})</td>'
-        f'<td>{row["routes"]:,}</td><td>{row["pooled_routes"]:,}</td>'
-        f'<td>{row["route_h"]:,.2f}</td><td>{float(row["solver_s"]):,.2f}</td></tr>'
-        for row in rows
-    )
     percentiles = "".join(
         f'<tr><th scope="row">{SOLVER_NAMES[row["solver"]]}</th>' + "".join(
             f'<td>{chart_label(value, "s") if value is not None else "—"}</td>'
-            for value in (row[f"{start}_p{p}_s"] for start in ("appears", "ready") for p in (50, 95, 99))
+            for value in (row[f"{start}_p{p}_s"] for start in ("placement", "ready") for p in (50, 95, 99))
         ) + "</tr>"
         for row in rows
-    )
-    coverage_note = (
-        "\n        <p>Delivery percentiles only include completed orders. Use the final delivery count to compare coverage.</p>"
-        if any(int(row["assigned"]) < orders for row in rows)
-        else ""
     )
     return f'''<section id="fleet-{fleet}" aria-labelledby="fleet-{fleet}-title">
         <h3 id="fleet-{fleet}-title">{fleet:,} courier shifts</h3>
@@ -302,25 +310,9 @@ def render_fleet(fleet, orders, rows, limits):
           {delivery}
           {''.join(charts)}
         </div>
-        <div class="table-scroll" tabindex="0" role="region" aria-labelledby="fleet-{fleet}-title">
-          <table>
-            <thead><tr><th scope="col">Solver</th><th scope="col">Assigned before midnight</th>
-              <th scope="col">Delivered by midnight</th>
-              <th scope="col">Delivered after midnight</th>
-              <th scope="col">Delivered by 08:00</th><th scope="col">Pending at 08:00</th>
-              <th scope="col">Last delivery</th>
-              <th scope="col">Delivered within 45 min</th>
-              <th scope="col">Routes</th><th scope="col">Routes with 2+ orders</th>
-              <th scope="col">Courier time (h)</th><th scope="col">Solver time (s)</th></tr></thead>
-            <tbody>{table}</tbody>
-          </table>
-        </div>
-        <h4 id="fleet-{fleet}-delivery-times">Delivery times among completed orders</h4>{coverage_note}
-        <p>The 45-minute share uses all {orders:,} orders and measures delivery from placement.
-          Both measures include handoffs after midnight. The first percentile clock
-          includes preparation. The second starts when the order is ready for pickup.</p>
         <div class="table-scroll" tabindex="0" role="region" aria-labelledby="fleet-{fleet}-delivery-times">
           <table>
+            <caption id="fleet-{fleet}-delivery-times">Delivery times among completed orders</caption>
             <colgroup span="1"></colgroup><colgroup span="3"></colgroup><colgroup span="3"></colgroup>
             <thead>
               <tr><th scope="col" rowspan="2">Solver</th>
@@ -334,14 +326,15 @@ def render_fleet(fleet, orders, rows, limits):
       </section>'''
 
 
-def render_benchmark(orders, rows, jobs, download, recordings):
-    rows = [replay_metrics(row, recordings) for row in rows]
+def render_benchmark(orders, rows, jobs, download):
     delivery_summary = ""
     if all(int(row["assigned"]) == orders for row in rows):
         last = max(rows, key=lambda row: row["last_delivery"])
+        last_delivery_time = last["last_delivery_clock"].replace(" next day", " the following day")
+        completion_window = " before 03:00" if last["last_delivery"] < (24 + 3) * 3600 else ""
         delivery_summary = (
-            f'\n      <p>Every solver delivered all {orders:,} orders at each fleet size. '
-            f'The latest delivery finished at {last["last_delivery_clock"]}.</p>'
+            f'\n      <p>Every solver delivered all {orders:,} orders at each fleet size{completion_window}.\n'
+            f'        The last delivery was at {last_delivery_time}.</p>'
         )
     fleets = sorted({int(row["couriers"]) for row in rows}, reverse=True)
     limits = {
@@ -354,23 +347,18 @@ def render_benchmark(orders, rows, jobs, download, recordings):
         render_fleet(fleet, orders, [row for row in rows if int(row["couriers"]) == fleet], limits)
         for fleet in fleets
     )
-    timing = ("Suites ran sequentially." if jobs == 1
-              else f"Up to {jobs} suites ran concurrently, which can affect elapsed time.")
+    timing = (
+        f" Up to {jobs} benchmark suites ran at the same time."
+        if jobs > 1 else ""
+    )
     return f'''<section id="barcelona-benchmark" aria-labelledby="barcelona-benchmark-title">
-      <h2 id="barcelona-benchmark-title">Barcelona · {orders:,} orders</h2>
-      <p>Each solver computes synergy and final assignments on the same workload, generated with seed 0.
-        Dispatch runs when an order arrives, a pending order becomes ready, a courier becomes
-        available, or midnight begins. It repeats at that simulated time while it assigns orders.
-        Dispatch continues for pending orders after intake closes. Couriers still on duty at
-        midnight continue until every order is delivered or until 08:00 the following day.
-        For solvers that optimize route cost, every second beyond the 45-minute delivery target
-        adds to the route cost.
-        Solver time sums matching calls, including synergy and final assignments. Calls can overlap,
-        and solver time limits can affect assignments even with the same seed.
-        Replay data comes from the same runs.
-        The report shows progress at midnight and at the end of the simulation. Delivery percentiles
-        and route hours include handoffs after midnight. {timing}</p>{delivery_summary}
-      <p><a href="{download}">Download benchmark CSV</a></p>
+      <h2 id="barcelona-benchmark-title">Barcelona · {orders:,} orders</h2>{delivery_summary}
+      <p>At each fleet size, all solvers handled the same simulated orders and courier shifts.
+        The replay shows those same runs, including deliveries after midnight.</p>
+      <p>Solvers that minimize route cost add a penalty for each second a delivery exceeds 45 minutes
+        from placement. Total solver time adds up the time spent comparing cell groupings and choosing
+        assignments, including calls that run in parallel.{timing}</p>
+      <p><a href="{download}" download>Download benchmark results (CSV)</a></p>
       <div class="fleet-tabs" role="tablist" aria-label="Fleet size" hidden>{tabs}</div>
       {panels}
     </section>
@@ -381,10 +369,6 @@ def render_benchmark(orders, rows, jobs, download, recordings):
         matching used fewer courier hours and reduced the longest delivery times. With 600 shifts, 95% of
         orders arrived within about 50 minutes of placement with grouped routes, compared with about
         95 minutes for the fastest single-order solver on that measure.</p>
-      <p>With 800 shifts, CP-SAT delivered 92.5% of orders within 45 minutes of placement, and
-        Hopcroft–Karp delivered 92.3% within that window. CP-SAT used about 425 fewer courier hours in total.
-        From placement, 99% of orders arrived within about 55 minutes with CP-SAT and about 2 hours
-        31 minutes with Hopcroft–Karp.</p>
       <p>Model route selection with a binary decision for each candidate route and linear constraints that
         prevent assigning a courier or an order twice. This model can be solved with MIP solvers such as
         SCIP and HiGHS or with CP-SAT. CP-SAT used the fewest courier hours and had the lowest cumulative
@@ -454,11 +438,11 @@ def write_report(root, orders, fleets, results, jobs, recordings):
     css = REPO / "docs/site"
     for name in ("style.css", "site-nav.css"):
         shutil.copyfile(css / name, root / name)
-    rows = [row for fleet in fleets for suite in SUITES for row in results[fleet, suite]]
-    with (root / "results.csv").open("w", encoding="utf-8", newline="") as stream:
-        writer = csv.DictWriter(stream, fieldnames=tuple(rows[0]))
-        writer.writeheader()
-        writer.writerows(rows)
+    rows = [
+        replay_metrics(row, recordings)
+        for fleet in fleets for suite in SUITES for row in results[fleet, suite]
+    ]
+    write_benchmark_csv(root / "results.csv", rows)
     html = f'''<!doctype html>
 <html lang="en">
 <head>
@@ -471,7 +455,7 @@ def write_report(root, orders, fleets, results, jobs, recordings):
 <body>
   <main class="container benchmark-results">
     <h1 class="page-title">Barcelona matching benchmark</h1>
-    {render_benchmark(orders, rows, jobs, "results.csv", recordings)}
+    {render_benchmark(orders, rows, jobs, "results.csv")}
   </main>
 </body>
 </html>

@@ -146,7 +146,6 @@ function startDay(data, signal) {
   $("territory").length = 1;
   $("territory").value = "all";
   $("territory").closest("label").hidden = grouped;
-  $("workers").replaceChildren();
   const RouteArrow = L.Marker.extend({
     update() {
       L.Marker.prototype.update.call(this);
@@ -194,15 +193,12 @@ function startDay(data, signal) {
   });
   const cells = new Map(data.cells.map((cell) => [cell.id, cell]));
   const workerBounds = new Map();
-  const buttons = new Map();
-  const perWorker = Array.from({length: workerCount}, () => []);
-  const cityDispatches = [];
   const pickupCells = new Map();
   const perCourier = Array.from({length: data.couriers.length}, () => []);
   const assignment = new Map();
   const pickedUpAt = new Map();
   const deliveredAt = new Map();
-  const timingMetrics = ["assigned", "ready-to-assigned", "delivered"];
+  const timingMetrics = ["assigned", "delivered", "ready-to-assigned", "ready-to-delivered"];
   const timings = Array.from({length: workerCount + 1}, () =>
     Object.fromEntries(timingMetrics.map((metric) => [metric, []])));
   const allTimings = timings.at(-1);
@@ -213,15 +209,6 @@ function startDay(data, signal) {
     timings[order.zone][metric].push(event);
   }
   const routeZones = data.routes.map((route) => data.orders[route.orders[0]].zone);
-  for (const entry of data.dispatches) {
-    let dispatch = entry;
-    if (Array.isArray(entry)) {
-      const [at, , worker, cell, , expandedOrders, outerRingOrders] = entry;
-      dispatch = { at, worker, cell, expandedOrders, outerRingOrders, status: "NO_NEARBY_COURIER" };
-    }
-    if (grouped) cityDispatches.push(dispatch);
-    else perWorker[dispatch.worker].push(dispatch);
-  }
   data.routes.forEach((route, id) => {
     perCourier[route.courier].push(route);
     for (const order of route.orders) {
@@ -237,7 +224,9 @@ function startDay(data, signal) {
         continue;
       }
       deliveredAt.set(stop.order, stop.departure);
-      addTiming("delivered", stop.order, stop.departure, stop.departure - data.orders[stop.order].appears);
+      const {appears, ready} = data.orders[stop.order];
+      addTiming("delivered", stop.order, stop.departure, stop.departure - appears);
+      addTiming("ready-to-delivered", stop.order, stop.departure, stop.departure - ready);
     }
   });
 
@@ -246,11 +235,14 @@ function startDay(data, signal) {
   }
 
   const dayStart = data.dayStart ?? 0;
-  const lastHandoff = data.routes.reduce((last, route) => Math.max(last, route.finished), 86400);
   const state = { time: dayStart || 13 * 3600, territory: null, route: null, speed: Number($("speed").value), playing: false };
   let lastAssignment = -1;
   let markers = new Map();
   let selectedFrame = "";
+  const details = document.createElement("div");
+  details.id = "route-details";
+  details.className = "route-details";
+  const courierState = document.createElement("p");
   let logKey = "";
   let timingKey = "";
   const timingCells = Object.fromEntries(timingMetrics.map((metric) =>
@@ -273,28 +265,9 @@ function startDay(data, signal) {
     allBounds.extend(bounds);
     if (grouped) continue;
     $("territory").add(new Option(`Worker ${territory.id + 1} · ${territory.name}`, territory.id));
-
-    const item = document.createElement("li");
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "worker-button";
-    button.style.setProperty("--territory", CELL_COLOR);
-    const title = document.createElement("strong");
-    const detail = document.createElement("small");
-    setText(title, territory.name);
-    button.append(title, detail);
-    button.addEventListener("click", () => selectTerritory(territory.id));
-    item.append(button);
-    $("workers").append(item);
-    buttons.set(territory.id, { button, detail });
   }
 
-  if (grouped) {
-    setText($("fit-city"), "Fit city");
-    setText($("dispatch-title"), "City dispatch");
-  } else {
-    setText($("dispatch-title"), "Dispatch workers");
-  }
+  if (grouped) setText($("fit-city"), "Fit city");
 
   function fit() {
     const bounds = state.territory === null ? allBounds : workerBounds.get(state.territory);
@@ -332,7 +305,6 @@ function startDay(data, signal) {
     const time = state.time;
     const next = new Map();
     const counts = { unassigned: 0, preparing: 0, pending: 0, onDelivery: 0, free: 0, onRoute: 0, delivered: 0 };
-    const unassignedByZone = new Array(workerCount).fill(0);
     const unassignedPickupCells = new Set();
     const mapBounds = map.getBounds().pad(.09);
     let ordersDrawn = 0;
@@ -340,10 +312,7 @@ function startDay(data, signal) {
       if (order.appears > time) continue;
       const route = assignment.get(order.id);
       const assigned = route && route.started <= time;
-      if (!assigned) {
-        unassignedByZone[order.zone]++;
-        unassignedPickupCells.add(order.cell);
-      }
+      if (!assigned) unassignedPickupCells.add(order.cell);
       if (!selectedTerritory(order.zone)) continue;
       if (deliveredAt.get(order.id) <= time) {
         counts.delivered++;
@@ -420,10 +389,6 @@ function startDay(data, signal) {
     setText($("free-count"), formatNumber.format(counts.free));
     setText($("on-route-count"), formatNumber.format(counts.onRoute));
     setText($("delivered-count"), formatNumber.format(counts.delivered));
-    for (const [id, {button, detail}] of buttons) {
-      button.setAttribute("aria-pressed", String(state.territory === id));
-      setText(detail, `W${id + 1} · ${unassignedByZone[id]} unassigned`);
-    }
   }
 
   function renderTimings() {
@@ -436,40 +401,6 @@ function startDay(data, signal) {
     timingMetrics.forEach((metric, index) => {
       orderTimings(scope[metric], counts[index]).forEach((value, i) => setText(timingCells[metric][i], value));
     });
-  }
-
-  function renderDispatch() {
-    if (state.time >= 86400 && dayStart === 0) {
-      setText($("worker-info"), "Dispatch closed at midnight.");
-      return;
-    }
-    if (state.time >= 86400 && data.pendingOrders === 0 && state.time >= lastHandoff) {
-      setText($("worker-info"), "All orders delivered. Courier shifts have ended.");
-      return;
-    }
-    if (grouped) {
-      const latest = cityDispatches[lastAt(cityDispatches, state.time, "at")];
-      setText($("worker-info"), latest
-        ? `Latest pickup-cell check at ${clock(latest.at)}`
-        : "No pickup cells checked yet.");
-      return;
-    }
-    if (state.territory === null) {
-      setText($("worker-info"), "Select a worker to see its latest pickup-cell check.");
-      return;
-    }
-    const history = perWorker[state.territory];
-    const recent = history[lastAt(history, state.time, "at")];
-    if (!recent) {
-      setText($("worker-info"), "This worker has not checked a pickup cell yet.");
-      return;
-    }
-    const lastCell = data.territories[state.territory].children.indexOf(recent.cell) + 1;
-    const result = {
-      NO_NEARBY_COURIER: "No available courier in range",
-      NO_FEASIBLE_ROUTE: "No route within the pickup wait limit",
-    }[recent.status] ?? `${recent.candidates} candidate routes · ${recent.solveMs.toFixed(1)} ms solver · ${recent.conflicts} conflicts`;
-    setText($("worker-info"), `Last check in pickup cell ${lastCell}/7 at ${clock(recent.at)} · ${recent.expandedOrders} orders searched beyond ring 1 · ${recent.outerRingOrders} reached ring 3 · ${result}`);
   }
 
   function renderAssignments(now) {
@@ -742,29 +673,21 @@ function startDay(data, signal) {
     renderSelectedCourier();
     const key = route ? String(route.id) : "";
     if (selectedFrame === key) {
-      if (route) setText($("courier-state"), courierStatus(route, state.time));
+      if (route) setText(courierState, courierStatus(route, state.time));
       return;
     }
     selectedFrame = key;
     $("exit-route").hidden = !route;
     selectedLayers.clearLayers();
-    const details = $("route-details");
     details.replaceChildren();
-    if (!route) {
-      const message = document.createElement("p");
-      setText(message, "Select a route or a courier on route to inspect the numbered stops.");
-      details.append(message);
-      return;
-    }
+    if (!route) return;
     const color = routeColor(route.id);
     const courier = data.couriers[route.courier];
     const title = document.createElement("div");
     title.className = "route-summary";
-    setText(title, `Courier ${route.courier + 1} · ${route.orders.length} orders · ${(route.meters / 1000).toFixed(2)} km`);
+    setText(title, `${(route.meters / 1000).toFixed(2)} km`);
     const shift = document.createElement("p");
     setText(shift, `Shift ${clock(courier.start)}–${clock(courier.end)} · Route ends ${clock(route.finished)}`);
-    const courierState = document.createElement("p");
-    courierState.id = "courier-state";
     setText(courierState, courierStatus(route, state.time));
     const stops = document.createElement("ol");
     stops.className = "stop-list";
@@ -816,33 +739,50 @@ function startDay(data, signal) {
     if (logKey === key) return;
     logKey = key;
     const list = $("routes");
+    const focusedRoute = list.contains(document.activeElement) ? document.activeElement.dataset.route : undefined;
     const fragment = document.createDocumentFragment();
+    let selectedVisible = false;
+    function routeRow(route) {
+      const item = document.createElement("li");
+      const button = document.createElement("button");
+      const expanded = state.route === route;
+      button.type = "button";
+      button.className = "log-row";
+      button.dataset.route = route.id;
+      button.setAttribute("aria-expanded", String(expanded));
+      const title = document.createElement("span");
+      const detail = document.createElement("small");
+      setText(title, `Courier ${route.courier + 1} · ${route.orders.length} ${route.orders.length === 1 ? "order" : "orders"}`);
+      setText(detail, `Worker ${routeZones[route.id] + 1} · ${clock(route.started)}`);
+      button.append(title, detail);
+      button.addEventListener("click", () => chooseRoute(state.route === route ? null : route));
+      item.append(button);
+      if (expanded) {
+        button.setAttribute("aria-controls", details.id);
+        item.append(details);
+        selectedVisible = true;
+      }
+      return item;
+    }
     let count = 0;
     for (let i = latest; i >= 0 && count < 24; i--) {
       const route = data.routes[i];
       if (!selectedTerritory(routeZones[i]) || (onlyPooled && route.orders.length === 1)) continue;
+      fragment.append(routeRow(route));
       count++;
-      const item = document.createElement("li");
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "log-row";
-      button.dataset.route = route.id;
-      button.setAttribute("aria-pressed", String(state.route === route));
-      const title = document.createElement("span");
-      const detail = document.createElement("small");
-      setText(title, `Courier ${route.courier + 1} · ${route.orders.length} orders`);
-      setText(detail, `Worker ${routeZones[i] + 1} · ${clock(route.started)}`);
-      button.append(title, detail);
-      button.addEventListener("click", () => chooseRoute(route));
-      item.append(button);
-      fragment.append(item);
     }
-    if (!count) {
+    if (state.route && !selectedVisible) {
+      // Keep map selections and older routes accessible while inspecting them.
+      fragment.prepend(routeRow(state.route));
+    } else if (!count) {
       const empty = document.createElement("li");
       setText(empty, "No matching routes have started in this view.");
       fragment.append(empty);
     }
     list.replaceChildren(fragment);
+    if (focusedRoute !== undefined) {
+      list.querySelector(`[data-route="${focusedRoute}"]`)?.focus({preventScroll: true});
+    }
   }
 
   function chooseRoute(route, fitRoute = false) {
@@ -868,7 +808,6 @@ function startDay(data, signal) {
     renderMap();
     assignmentsDirty = true;
     renderTimings();
-    renderDispatch();
     renderSelected();
     renderLog();
   }
@@ -907,14 +846,10 @@ function startDay(data, signal) {
   data.routes.forEach((route, id) => { route.id = id; });
   $("timeline").min = dayStart;
   $("timeline").max = data.duration;
-  setText($("dispatch-cadence"), `Shading pulses over cells with unassigned pickups. Courier search expands to ring 2 within ${durationLabel(data.expandBeforeReadySeconds)} of readiness. A ready order can reach ring 3 if nobody is closer.`);
-  const solverLabel = $("scenario-solver").selectedOptions[0].textContent;
   $("pooled-only").disabled = data.maxOrders === 1;
   if (data.maxOrders === 1) {
     $("pooled-only").checked = false;
   }
-  const closeTime = dayStart ? "08:00 next day" : "midnight";
-  setText($("recording"), `${solverLabel} · ${formatNumber.format(data.orders.length)} arrivals · ${formatNumber.format(data.acceptedOrders)} assigned · ${formatNumber.format(data.pendingOrders)} unassigned at ${closeTime} · ${formatNumber.format(data.couriers.length)} courier shifts`);
   listen($("play"), "click", () => setPlaying(!state.playing));
   const skipButtons = document.querySelectorAll("[data-skip]");
   const skipLength = () => 10 * state.speed;

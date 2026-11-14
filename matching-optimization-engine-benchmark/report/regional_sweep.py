@@ -369,9 +369,11 @@ def render_benchmark(orders, rows, jobs, download):
         matching used fewer courier hours and reduced the longest delivery times. With 600 shifts, 95% of
         orders arrived within about 50 minutes of placement with grouped routes, compared with about
         95 minutes for the fastest single-order solver on that measure.</p>
-      <p>Model route selection with a binary decision for each candidate route and linear constraints that
-        prevent assigning a courier or an order twice. This model can be solved with MIP solvers such as
-        SCIP and HiGHS or with CP-SAT. CP-SAT used the fewest courier hours and had the lowest cumulative
+      <p>Route selection uses a yes-or-no decision for each candidate route. Linear constraints ensure
+        that each courier and each order appears on at most one selected route. SCIP and HiGHS solve
+        this as a mixed-integer programming (MIP) problem. CP-SAT solves the same selection problem
+        using constraint programming and SAT techniques.</p>
+      <p>CP-SAT used the fewest courier hours and had the lowest cumulative
         solver time of all six solvers at every tested fleet size. It's the first choice at this scale.
         Larger matching problems may take longer to solve.</p>
       <p>These results come from simulated orders and routes. Before using this approach in production,

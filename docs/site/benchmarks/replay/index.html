@@ -18,7 +18,7 @@
     <section class="intro">
       <div>
         <h1 class="page-title">Delivery simulation</h1>
-        <p>New assignments show numbered stops for two real seconds, then fade over the next two. A faint line marks routes still in progress. Select a courier on route or either point of an assigned order to see the full route.</p>
+        <p>Each simulation follows 12,000 delivery orders in Barcelona. New assignments show numbered stops for two real seconds, then fade over the next two. A faint line marks routes still in progress. Select a courier on route or either point of an assigned order to see the full route.</p>
         <div class="scenario" role="group" aria-label="Simulation configuration">
           <label for="scenario-solver">Algorithm</label>
           <select id="scenario-solver" name="solver">
@@ -55,31 +55,25 @@
             <thead>
               <tr>
                 <th scope="col">Metric</th>
-                <th scope="col">Arrival to assigned</th>
-                <th scope="col">Ready to assigned</th>
-                <th scope="col">Arrival to delivered</th>
+                <th scope="col">Arrival to Assigned</th>
+                <th scope="col">Arrival to Delivered</th>
+                <th scope="col">Ready to Assigned</th>
+                <th scope="col">Ready to Delivered</th>
               </tr>
             </thead>
             <tbody>
-              <tr><th scope="row">Orders</th><td data-timing="assigned">—</td><td data-timing="ready-to-assigned">—</td><td data-timing="delivered">—</td></tr>
-              <tr><th scope="row">Mean</th><td data-timing="assigned">—</td><td data-timing="ready-to-assigned">—</td><td data-timing="delivered">—</td></tr>
-              <tr><th scope="row">P50</th><td data-timing="assigned">—</td><td data-timing="ready-to-assigned">—</td><td data-timing="delivered">—</td></tr>
-              <tr><th scope="row">P95</th><td data-timing="assigned">—</td><td data-timing="ready-to-assigned">—</td><td data-timing="delivered">—</td></tr>
-              <tr><th scope="row">P99</th><td data-timing="assigned">—</td><td data-timing="ready-to-assigned">—</td><td data-timing="delivered">—</td></tr>
-              <tr><th scope="row">Max</th><td data-timing="assigned">—</td><td data-timing="ready-to-assigned">—</td><td data-timing="delivered">—</td></tr>
+              <tr><th scope="row">Orders</th><td data-timing="assigned">—</td><td data-timing="delivered">—</td><td data-timing="ready-to-assigned">—</td><td data-timing="ready-to-delivered">—</td></tr>
+              <tr><th scope="row">Mean</th><td data-timing="assigned">—</td><td data-timing="delivered">—</td><td data-timing="ready-to-assigned">—</td><td data-timing="ready-to-delivered">—</td></tr>
+              <tr><th scope="row">P50</th><td data-timing="assigned">—</td><td data-timing="delivered">—</td><td data-timing="ready-to-assigned">—</td><td data-timing="ready-to-delivered">—</td></tr>
+              <tr><th scope="row">P95</th><td data-timing="assigned">—</td><td data-timing="delivered">—</td><td data-timing="ready-to-assigned">—</td><td data-timing="ready-to-delivered">—</td></tr>
+              <tr><th scope="row">P99</th><td data-timing="assigned">—</td><td data-timing="delivered">—</td><td data-timing="ready-to-assigned">—</td><td data-timing="ready-to-delivered">—</td></tr>
+              <tr><th scope="row">Max</th><td data-timing="assigned">—</td><td data-timing="delivered">—</td><td data-timing="ready-to-assigned">—</td><td data-timing="ready-to-delivered">—</td></tr>
             </tbody>
           </table>
-          <p id="timing-note">Ready-to-assigned counts 0 s when the order already had a courier when it became ready.</p>
-        </section>
-        <section>
-          <h2 id="dispatch-title">City dispatch</h2>
-          <ul id="workers" class="workers"></ul>
-          <p id="worker-info">Choose a territory to inspect the worker’s latest pickup-cell check.</p>
-          <p id="dispatch-cadence"></p>
+          <p id="timing-note">Arrival is when the order is placed. Delivery ends when the customer handoff finishes. Ready to Assigned counts 0 s if a courier was assigned before the order was ready.</p>
         </section>
         <section class="activity">
           <div class="section-title"><h2>Delivery routes</h2><label><input id="pooled-only" type="checkbox" checked> Pooled only</label></div>
-          <div id="route-details"></div>
           <ul id="routes" class="requests"></ul>
         </section>
       </aside>
@@ -144,7 +138,6 @@
       </div>
     </section>
     <footer id="run-notes">
-      <span id="recording"></span>
       <span>Distances use geographic coordinates. Travel times include simulated traffic. Couriers finish active routes after shift end.</span>
       <a id="recording-download" download hidden>Download recording (.json.gz)</a>
       <a href="https://esa-worldcover.org/en/data-access">Urban coverage · ESA WorldCover 2021</a>

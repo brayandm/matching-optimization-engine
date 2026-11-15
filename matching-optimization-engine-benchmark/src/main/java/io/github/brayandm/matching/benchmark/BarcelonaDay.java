@@ -14,6 +14,7 @@ import io.github.brayandm.matching.core.MatchingEngine;
 import io.github.brayandm.matching.core.MatchingResult;
 import io.github.brayandm.matching.core.MatchingSession;
 import io.github.brayandm.matching.core.MatchingSolveResult;
+import io.github.brayandm.matching.core.exceptions.UnsupportedSolverException;
 import io.github.brayandm.matching.core.interfaces.MatchingAlgorithm.Capability;
 import io.github.brayandm.matching.core.interfaces.MatchingAlgorithm.Status;
 import io.github.brayandm.matching.core.options.MatchPreparationOptions;
@@ -73,6 +74,7 @@ final class BarcelonaDay {
   private static final NodeOptions UNIT_CAPACITY = new NodeOptions();
   private static final int PRIORITY_PER_SECOND = 1;
   private static final int READY_PRIORITY_BONUS = 5_000;
+  private static final int URGENT_READY_WAIT_SECONDS = 20 * 60;
   private static final int MIN_PREPARATION_SECONDS = 5 * 60;
   private static final int MAX_PREPARATION_SECONDS = 30 * 60;
   private static final long PROGRESS_INTERVAL_NANOS = TimeUnit.SECONDS.toNanos(30);
@@ -250,6 +252,8 @@ final class BarcelonaDay {
         new ArrayDeque<>(demand.stream().sorted(Comparator.comparingInt(Order::appears)).toList());
     var preparing =
         new PriorityQueue<Order>(Comparator.comparingInt(Order::ready).thenComparingInt(Order::id));
+    var waitingForUrgency =
+        new PriorityQueue<Order>(Comparator.comparingInt(Order::ready).thenComparingInt(Order::id));
     boolean grouped = config.grouping() != null;
     List<ExecutorService> workers =
         grouped
@@ -301,6 +305,7 @@ final class BarcelonaDay {
           engine.addRightNode(order.id(), order, nodeOptions(order, ready));
           if (!ready) preparing.add(order);
           enqueue(order);
+          if (dayStart > 0 && !fixedClock) waitingForUrgency.add(order);
           dispatchRequested = true;
         }
 
@@ -314,15 +319,26 @@ final class BarcelonaDay {
           }
         }
 
+        while (!waitingForUrgency.isEmpty()) {
+          var order = waitingForUrgency.peek();
+          boolean pendingUrgency = !claimedOrders.contains(order.id());
+          if (pendingUrgency && order.ready() + URGENT_READY_WAIT_SECONDS > now) break;
+          waitingForUrgency.remove();
+          dispatchRequested |= pendingUrgency;
+        }
+
         if (fixedClock || dispatchRequested) {
           int previousClaims;
           do {
             previousClaims = claimedOrders.size();
             if (pending.isEmpty() || free.isEmpty()) break;
-            if (grouped) {
-              dispatchGroups(dispatchPool, scoring, now, round);
-            } else {
-              dispatch(workers, now, round, fixedClock, cellPasses);
+            if (dayStart > 0) dispatchUrgent(now, round);
+            if (!pending.isEmpty() && !free.isEmpty()) {
+              if (grouped) {
+                dispatchGroups(dispatchPool, scoring, now, round);
+              } else {
+                dispatch(workers, now, round, fixedClock, cellPasses);
+              }
             }
             round++;
           } while (!fixedClock && claimedOrders.size() > previousClaims);
@@ -350,7 +366,7 @@ final class BarcelonaDay {
         nowMillis =
             fixedClock
                 ? nowMillis + fixedRoundMillis
-                : nextDispatchEvent(now, logins, arrivals, preparing);
+                : nextDispatchEvent(now, logins, arrivals, preparing, waitingForUrgency);
       }
       if (dayStart > 0) releaseCouriers(dayEnd);
     } finally {
@@ -422,13 +438,20 @@ final class BarcelonaDay {
       double now,
       ArrayDeque<Profile> logins,
       ArrayDeque<Order> arrivals,
-      PriorityQueue<Order> preparing) {
+      PriorityQueue<Order> preparing,
+      PriorityQueue<Order> waitingForUrgency) {
     double next = dayStart > 0 && now < DAY ? DAY : dayEnd;
     if (!logins.isEmpty()) next = Math.min(next, logins.peek().start());
     if (!arrivals.isEmpty()) next = Math.min(next, arrivals.peek().appears());
     if (!finishing.isEmpty()) next = Math.min(next, finishing.peek().finished());
     if (!returning.isEmpty()) next = Math.min(next, returning.peek().at());
     if (dayStart > 0 && !preparing.isEmpty()) next = Math.min(next, preparing.peek().ready());
+    while (!waitingForUrgency.isEmpty() && claimedOrders.contains(waitingForUrgency.peek().id())) {
+      waitingForUrgency.remove();
+    }
+    if (!waitingForUrgency.isEmpty()) {
+      next = Math.min(next, waitingForUrgency.peek().ready() + URGENT_READY_WAIT_SECONDS);
+    }
     return (long) Math.ceil(next * 1_000);
   }
 
@@ -471,6 +494,62 @@ final class BarcelonaDay {
             .orElseThrow();
     int radius = configuredSearchRadius(cell, ready, now, availableCells);
     return cellsWithin(cell, radius).stream().anyMatch(availableCells::contains);
+  }
+
+  private void dispatchUrgent(double now, long round) {
+    var ready = new ArrayList<Order>();
+    pending
+        .values()
+        .forEach(
+            queue -> {
+              for (var order : queue) {
+                if (order.ready() + URGENT_READY_WAIT_SECONDS <= now
+                    && withinDeadline(order, now)) {
+                  ready.add(order);
+                }
+              }
+            });
+    ready.sort(Comparator.comparingInt(Order::ready).thenComparingInt(Order::id));
+    for (var order : ready) {
+      if (free.isEmpty()) break;
+      var courier = urgentCourier(order, now);
+      if (courier == null) continue;
+
+      var route = planner.best(courier, List.of(order), now);
+      if (route == null) throw new IllegalStateException("Infeasible urgent route " + order.id());
+      var proposal =
+          new Proposal(
+              map.cell(order.cell()),
+              List.of(order),
+              0,
+              0,
+              free.size(),
+              List.of(route),
+              "URGENT_ASSIGNED",
+              0,
+              null);
+      engine.deleteLeftNode(courier.id());
+      engine.deleteRightNode(order.id());
+      apply(new Outcome(proposal, List.of(route), 0), now, round);
+    }
+  }
+
+  private Available urgentCourier(Order order, double now) {
+    int deadline = order.appears() + BarcelonaRoutes.SERVICE_TARGET_SECONDS;
+    double latest = config.requireOnTime() ? Math.min(dayEnd, deadline) : dayEnd;
+    Available best = null;
+    double earliest = Double.POSITIVE_INFINITY;
+    var nearby = cellsWithin(map.cell(order.cell()), 2);
+    for (var courier : free.values()) {
+      if (now < DAY && !nearby.contains(courier.cell())) continue;
+      double handoff = planner.directHandoff(courier, order, now);
+      if (handoff > latest) continue;
+      if (handoff < earliest || (handoff == earliest && courier.id() < best.id())) {
+        best = courier;
+        earliest = handoff;
+      }
+    }
+    return best;
   }
 
   private void dispatch(
@@ -858,18 +937,47 @@ final class BarcelonaDay {
   private RouteMeasure measureRoutes(List<Route> candidates) {
     if (candidates.isEmpty()) return new RouteMeasure(true, 0, 0);
     try (var session = routeSession(candidates, this::measurementCost)) {
-      var solved = solve(session);
-      if (solved.status() != Status.OPTIMAL) return new RouteMeasure(false, 0, 0);
-      var selected = solved.result().orElseThrow().selectedAssignmentCounts().keySet();
-      int orders = 0;
-      long cost = 0;
-      for (int id : selected) {
-        var route = candidates.get(id);
-        orders += route.orders().size();
-        if (config.solver() != AlgorithmPolicy.HOPCROFT_KARP) cost += route.cost();
+      return measureRoutes(candidates, session);
+    } catch (UnsupportedSolverException rejected) {
+      if (config.solver() != AlgorithmPolicy.SCIP && config.solver() != AlgorithmPolicy.HIGHS) {
+        throw rejected;
       }
-      return new RouteMeasure(true, orders, cost);
+      return measureWithoutPriorities(candidates);
     }
+  }
+
+  private RouteMeasure measureWithoutPriorities(List<Route> candidates) {
+    // The MIP adapters can reject large coefficients even when node priorities cancel exactly.
+    // Use a private engine with zero priorities to measure the same physical costs directly.
+    var probe = new MatchingEngine<Integer, Available, Integer, Order, Integer>(v -> v, v -> v);
+    var couriers = new HashSet<Integer>();
+    var orders = new HashSet<Integer>();
+    for (var route : candidates) {
+      couriers.add(route.courier());
+      orders.addAll(route.orders());
+    }
+    couriers.forEach(id -> probe.addLeftNode(id, free.get(id), UNIT_CAPACITY));
+    orders.forEach(id -> probe.addRightNode(id, demand.get(id), UNIT_CAPACITY));
+    try (var session = probe.createMatchingSession(preparation(couriers, orders))) {
+      addCandidates(session, candidates, Route::cost);
+      return measureRoutes(candidates, session);
+    }
+  }
+
+  private RouteMeasure measureRoutes(
+      List<Route> candidates,
+      MatchingSession<Integer, Available, Integer, Order, Integer> session) {
+    var solved = solve(session);
+    if (solved.status() != Status.OPTIMAL) return new RouteMeasure(false, 0, 0);
+    var selected = solved.result().orElseThrow().selectedAssignmentCounts().keySet();
+    int orders = 0;
+    long cost = 0;
+    for (int id : selected) {
+      var route = candidates.get(id);
+      orders += route.orders().size();
+      if (config.solver() != AlgorithmPolicy.HOPCROFT_KARP) cost += route.cost();
+    }
+    return new RouteMeasure(true, orders, cost);
   }
 
   private long measurementCost(Route route) {

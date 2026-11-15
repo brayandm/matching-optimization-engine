@@ -209,6 +209,15 @@ def replay_metrics(row, recordings):
         for percentile in (50, 95, 99):
             rank = ceil(percentile * len(elapsed) / 100) - 1
             percentiles[f"{label}_p{percentile}_s"] = elapsed[rank] if elapsed else None
+        percentiles[f"{label}_max_s"] = elapsed[-1] if elapsed else None
+    ready_waits = sorted(
+        max(0, route["started"] - orders[order]["ready"])
+        for route in replay["routes"] for order in route["orders"]
+    )
+    urgent_assignments = sum(
+        isinstance(dispatch, dict) and dispatch["status"] == "URGENT_ASSIGNED"
+        for dispatch in replay["dispatches"]
+    )
     last_delivery = max(deliveries.values(), default=None)
     last_delivery_clock = "—"
     if last_delivery is not None:
@@ -229,6 +238,9 @@ def replay_metrics(row, recordings):
         "delivered": len(deliveries),
         "last_delivery": last_delivery,
         "last_delivery_clock": last_delivery_clock,
+        "ready_to_assigned_p99_s": ready_waits[ceil(0.99 * len(ready_waits)) - 1] if ready_waits else None,
+        "ready_to_assigned_max_s": ready_waits[-1] if ready_waits else None,
+        "urgent_assignments": urgent_assignments,
         "delivered_within_45": delivered_within_45,
         "delivered_within_45_pct": round(100 * delivered_within_45 / len(orders), 6),
         "route_h": sum(route["finished"] - route["started"] for route in replay["routes"]) / 3600,
@@ -243,8 +255,10 @@ def write_benchmark_csv(path, rows):
         "solver", "orders", "couriers", "assigned", "pending", "solver_s",
         "assigned_by_midnight", "delivered_by_midnight", "delivered_after_midnight", "delivered",
         "last_delivery_clock", "delivered_within_45", "delivered_within_45_pct",
-        "placement_p50_s", "placement_p95_s", "placement_p99_s", "ready_p50_s", "ready_p95_s", "ready_p99_s",
-        "routes", "pooled_routes", "route_h", "wall_s",
+        "placement_p50_s", "placement_p95_s", "placement_p99_s", "placement_max_s",
+        "ready_p50_s", "ready_p95_s", "ready_p99_s", "ready_max_s",
+        "ready_to_assigned_p99_s", "ready_to_assigned_max_s",
+        "urgent_assignments", "routes", "pooled_routes", "route_h", "wall_s",
     )
     with path.open("w", encoding="utf-8", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=fields, extrasaction="ignore", lineterminator="\n")
@@ -328,7 +342,7 @@ def render_fleet(fleet, orders, rows, limits):
 
 def render_benchmark(orders, rows, jobs, download):
     delivery_summary = ""
-    if all(int(row["assigned"]) == orders for row in rows):
+    if all(int(row["delivered"]) == orders for row in rows):
         last = max(rows, key=lambda row: row["last_delivery"])
         last_delivery_time = last["last_delivery_clock"].replace(" next day", " the following day")
         completion_window = " before 03:00" if last["last_delivery"] < (24 + 3) * 3600 else ""
@@ -351,6 +365,25 @@ def render_benchmark(orders, rows, jobs, download):
         f" Up to {jobs} benchmark suites ran at the same time."
         if jobs > 1 else ""
     )
+    smallest_fleet = fleets[-1]
+    smallest_rows = [row for row in rows if int(row["couriers"]) == smallest_fleet]
+    grouped = [row for row in smallest_rows if row["solver"] in SUITES["mip"]]
+    grouped_summary = ""
+    if grouped and all(row["placement_p95_s"] is not None for row in grouped):
+        slowest_p95 = max(row["placement_p95_s"] for row in grouped)
+        grouped_summary = (
+            f' With {smallest_fleet:,} shifts, 95% of\n'
+            f'        orders arrived within about {round(slowest_p95 / 60)} minutes of placement with grouped routes.'
+        )
+    cp_sat = next((row for row in grouped if row["solver"] == "CP_SAT"), None)
+    solver_summary = ""
+    if cp_sat is not None:
+        solver_summary = (
+            'CP-SAT is the recommended choice for grouped routes at this scale because of its solver speed.\n'
+            f'        With {smallest_fleet:,} shifts, CP-SAT used about {cp_sat["route_h"]:,.0f} courier hours and spent '
+            f'{chart_label(float(cp_sat["solver_s"]), "s")} in solver calls.\n'
+            '        '
+        )
     return f'''<section id="barcelona-benchmark" aria-labelledby="barcelona-benchmark-title">
       <h2 id="barcelona-benchmark-title">Barcelona · {orders:,} orders</h2>{delivery_summary}
       <p>At each fleet size, all solvers handled the same simulated orders and courier shifts.
@@ -364,18 +397,14 @@ def render_benchmark(orders, rows, jobs, download):
     </section>
     <section class="benchmark-conclusion" id="benchmark-conclusion" aria-labelledby="benchmark-conclusion-title">
       <h2 id="benchmark-conclusion-title">Overall benchmark conclusion</h2>
-      <h3>Grouped routes with CP-SAT performed best overall</h3>
+      <h3>Grouped routes with CP-SAT</h3>
       <p>Grouping lets one courier deliver up to three orders on a route. Across the tested fleets, grouped
-        matching used fewer courier hours and reduced the longest delivery times. With 600 shifts, 95% of
-        orders arrived within about 50 minutes of placement with grouped routes, compared with about
-        95 minutes for the fastest single-order solver on that measure.</p>
+        matching used fewer courier hours.{grouped_summary}</p>
       <p>Route selection uses a yes-or-no decision for each candidate route. Linear constraints ensure
         that each courier and each order appears on at most one selected route. SCIP and HiGHS solve
         this as a mixed-integer programming (MIP) problem. CP-SAT solves the same selection problem
         using constraint programming and SAT techniques.</p>
-      <p>CP-SAT used the fewest courier hours and had the lowest cumulative
-        solver time of all six solvers at every tested fleet size. It's the first choice at this scale.
-        Larger matching problems may take longer to solve.</p>
+      <p>{solver_summary}Larger matching problems may take longer to solve.</p>
       <p>These results come from simulated orders and routes. Before using this approach in production,
         validate it with real order and courier data, actual road distances, estimated travel times checked
         against observed trips, and restaurant preparation times.</p>

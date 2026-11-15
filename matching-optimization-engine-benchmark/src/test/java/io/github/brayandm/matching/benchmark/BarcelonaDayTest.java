@@ -631,12 +631,12 @@ class BarcelonaDayTest {
     var csv = temp.resolve("results.csv");
     BarcelonaExample.main(
         new String[] {
-          "benchmark", csv.toString(), temp.toString(), "120", "45", "MIN_COST_MAX_FLOW"
+          "benchmark", csv.toString(), temp.toString(), "120", "10", "MIN_COST_MAX_FLOW"
         });
     var line = Files.readAllLines(csv).getLast().split(",");
     try (var replay =
         new InputStreamReader(
-            new GZIPInputStream(Files.newInputStream(temp.resolve("min-cost-max-flow-45.json.gz"))),
+            new GZIPInputStream(Files.newInputStream(temp.resolve("min-cost-max-flow-10.json.gz"))),
             StandardCharsets.UTF_8)) {
       var recording = JsonParser.parseReader(replay).getAsJsonObject();
       assertEquals("0", recording.get("seed").getAsString());
@@ -644,6 +644,36 @@ class BarcelonaDayTest {
       assertEquals(recording.get("pendingOrders").getAsInt(), Integer.parseInt(line[4]));
       assertTrue(Double.parseDouble(line[5]) > 0);
       assertEquals(recording.get("solverSeconds").getAsDouble(), Double.parseDouble(line[5]), 1e-6);
+
+      var routes = recording.getAsJsonArray("routes");
+      var orders = recording.getAsJsonArray("orders");
+      var groupsStarted = new HashSet<Long>();
+      int urgent = 0;
+      for (var entry : recording.getAsJsonArray("dispatches")) {
+        if (entry.isJsonArray()) {
+          groupsStarted.add(entry.getAsJsonArray().get(1).getAsLong());
+          continue;
+        }
+        var dispatch = entry.getAsJsonObject();
+        long round = dispatch.get("round").getAsLong();
+        if (!dispatch.get("status").getAsString().equals("URGENT_ASSIGNED")) {
+          groupsStarted.add(round);
+          continue;
+        }
+        urgent++;
+        assertTrue(!groupsStarted.contains(round));
+        assertEquals(0, dispatch.get("solveMs").getAsDouble());
+        var routeIds = dispatch.getAsJsonArray("routes");
+        assertEquals(1, routeIds.size());
+        var route = routes.get(routeIds.get(0).getAsInt()).getAsJsonObject();
+        var orderIds = route.getAsJsonArray("orders");
+        assertEquals(1, orderIds.size());
+        var order = orders.get(orderIds.get(0).getAsInt()).getAsJsonObject();
+        double ready = order.get("ready").getAsDouble();
+        double started = route.get("started").getAsDouble();
+        assertTrue(started - ready >= 20 * 60);
+      }
+      assertTrue(urgent > 0);
     }
   }
 

@@ -259,26 +259,28 @@ final class BarcelonaRoutes {
   private double directEta(Available courier, List<Order> orders, double now) {
     double latestDropOff = now;
     for (var order : orders) {
-      var pickup = order.pickup();
-      double pickupArrival =
-          now
-              + travelSeconds(
-                  distance(courier.point(), pickup),
-                  courier.speedKmh(),
-                  now,
-                  legKey(courier.point(), pickup));
-      double pickupDeparture = Math.max(pickupArrival, order.ready()) + PICKUP_HANDOFF_SECONDS;
-      double dropOff =
-          pickupDeparture
-              + travelSeconds(
-                  distance(pickup, order.dropOff()),
-                  courier.speedKmh(),
-                  pickupDeparture,
-                  legKey(pickup, order.dropOff()))
-              + DROPOFF_HANDOFF_SECONDS;
-      latestDropOff = Math.max(latestDropOff, dropOff);
+      latestDropOff = Math.max(latestDropOff, directHandoff(courier, order, now));
     }
     return latestDropOff;
+  }
+
+  double directHandoff(Available courier, Order order, double now) {
+    var pickup = order.pickup();
+    double pickupArrival =
+        now
+            + travelSeconds(
+                distance(courier.point(), pickup),
+                courier.speedKmh(),
+                now,
+                legKey(courier.point(), pickup));
+    double pickupDeparture = Math.max(pickupArrival, order.ready()) + PICKUP_HANDOFF_SECONDS;
+    return pickupDeparture
+        + travelSeconds(
+            distance(pickup, order.dropOff()),
+            courier.speedKmh(),
+            pickupDeparture,
+            legKey(pickup, order.dropOff()))
+        + DROPOFF_HANDOFF_SECONDS;
   }
 
   private record CourierEta(Available courier, double dropOff) {}

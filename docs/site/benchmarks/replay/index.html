@@ -41,14 +41,18 @@
     <section class="workspace" id="workspace" aria-busy="true">
       <aside class="inspector" aria-label="Replay analytics and dispatch" inert>
         <section class="analytics" aria-labelledby="latency-title">
-          <dl class="counters" aria-label="Order and courier statuses in the selected area">
+          <dl class="counters" aria-label="Orders in the selected area">
+            <div><dt>Total orders</dt><dd id="total-orders-count">—</dd></div>
             <div><dt>Unassigned</dt><dd id="unassigned-count">—</dd></div>
             <div><dt>Preparing</dt><dd id="preparing-count">—</dd></div>
             <div><dt>Waiting pickup</dt><dd id="pending-count">—</dd></div>
             <div><dt>On delivery</dt><dd id="on-delivery-count">—</dd></div>
             <div><dt>Delivered</dt><dd id="delivered-count">—</dd></div>
-            <div><dt>Free couriers</dt><dd id="free-count">—</dd></div>
+          </dl>
+          <dl class="counters" aria-label="Couriers in the selected area">
+            <div><dt>Total couriers</dt><dd id="total-couriers-count">—</dd></div>
             <div><dt>Couriers on route</dt><dd id="on-route-count">—</dd></div>
+            <div><dt>Free couriers</dt><dd id="free-count">—</dd></div>
           </dl>
           <h2 id="latency-title">Order timings · Barcelona</h2>
           <table class="timings" aria-describedby="timing-note">

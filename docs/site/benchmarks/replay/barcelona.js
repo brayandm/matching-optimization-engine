@@ -382,13 +382,16 @@ function startDay(data, signal) {
     for (const [id, cell] of pickupCells) {
       cell.getElement()?.classList.toggle("unassigned-pickup-cell", unassignedPickupCells.has(id));
     }
+    const totalOrders = counts.unassigned + counts.preparing + counts.pending + counts.onDelivery + counts.delivered;
+    setText($("total-orders-count"), formatNumber.format(totalOrders));
     setText($("unassigned-count"), formatNumber.format(counts.unassigned));
     setText($("preparing-count"), formatNumber.format(counts.preparing));
     setText($("pending-count"), formatNumber.format(counts.pending));
     setText($("on-delivery-count"), formatNumber.format(counts.onDelivery));
-    setText($("free-count"), formatNumber.format(counts.free));
-    setText($("on-route-count"), formatNumber.format(counts.onRoute));
     setText($("delivered-count"), formatNumber.format(counts.delivered));
+    setText($("total-couriers-count"), formatNumber.format(counts.onRoute + counts.free));
+    setText($("on-route-count"), formatNumber.format(counts.onRoute));
+    setText($("free-count"), formatNumber.format(counts.free));
   }
 
   function renderTimings() {

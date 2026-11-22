@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Library Benchmarks · Matching Optimization Engine</title>
+  <link rel="stylesheet" href="../../style.css">
+  <link rel="stylesheet" href="../../site-nav.css">
+</head>
+<body>
+  <header class="product-header" data-site-page="library"><div class="product-header__inner"><a class="product-header__brand" href="../../">Matching Optimization Engine</a><nav class="product-header__menu" aria-label="Documentation"><a href="../../">Home</a><a href="../../benchmarks/library/" aria-current="page">Library Benchmarks</a><a href="../../benchmarks/replay/model.html">Delivery Model</a><a href="../../benchmarks/">Delivery Benchmarks</a><a href="../../benchmarks/replay/">Delivery Simulation</a><a href="../../api/">Java API</a><a href="https://github.com/brayandm/matching-optimization-engine">GitHub</a></nav></div></header>
+  <main class="container benchmark-results">
+    <h1 class="page-title">Library Benchmarks</h1>
+    <!-- Workload -->
+    <p>We loaded synthetic bipartite graphs with 100,000, 1,000,000 and 10,000,000 nodes. The largest graph had
+      5,000,000 left nodes, 5,000,000 right nodes, and
+      10,000,000 candidate pairs. Each request matched 100 or 500 nodes selected
+      by index. We ran up to 256 virtual threads against the same graph.</p>
+    <!-- End workload -->
+    <p>Each graph is generated from sequential IDs, with 50 left and 50 right nodes per bucket.
+      Each left node can pair with the right node in the same position or the next position in its
+      bucket, wrapping around at the end. Every node has capacity one.</p>
+    <p><a href="results.csv" download>Download library benchmark results (CSV)</a></p>
+
+    <!-- Results -->
+    <section aria-labelledby="results">
+      <h2 id="results">Results</h2>
+      <p>Each row measures 8,192 requests after 4,096 warm-up requests.
+        The runs used Java 21.0.13.1+2-LTS, Linux amd64,
+        8 logical processors and a 7 GiB maximum heap.</p>
+      <div class="benchmark-charts">
+        <figure class="benchmark-chart">
+          <figcaption>
+            <h3>Throughput on the 10,000,000-node graph</h3>
+            <p>Completed requests per second for 100 nodes per solve, by virtual thread count and traffic pattern.</p>
+          </figcaption>
+          <ul class="chart-rows">
+            <li><span>1 · Disjoint</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 20.89%"></span></span><strong>1,880</strong></li>
+            <li><span>32 · Disjoint</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 74.17%"></span></span><strong>6,676</strong></li>
+            <li><span>32 · Shared</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 83.25%"></span></span><strong>7,492</strong></li>
+            <li><span>256 · Disjoint</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 85.63%"></span></span><strong>7,707</strong></li>
+            <li><span>256 · Shared</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 94.94%"></span></span><strong>8,545</strong></li>
+          </ul>
+          <div class="chart-axis" aria-hidden="true"><span>0</span><span>9,000</span></div>
+        </figure>
+      </div>
+      <div class="table-scroll" tabindex="0" role="region" aria-labelledby="graph-load">
+        <table>
+          <caption id="graph-load">Graph load and memory</caption>
+          <thead><tr><th scope="col">Nodes</th><th scope="col">Candidate pairs</th><th scope="col">Buckets</th><th scope="col">Load time (s)</th><th scope="col">Heap after GC (GiB)</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">100,000</th><td>100,000</td><td>1,000</td><td>0.33</td><td>0.06</td></tr>
+            <tr><th scope="row">1,000,000</th><td>1,000,000</td><td>10,000</td><td>1.85</td><td>0.65</td></tr>
+            <tr><th scope="row">10,000,000</th><td>10,000,000</td><td>100,000</td><td>17.02</td><td>6.14</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="library-result-tables">
+      <div class="table-scroll" tabindex="0" role="region" aria-labelledby="graph-100000">
+        <table>
+          <caption id="graph-100000">100,000 nodes in the graph</caption>
+          <thead><tr><th scope="col">Nodes per request</th><th scope="col">Virtual threads</th><th scope="col">Traffic</th><th scope="col">Requests/s</th><th scope="col">P50 (ms)</th><th scope="col">P95 (ms)</th><th scope="col">P99 (ms)</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">100</th><td>1</td><td>Single thread</td><td>4,069</td><td>0.24</td><td>0.27</td><td>0.31</td></tr>
+            <tr><th scope="row">100</th><td>32</td><td>Disjoint</td><td>15,113</td><td>0.28</td><td>2.82</td><td>5.31</td></tr>
+            <tr><th scope="row">100</th><td>32</td><td>Shared</td><td>15,344</td><td>0.31</td><td>3.20</td><td>11.13</td></tr>
+            <tr><th scope="row">100</th><td>256</td><td>Disjoint</td><td>16,174</td><td>0.30</td><td>2.70</td><td>5.14</td></tr>
+            <tr><th scope="row">100</th><td>256</td><td>Shared</td><td>15,419</td><td>0.31</td><td>4.24</td><td>16.03</td></tr>
+            <tr><th scope="row">500</th><td>32</td><td>Disjoint</td><td>4,493</td><td>1.16</td><td>7.90</td><td>12.93</td></tr>
+            <tr><th scope="row">500</th><td>32</td><td>Shared</td><td>5,114</td><td>1.30</td><td>27.96</td><td>70.97</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="table-scroll" tabindex="0" role="region" aria-labelledby="graph-1000000">
+        <table>
+          <caption id="graph-1000000">1,000,000 nodes in the graph</caption>
+          <thead><tr><th scope="col">Nodes per request</th><th scope="col">Virtual threads</th><th scope="col">Traffic</th><th scope="col">Requests/s</th><th scope="col">P50 (ms)</th><th scope="col">P95 (ms)</th><th scope="col">P99 (ms)</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">100</th><td>1</td><td>Single thread</td><td>4,226</td><td>0.22</td><td>0.26</td><td>0.50</td></tr>
+            <tr><th scope="row">100</th><td>32</td><td>Disjoint</td><td>16,076</td><td>0.27</td><td>2.23</td><td>4.88</td></tr>
+            <tr><th scope="row">100</th><td>32</td><td>Shared</td><td>12,718</td><td>0.30</td><td>3.88</td><td>9.75</td></tr>
+            <tr><th scope="row">100</th><td>256</td><td>Disjoint</td><td>15,644</td><td>0.30</td><td>2.63</td><td>5.19</td></tr>
+            <tr><th scope="row">100</th><td>256</td><td>Shared</td><td>16,524</td><td>0.31</td><td>2.80</td><td>42.31</td></tr>
+            <tr><th scope="row">500</th><td>32</td><td>Disjoint</td><td>5,189</td><td>1.14</td><td>5.76</td><td>10.04</td></tr>
+            <tr><th scope="row">500</th><td>32</td><td>Shared</td><td>5,039</td><td>1.22</td><td>25.55</td><td>78.22</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="table-scroll" tabindex="0" role="region" aria-labelledby="graph-10000000">
+        <table>
+          <caption id="graph-10000000">10,000,000 nodes in the graph</caption>
+          <thead><tr><th scope="col">Nodes per request</th><th scope="col">Virtual threads</th><th scope="col">Traffic</th><th scope="col">Requests/s</th><th scope="col">P50 (ms)</th><th scope="col">P95 (ms)</th><th scope="col">P99 (ms)</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">100</th><td>1</td><td>Single thread</td><td>1,880</td><td>0.33</td><td>1.27</td><td>3.95</td></tr>
+            <tr><th scope="row">100</th><td>32</td><td>Disjoint</td><td>6,676</td><td>0.33</td><td>6.44</td><td>15.28</td></tr>
+            <tr><th scope="row">100</th><td>32</td><td>Shared</td><td>7,492</td><td>0.34</td><td>6.13</td><td>18.01</td></tr>
+            <tr><th scope="row">100</th><td>256</td><td>Disjoint</td><td>7,707</td><td>0.39</td><td>6.13</td><td>12.74</td></tr>
+            <tr><th scope="row">100</th><td>256</td><td>Shared</td><td>8,545</td><td>0.38</td><td>9.28</td><td>484.69</td></tr>
+            <tr><th scope="row">500</th><td>32</td><td>Disjoint</td><td>2,884</td><td>1.72</td><td>12.04</td><td>19.80</td></tr>
+            <tr><th scope="row">500</th><td>32</td><td>Shared</td><td>3,030</td><td>1.69</td><td>31.81</td><td>174.81</td></tr>
+          </tbody>
+        </table>
+      </div>
+      </div>
+    </section>
+    <!-- End results -->
+
+    <section aria-labelledby="method">
+      <h2 id="method">How a request runs</h2>
+      <p>Each virtual thread runs one request at a time against the same engine. A request
+        selects left nodes by bucket with a hash index and right nodes by bucket range with an ordered
+        index. It takes a snapshot of those nodes and their registered pairs, then solves with
+        Hopcroft–Karp. The benchmark verifies full coverage and closes the session without
+        consuming any nodes.</p>
+      <p>Disjoint traffic gives each thread its own range of buckets. Shared traffic sends
+        every thread to the same bucket or group of buckets. These runs measure matching on a
+        graph that stays fixed throughout the requests.</p>
+      <p>Throughput counts completed requests per second across all threads. Request latency
+        includes index lookups, snapshot, solve, verification, and session close. Graph load time includes
+        inserting the nodes, indexing them, and registering the candidates. Heap usage is measured after
+        a requested garbage collection following graph load.</p>
+    </section>
+
+    <section aria-labelledby="reproduce">
+      <h2 id="reproduce">Reproduce the benchmark</h2>
+      <p>Use Java 21 and run each graph size in its own JVM from the repository root.</p>
+      <div class="sample"><pre><code>for size in 100000 1000000 10000000; do
+  ./gradlew :matching-optimization-engine-benchmark:libraryBenchmark \
+    -PlibraryNodes="$size" -PlibraryHeap=7g || break
+done</code></pre></div>
+      <p>Each run writes a CSV under
+        <code>matching-optimization-engine-benchmark/build/reports/library-benchmark/</code>.</p>
+    </section>
+  </main>
+</body>
+</html>

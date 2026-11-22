@@ -195,3 +195,19 @@ tasks.register("regionalBenchmarkRuntime") {
         target.writeText("${launcher.get().executablePath.asFile.absolutePath}\n${runtime.asPath}\n")
     }
 }
+
+tasks.register<JavaExec>("libraryBenchmark") {
+    group = "verification"
+    description = "Benchmarks indexed matching on a shared graph with virtual threads."
+    dependsOn(tasks.classes)
+    javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass.set("io.github.brayandm.matching.benchmark.LibraryBenchmark")
+    val nodes = providers.gradleProperty("libraryNodes").orElse("1000000").get()
+    args(
+        nodes,
+        providers.gradleProperty("libraryRequests").orElse("8192").get(),
+        layout.buildDirectory.file("reports/library-benchmark/$nodes.csv").get().asFile.absolutePath,
+    )
+    maxHeapSize = providers.gradleProperty("libraryHeap").orElse("6g").get()
+}

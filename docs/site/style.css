@@ -297,3 +297,9 @@ code span { color: #9bcaff; }
   .chart-rows :is(.chart-track, .split-track) { grid-row: 2; }
   .chart-axis { margin-inline: 0; }
 }
+
+.library-result-tables {
+  display: grid;
+  gap: 1rem;
+  margin-top: 1rem;
+}

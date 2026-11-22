@@ -22,9 +22,10 @@ val apiDocumentation = tasks.register<Javadoc>("apiDocumentation") {
 fun productHeader(root: String, current: String, tag: String): String {
     val links = listOf(
         Triple("home", "", "Home"),
-        Triple("model", "benchmarks/replay/model.html", "Delivery model"),
-        Triple("benchmarks", "benchmarks/", "Benchmarks"),
-        Triple("replay", "benchmarks/replay/", "Simulation"),
+        Triple("library", "benchmarks/library/", "Library Benchmarks"),
+        Triple("model", "benchmarks/replay/model.html", "Delivery Model"),
+        Triple("benchmarks", "benchmarks/", "Delivery Benchmarks"),
+        Triple("replay", "benchmarks/replay/", "Delivery Simulation"),
         Triple("api", "api/", "Java API"),
         Triple("github", "https://github.com/brayandm/matching-optimization-engine", "GitHub")
     )
@@ -45,6 +46,7 @@ val benchmarkRecordings = "benchmarks/replay/recordings"
 val rawBenchmarkResults = benchmark.layout.buildDirectory.file("reports/example-benchmark/results.csv")
 val reportScript = benchmark.layout.projectDirectory.file("report/regional_scale_report.py")
 val reportSources = files(reportScript, benchmark.layout.projectDirectory.file("report/regional_sweep.py"))
+val libraryReportScript = benchmark.layout.projectDirectory.file("report/library_benchmark_report.py")
 
 fun renderBenchmarkReport(directory: File, results: File) {
     providers.exec {
@@ -98,9 +100,13 @@ tasks.register<Sync>("documentationSite") {
             }
         }
     }
-    inputs.files(reportSources)
+    inputs.files(reportSources, libraryReportScript)
     doLast {
         renderBenchmarkReport(destinationDir.resolve("benchmarks"), destinationDir.resolve(benchmarkResults))
+        providers.exec {
+            commandLine("python3", "-B", libraryReportScript.asFile.absolutePath,
+                destinationDir.resolve("benchmarks/library").absolutePath)
+        }.result.get().assertNormalExitValue()
     }
     from(apiDocumentation) {
         into("api")

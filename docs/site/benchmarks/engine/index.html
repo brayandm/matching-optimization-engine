@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Engine Benchmarks · Matching Optimization Engine</title>
+  <link rel="stylesheet" href="../../style.css">
+  <link rel="stylesheet" href="../../site-nav.css">
+  <script src="../benchmark-tabs.js" defer></script>
+</head>
+<body>
+  <header class="product-header" data-site-page="engine"><div class="product-header__inner"><a class="product-header__brand" href="../../">Matching Optimization Engine</a><nav class="product-header__menu" aria-label="Documentation"><a href="../../">Home</a><a href="../../benchmarks/algorithms/">Algorithm Benchmarks</a><a href="../../benchmarks/engine/" aria-current="page">Engine Benchmarks</a><a href="../../benchmarks/replay/model.html">Delivery Model</a><a href="../../benchmarks/">Delivery Benchmarks</a><a href="../../benchmarks/replay/">Delivery Simulation</a><a href="../../api/">Java API</a><a href="https://github.com/brayandm/matching-optimization-engine">GitHub</a></nav></div></header>
+  <main class="container benchmark-results">
+    <h1 class="page-title">Engine Benchmarks</h1>
+    <p>We measure throughput, request latency, and JVM heap usage on graphs of 10,000, 100,000,
+      and 1,000,000 nodes.</p>
+    <p>Each bucket is a numbered group of 100 left nodes and 100 right nodes. Each left node can pair
+      with 20 randomly chosen right nodes, 10 in its own group and 10 outside it. Each request
+      uses hash indexes to retrieve both sides of 10 randomly selected groups, for 1,000 nodes
+      per side. The graph and request selections use seed 0.</p>
+    <p><a href="results.csv" download="engine-benchmark-results.csv">Download engine benchmark results (CSV)</a></p>
+    <nav class="study-links" aria-label="Benchmark sections">
+      <a href="#results">Results</a>
+      <a href="#reproduce">Reproduce the benchmark</a>
+    </nav>
+
+    <!-- Results -->
+    <section aria-labelledby="results">
+      <h2 id="results">Results</h2>
+      <p>Each run uses 250 virtual threads. The benchmark uses a simulated solver.
+        For each request, it just waits 10 ms and returns an empty result without computing any matches.
+        Each row measures 4,096 requests after 4,096 warm-up requests.
+        Request latency includes the solver wait. To calculate P95 excluding the solver wait, subtract the time
+        spent waiting from each request before calculating the percentile. Peak heap is sampled every 10 ms
+        and includes the loaded graph. The charts use the same scales across graph sizes.</p>
+      <p>Java 21.0.13.1+2-LTS, Linux amd64, and a 7 GiB maximum Java heap.</p>
+      <div class="benchmark-tabs" role="tablist" aria-label="Graph size" hidden>
+        <button type="button" role="tab" id="tab-graph-10000" aria-controls="graph-10000">10,000 nodes</button>
+        <button type="button" role="tab" id="tab-graph-100000" aria-controls="graph-100000">100,000 nodes</button>
+        <button type="button" role="tab" id="tab-graph-1000000" aria-controls="graph-1000000">1,000,000 nodes</button>
+      </div>
+      <section id="graph-10000">
+        <h3>10,000 nodes</h3>
+        <p>100,000 candidate pairs. With 1 CPU, the graph loaded in 469 ms and used 0.033 GiB of heap after garbage collection.</p>
+      <div class="benchmark-charts">
+        <figure class="benchmark-chart ">
+          <figcaption><h4>Throughput (requests/s)</h4></figcaption>
+          <ul class="chart-rows">
+            <li><span>1 CPU</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 26.74%"></span></span><strong>66</strong></li>
+            <li><span>2 CPUs</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 49.03%"></span></span><strong>121</strong></li>
+            <li><span>4 CPUs</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 97.88%"></span></span><strong>241</strong></li>
+          </ul>
+          <div class="chart-axis" aria-hidden="true"><span>0</span><span>246 req/s</span></div>
+        </figure>
+        <figure class="benchmark-chart chart-latency">
+          <figcaption><h4>P95 request latency</h4></figcaption>
+          <ul class="chart-rows">
+            <li><span>1 CPU</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 78.87%"></span></span><strong>22.6 ms</strong></li>
+            <li><span>2 CPUs</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 76.07%"></span></span><strong>21.8 ms</strong></li>
+            <li><span>4 CPUs</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 76.85%"></span></span><strong>22 ms</strong></li>
+          </ul>
+          <div class="chart-axis" aria-hidden="true"><span>0</span><span>28.7 ms</span></div>
+        </figure>
+      </div>
+      <div class="table-scroll" tabindex="0" role="region" aria-labelledby="results-graph-10000">
+        <table>
+          <caption id="results-graph-10000">Request and heap measurements for 10,000 nodes</caption>
+          <thead><tr><th scope="col">CPUs</th><th scope="col">Requests/s</th><th scope="col">Speedup vs. 1 CPU</th><th scope="col">P50</th><th scope="col">P95</th><th scope="col">P99</th><th scope="col">P95 excluding solver wait</th><th scope="col">Median candidate pairs per request</th><th scope="col">Peak heap (GiB)</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">1</th><td>66</td><td>1.00×</td><td>15.4 ms</td><td>22.6 ms</td><td>27.1 ms</td><td>12.4 ms</td><td>11,837</td><td>4.230</td></tr>
+            <tr><th scope="row">2</th><td>121</td><td>1.83×</td><td>15.7 ms</td><td>21.8 ms</td><td>25.6 ms</td><td>11.5 ms</td><td>11,837</td><td>4.228</td></tr>
+            <tr><th scope="row">4</th><td>241</td><td>3.66×</td><td>15.6 ms</td><td>22 ms</td><td>30.3 ms</td><td>11.4 ms</td><td>11,837</td><td>4.225</td></tr>
+          </tbody>
+        </table>
+      </div>
+      </section>
+      <section id="graph-100000">
+        <h3>100,000 nodes</h3>
+        <p>1,000,000 candidate pairs. With 1 CPU, the graph loaded in 2.77 s and used 0.321 GiB of heap after garbage collection.</p>
+      <div class="benchmark-charts">
+        <figure class="benchmark-chart ">
+          <figcaption><h4>Throughput (requests/s)</h4></figcaption>
+          <ul class="chart-rows">
+            <li><span>1 CPU</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 36.67%"></span></span><strong>90</strong></li>
+            <li><span>2 CPUs</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 48.66%"></span></span><strong>120</strong></li>
+            <li><span>4 CPUs</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 100.00%"></span></span><strong>246</strong></li>
+          </ul>
+          <div class="chart-axis" aria-hidden="true"><span>0</span><span>246 req/s</span></div>
+        </figure>
+        <figure class="benchmark-chart chart-latency">
+          <figcaption><h4>P95 request latency</h4></figcaption>
+          <ul class="chart-rows">
+            <li><span>1 CPU</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 73.30%"></span></span><strong>21 ms</strong></li>
+            <li><span>2 CPUs</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 81.36%"></span></span><strong>23.3 ms</strong></li>
+            <li><span>4 CPUs</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 72.85%"></span></span><strong>20.9 ms</strong></li>
+          </ul>
+          <div class="chart-axis" aria-hidden="true"><span>0</span><span>28.7 ms</span></div>
+        </figure>
+      </div>
+      <div class="table-scroll" tabindex="0" role="region" aria-labelledby="results-graph-100000">
+        <table>
+          <caption id="results-graph-100000">Request and heap measurements for 100,000 nodes</caption>
+          <thead><tr><th scope="col">CPUs</th><th scope="col">Requests/s</th><th scope="col">Speedup vs. 1 CPU</th><th scope="col">P50</th><th scope="col">P95</th><th scope="col">P99</th><th scope="col">P95 excluding solver wait</th><th scope="col">Median candidate pairs per request</th><th scope="col">Peak heap (GiB)</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">1</th><td>90</td><td>1.00×</td><td>15.3 ms</td><td>21 ms</td><td>23.6 ms</td><td>10.5 ms</td><td>10,180</td><td>4.516</td></tr>
+            <tr><th scope="row">2</th><td>120</td><td>1.33×</td><td>15.4 ms</td><td>23.3 ms</td><td>29 ms</td><td>12.7 ms</td><td>10,180</td><td>4.518</td></tr>
+            <tr><th scope="row">4</th><td>246</td><td>2.73×</td><td>15.4 ms</td><td>20.9 ms</td><td>25 ms</td><td>10.2 ms</td><td>10,180</td><td>4.515</td></tr>
+          </tbody>
+        </table>
+      </div>
+      </section>
+      <section id="graph-1000000">
+        <h3>1,000,000 nodes</h3>
+        <p>10,000,000 candidate pairs. With 1 CPU, the graph loaded in 38.7 s and used 3.176 GiB of heap after garbage collection.</p>
+      <div class="benchmark-charts">
+        <figure class="benchmark-chart ">
+          <figcaption><h4>Throughput (requests/s)</h4></figcaption>
+          <ul class="chart-rows">
+            <li><span>1 CPU</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 21.68%"></span></span><strong>53</strong></li>
+            <li><span>2 CPUs</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 42.85%"></span></span><strong>105</strong></li>
+            <li><span>4 CPUs</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 82.25%"></span></span><strong>202</strong></li>
+          </ul>
+          <div class="chart-axis" aria-hidden="true"><span>0</span><span>246 req/s</span></div>
+        </figure>
+        <figure class="benchmark-chart chart-latency">
+          <figcaption><h4>P95 request latency</h4></figcaption>
+          <ul class="chart-rows">
+            <li><span>1 CPU</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 90.09%"></span></span><strong>25.8 ms</strong></li>
+            <li><span>2 CPUs</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 95.95%"></span></span><strong>27.5 ms</strong></li>
+            <li><span>4 CPUs</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 100.00%"></span></span><strong>28.7 ms</strong></li>
+          </ul>
+          <div class="chart-axis" aria-hidden="true"><span>0</span><span>28.7 ms</span></div>
+        </figure>
+      </div>
+      <div class="table-scroll" tabindex="0" role="region" aria-labelledby="results-graph-1000000">
+        <table>
+          <caption id="results-graph-1000000">Request and heap measurements for 1,000,000 nodes</caption>
+          <thead><tr><th scope="col">CPUs</th><th scope="col">Requests/s</th><th scope="col">Speedup vs. 1 CPU</th><th scope="col">P50</th><th scope="col">P95</th><th scope="col">P99</th><th scope="col">P95 excluding solver wait</th><th scope="col">Median candidate pairs per request</th><th scope="col">Peak heap (GiB)</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">1</th><td>53</td><td>1.00×</td><td>16.7 ms</td><td>25.8 ms</td><td>33.3 ms</td><td>15.7 ms</td><td>10,018</td><td>6.637</td></tr>
+            <tr><th scope="row">2</th><td>105</td><td>1.98×</td><td>17.5 ms</td><td>27.5 ms</td><td>34.1 ms</td><td>17 ms</td><td>10,018</td><td>6.635</td></tr>
+            <tr><th scope="row">4</th><td>202</td><td>3.79×</td><td>18.1 ms</td><td>28.7 ms</td><td>36.9 ms</td><td>17.4 ms</td><td>10,018</td><td>6.630</td></tr>
+          </tbody>
+        </table>
+      </div>
+      </section>
+    </section>
+    <!-- End results -->
+
+    <section aria-labelledby="reproduce">
+      <h2 id="reproduce">Reproduce the benchmark</h2>
+      <p>Run from the repository root on Linux with CPUs 0 through 3 available.
+        The commands use the executable selected by Gradle's Java 21 toolchain.</p>
+      <div class="sample"><pre><code>set -e
+./gradlew --console=plain :matching-optimization-engine-benchmark:regionalBenchmarkRuntime
+benchmark=matching-optimization-engine-benchmark
+manifest="$benchmark/build/regional-benchmark-runtime.txt"
+java=$(sed -n '1p' "$manifest")
+classpath=$(sed -n '2p' "$manifest")
+output="$benchmark/build/reports/engine-benchmark/scaling"
+for size in 1000000 100000 10000; do
+  for cpus in 1 2 4; do
+    taskset -c "0-$((cpus - 1))" "$java" -XX:ActiveProcessorCount="$cpus" \
+      -XX:+UseG1GC -Xms7g -Xmx7g -DengineSolverDelayMs=10 -cp "$classpath" \
+      io.github.brayandm.matching.benchmark.EngineBenchmark \
+      "$size" 4096 "$output/$size-$cpus.csv" 250
+  done
+done</code></pre></div>
+      <p>The benchmark module writes one CSV per workload to <code>build/reports/engine-benchmark/scaling/</code>.</p>
+    </section>
+  </main>
+</body>
+</html>

@@ -196,18 +196,33 @@ tasks.register("regionalBenchmarkRuntime") {
     }
 }
 
-tasks.register<JavaExec>("libraryBenchmark") {
+tasks.register<JavaExec>("engineBenchmark") {
     group = "verification"
-    description = "Benchmarks indexed matching on a shared graph with virtual threads."
+    description = "Benchmarks indexed engine requests with virtual threads and a fixed-delay solver."
     dependsOn(tasks.classes)
     javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
     classpath = sourceSets.main.get().runtimeClasspath
-    mainClass.set("io.github.brayandm.matching.benchmark.LibraryBenchmark")
-    val nodes = providers.gradleProperty("libraryNodes").orElse("1000000").get()
+    mainClass.set("io.github.brayandm.matching.benchmark.EngineBenchmark")
+    systemProperty(
+        "engineSolverDelayMs",
+        providers.gradleProperty("engineSolverDelayMs").orElse("10").get(),
+    )
+    val nodes = providers.gradleProperty("engineNodes").orElse("1000000").get()
     args(
         nodes,
-        providers.gradleProperty("libraryRequests").orElse("8192").get(),
-        layout.buildDirectory.file("reports/library-benchmark/$nodes.csv").get().asFile.absolutePath,
+        providers.gradleProperty("engineRequests").orElse("8192").get(),
+        layout.buildDirectory.file("reports/engine-benchmark/$nodes.csv").get().asFile.absolutePath,
     )
-    maxHeapSize = providers.gradleProperty("libraryHeap").orElse("6g").get()
+    maxHeapSize = providers.gradleProperty("engineHeap").orElse("6g").get()
+}
+
+tasks.register<JavaExec>("algorithmBenchmark") {
+    group = "verification"
+    description = "Benchmarks each solver directly over seeded bipartite graphs."
+    dependsOn(tasks.classes)
+    javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass.set("io.github.brayandm.matching.benchmark.AlgorithmBenchmark")
+    args(layout.buildDirectory.file("reports/algorithm-benchmark/results.csv").get().asFile.absolutePath)
+    maxHeapSize = "2g"
 }

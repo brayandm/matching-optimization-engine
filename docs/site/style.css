@@ -257,13 +257,13 @@ code span { color: #9bcaff; }
 .service-details { margin-block: .75rem; }
 .service-details summary { cursor: pointer; font-weight: 650; }
 
-:is(#fleet-sweep, #barcelona-benchmark) [role=tablist]:not([hidden]) {
+:is(#fleet-sweep, #barcelona-benchmark, .benchmark-results) [role=tablist]:not([hidden]) {
   display: flex;
   flex-wrap: wrap;
   gap: .5rem;
   margin-block: 1.5rem;
 }
-:is(#fleet-sweep, #barcelona-benchmark) [role=tab] {
+:is(#fleet-sweep, #barcelona-benchmark, .benchmark-results) [role=tab] {
   font: inherit;
   padding: .5rem .85rem;
   border: 1px solid var(--site-border);
@@ -272,16 +272,16 @@ code span { color: #9bcaff; }
   color: var(--site-ink);
   cursor: pointer;
 }
-:is(#fleet-sweep, #barcelona-benchmark) [role=tab][aria-selected=true] {
+:is(#fleet-sweep, #barcelona-benchmark, .benchmark-results) [role=tab][aria-selected=true] {
   background: var(--site-accent);
   color: white;
 }
-#barcelona-benchmark :is([role=tab], [role=tabpanel]):focus-visible {
+.benchmark-results :is([role=tab], [role=tabpanel]):focus-visible {
   outline: 3px solid #3370cf;
   outline-offset: 3px;
 }
 @media (max-width: 620px) {
-  #barcelona-benchmark [role=tab] {
+  .benchmark-results [role=tab] {
     flex: 1 1 auto;
     min-height: 2.75rem;
   }
@@ -298,8 +298,4 @@ code span { color: #9bcaff; }
   .chart-axis { margin-inline: 0; }
 }
 
-.library-result-tables {
-  display: grid;
-  gap: 1rem;
-  margin-top: 1rem;
-}
+.benchmark-tabs ~ section .benchmark-chart { --chart-label-width: 9.5rem; }

@@ -531,22 +531,16 @@ public final class MatchingSession<LID, A, RID, B, CID> implements AutoCloseable
   }
 
   private MatchingAlgorithm.Problem<LID, RID, CID> optimizationProblem() {
-    var assignmentCandidates = new HashMap<CID, MatchingAlgorithm.AssignmentCandidate<LID, RID>>();
-    snapshot
-        .assignmentCandidates()
-        .forEach(
-            (id, edge) ->
-                assignmentCandidates.put(
-                    id,
-                    new MatchingAlgorithm.AssignmentCandidate<>(
-                        edge.leftIds(),
-                        edge.rightIds(),
-                        edge.availableUses(),
-                        solverInteger(edge.cost(), "Candidate cost"))));
-    return new MatchingAlgorithm.Problem<>(
+    return MatchingAlgorithm.Problem.fromCandidates(
         optimizationNodes(snapshot.left()),
         optimizationNodes(snapshot.right()),
-        assignmentCandidates);
+        snapshot.assignmentCandidates(),
+        edge ->
+            new MatchingAlgorithm.AssignmentCandidate<>(
+                edge.leftIds(),
+                edge.rightIds(),
+                edge.availableUses(),
+                solverInteger(edge.cost(), "Candidate cost")));
   }
 
   private static <ID> Map<ID, MatchingAlgorithm.Node> optimizationNodes(

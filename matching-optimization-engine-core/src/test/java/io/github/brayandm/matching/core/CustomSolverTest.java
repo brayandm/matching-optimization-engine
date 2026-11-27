@@ -6,17 +6,45 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.brayandm.matching.core.exceptions.UnsupportedSolverException;
 import io.github.brayandm.matching.core.interfaces.MatchingAlgorithm;
+import io.github.brayandm.matching.core.interfaces.MatchingAlgorithm.AssignmentCandidate;
+import io.github.brayandm.matching.core.interfaces.MatchingAlgorithm.Node;
+import io.github.brayandm.matching.core.interfaces.MatchingAlgorithm.Problem;
 import io.github.brayandm.matching.core.interfaces.MatchingAlgorithm.Solution;
 import io.github.brayandm.matching.core.interfaces.MatchingAlgorithm.Status;
 import io.github.brayandm.matching.core.options.NodeOptions;
 import io.github.brayandm.matching.core.options.SolveOptions;
 import io.github.brayandm.matching.core.policies.ObjectivePolicy;
 import java.time.Duration;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 
 class CustomSolverTest {
+  @Test
+  void convertedCandidatesRemainImmutableAndRespectAllParticipantCapacities() {
+    var left = Map.of(1, new Node(4, 0, 0), 2, new Node(2, 0, 0));
+    var right = Map.of(3, new Node(3, 0, 0));
+    var candidate = new AssignmentCandidate<>(Set.of(1, 2), Set.of(3), 5, 0);
+    var source = new HashMap<>(Map.of("group", candidate));
+    var problem = Problem.fromCandidates(left, right, source, Function.identity());
+
+    source.clear();
+    assertEquals(Map.of("group", candidate), problem.assignmentCandidates());
+    var entry = problem.assignmentCandidates().entrySet().iterator().next();
+    assertThrows(UnsupportedOperationException.class, () -> entry.setValue(candidate));
+    assertEquals(2, problem.availableUses(candidate));
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            Problem.fromCandidates(
+                Map.of(1, new Node(4, 0, 0)),
+                right,
+                Map.of("group", candidate),
+                Function.identity()));
+  }
+
   @Test
   void rejectsContradictoryAdapterOutcomesBeforeTheyReachTheEngine() {
     for (var status : Set.of(Status.INFEASIBLE, Status.NOT_SOLVED)) {

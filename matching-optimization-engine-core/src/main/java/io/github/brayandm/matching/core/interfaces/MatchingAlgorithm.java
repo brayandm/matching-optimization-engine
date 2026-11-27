@@ -3,11 +3,16 @@ package io.github.brayandm.matching.core.interfaces;
 import io.github.brayandm.matching.core.exceptions.UnsupportedSolverException;
 import io.github.brayandm.matching.core.policies.AlgorithmPolicy;
 import io.github.brayandm.matching.core.policies.ObjectivePolicy;
+import java.util.AbstractMap;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Stream;
 
 /** Solves matching problems independently of the engine's reservation lifecycle. */
@@ -193,11 +198,13 @@ public interface MatchingAlgorithm {
       Map<LID, Node> left,
       Map<RID, Node> right,
       Map<CID, AssignmentCandidate<LID, RID>> assignmentCandidates) {
-    /** Copies the input maps and validates participant references. */
+    /** Takes immutable snapshots of the input maps and validates participant references. */
     public Problem {
       left = Map.copyOf(left);
       right = Map.copyOf(right);
-      assignmentCandidates = Map.copyOf(assignmentCandidates);
+      if (!(assignmentCandidates instanceof CandidateMap<?, ?>)) {
+        assignmentCandidates = Map.copyOf(assignmentCandidates);
+      }
       for (var entry : assignmentCandidates.entrySet()) {
         var assignmentCandidate = entry.getValue();
         if (!left.keySet().containsAll(assignmentCandidate.leftIds())
@@ -208,17 +215,81 @@ public interface MatchingAlgorithm {
     }
 
     /**
+     * Builds an immutable problem by converting the values of a candidate map. The source map is
+     * independent of the returned problem.
+     *
+     * @param left left nodes by ID
+     * @param right right nodes by ID
+     * @param candidates source candidates by ID
+     * @param convert conversion to the solver's candidate representation
+     * @param <LID> left node ID type
+     * @param <RID> right node ID type
+     * @param <CID> candidate ID type
+     * @param <T> source candidate type
+     * @return the immutable problem
+     */
+    public static <LID, RID, CID, T> Problem<LID, RID, CID> fromCandidates(
+        Map<LID, Node> left,
+        Map<RID, Node> right,
+        Map<CID, T> candidates,
+        Function<? super T, AssignmentCandidate<LID, RID>> convert) {
+      return new Problem<>(left, right, new CandidateMap<>(candidates, convert));
+    }
+
+    private static final class CandidateMap<K, V> extends AbstractMap<K, V> {
+      private final Map<K, V> entries;
+
+      private <T> CandidateMap(Map<K, T> source, Function<? super T, V> convert) {
+        Objects.requireNonNull(convert);
+        var owned = HashMap.<K, V>newHashMap(source.size());
+        source.forEach(
+            (id, value) ->
+                owned.put(
+                    Objects.requireNonNull(id), Objects.requireNonNull(convert.apply(value))));
+        entries = Collections.unmodifiableMap(owned);
+      }
+
+      @Override
+      public Set<Entry<K, V>> entrySet() {
+        return entries.entrySet();
+      }
+
+      @Override
+      public Collection<V> values() {
+        return entries.values();
+      }
+
+      @Override
+      public boolean containsKey(Object key) {
+        return entries.containsKey(key);
+      }
+
+      @Override
+      public V get(Object key) {
+        return entries.get(key);
+      }
+
+      @Override
+      public int size() {
+        return entries.size();
+      }
+    }
+
+    /**
      * Caps a candidate's available uses by the capacity of every participant.
      *
      * @param candidate a candidate in this problem
      * @return the upper bound on its uses
      */
     public int availableUses(AssignmentCandidate<LID, RID> candidate) {
-      return Stream.concat(
-              candidate.leftIds().stream().map(left::get),
-              candidate.rightIds().stream().map(right::get))
-          .mapToInt(Node::capacity)
-          .reduce(candidate.maxUses(), Math::min);
+      int uses = candidate.maxUses();
+      for (var id : candidate.leftIds()) {
+        uses = Math.min(uses, left.get(id).capacity());
+      }
+      for (var id : candidate.rightIds()) {
+        uses = Math.min(uses, right.get(id).capacity());
+      }
+      return uses;
     }
 
     /**

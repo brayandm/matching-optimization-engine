@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="../../site-nav.css">
 </head>
 <body>
-  <header class="product-header" data-site-page="model"><div class="product-header__inner"><a class="product-header__brand" href="../../">Matching Optimization Engine</a><nav class="product-header__menu" aria-label="Documentation"><a href="../../">Home</a><a href="../../benchmarks/library/">Library Benchmarks</a><a href="../../benchmarks/replay/model.html" aria-current="page">Delivery Model</a><a href="../../benchmarks/">Delivery Benchmarks</a><a href="../../benchmarks/replay/">Delivery Simulation</a><a href="../../api/">Java API</a><a href="https://github.com/brayandm/matching-optimization-engine">GitHub</a></nav></div></header>
+  <header class="product-header" data-site-page="model"><div class="product-header__inner"><a class="product-header__brand" href="../../">Matching Optimization Engine</a><nav class="product-header__menu" aria-label="Documentation"><a href="../../">Home</a><a href="../../benchmarks/algorithms/">Algorithm Benchmarks</a><a href="../../benchmarks/engine/">Engine Benchmarks</a><a href="../../benchmarks/replay/model.html" aria-current="page">Delivery Model</a><a href="../../benchmarks/">Delivery Benchmarks</a><a href="../../benchmarks/replay/">Delivery Simulation</a><a href="../../api/">Java API</a><a href="https://github.com/brayandm/matching-optimization-engine">GitHub</a></nav></div></header>
   <main class="model">
     <h1 class="page-title">Delivery Model</h1>
     <p><dfn>Dispatch</dfn> is the process of assigning pending orders to available couriers. For example, one courier could pick up two orders and then deliver both. That courier and that sequence of stops form a <dfn>candidate route</dfn>. The simulator builds routes for up to three orders and gives the solver a list of options to choose from.</p>
@@ -24,7 +24,6 @@
       <a href="#selection">Selection and claims</a>
       <a href="#results">Recorded results</a>
       <a href="#scaling">Scaling across geographic areas</a>
-      <a href="#reproduce">Reproduce the run</a>
     </nav>
 
     <section id="workload" aria-labelledby="workload-title" tabindex="-1">
@@ -313,25 +312,6 @@
       <p>Separate orders and couriers into geographic areas, such as cities or regions. Each area runs dispatch independently, grouping hexagons and assigning routes within that area.</p>
       <p>On one server, each area can run on a separate thread. Across servers, each server runs its own matching engine instance and holds the orders and couriers for the areas it handles.</p>
       <p>Within an area, the engine can solve several sets of candidate routes at once, even when their courier searches overlap. A claim is <dfn>atomic</dfn>, meaning it reserves the courier and all orders on a route together or leaves them all as they were. If two routes try to claim the same available courier or pending order, at most one claim can succeed.</p>
-    </section>
-    <section id="reproduce" aria-labelledby="reproduce-title" tabindex="-1">
-      <h2 id="reproduce-title">Reproduce the run</h2>
-      <p>Use Java 21 or newer. From the repository root, run the suite that produces both the Benchmarks results and the simulation recordings. It runs each of the six solvers at 800, 700, and 600 courier shifts with 12,000 orders, seed 0, and <code>measured</code> synergy. The bundled SCIP, CP-SAT, and HiGHS adapters use OR-Tools 9.15.6755. The report summarizes all 18 runs, and the simulation defaults to CP-SAT with 600 shifts.</p>
-      <pre><code>./gradlew --console=plain :matching-optimization-engine-benchmark:exampleBenchmark</code></pre>
-      <p>Each run logs its settings, progress about every 30 seconds, and a final summary. If Gradle reports <code>UP-TO-DATE</code>, it reused the existing files. Add <code>--rerun</code> after <code>exampleBenchmark</code> to run the suite again.</p>
-      <p>The benchmark module writes its run totals to <code>build/reports/example-benchmark/results.csv</code> and its compressed JSON recordings to <code>build/example-recordings/</code>. To rerun the suite, regenerate the benchmark page and CSV, and rebuild the site with the same recordings, run these two commands from the repository root.</p>
-      <pre><code>./gradlew --console=plain :matching-optimization-engine-benchmark:exampleBenchmark --rerun refreshExampleSiteData
-./gradlew --console=plain documentationSite</code></pre>
-      <p>The first command updates <code>docs/site/</code>. The second assembles <code>build/site/</code>. The simulation page loads the recording for the selected solver and fleet size.</p>
-      <p>To reproduce the synergy experiment, run the two modes sequentially with the same CP-SAT scenario. <code>wallSeconds</code> measures elapsed simulation time and excludes scenario generation and writing the recording. <code>solverSeconds</code> adds the time of matching calls for both synergy and final assignment. Calls can overlap, so their sum can exceed elapsed time. The 100 ms limit is based on actual execution time, so solver results and timings can vary by machine and load even with the same seed.</p>
-      <pre><code>for mode in measured measured-binary; do
-  ./gradlew --console=plain :matching-optimization-engine-benchmark:barcelonaDay \
-    --args="--solver=CP_SAT --orders=12000 --couriers=800 --seed=0 \
-    --pickup-wait-seconds=300 --on-time-cost=true --limit-ms=100 \
-    --group-orders=24 --group-routes=240 --synergy=$mode \
-    --output=/tmp/barcelona-$mode.json.gz"
-done</code></pre>
-      <p><a href="https://github.com/brayandm/matching-optimization-engine/blob/main/matching-optimization-engine-benchmark/src/main/java/io/github/brayandm/matching/benchmark/BarcelonaDay.java">Scenario and dispatch source</a> · <a href="https://github.com/brayandm/matching-optimization-engine/blob/main/matching-optimization-engine-benchmark/src/main/java/io/github/brayandm/matching/benchmark/BarcelonaGrouping.java">Grouping and scoring source</a></p>
     </section>
   </main>
 </body>

@@ -17,10 +17,12 @@ import io.github.brayandm.matching.core.policies.MissingNodePolicy;
 import io.github.brayandm.matching.core.policies.NodeConsumptionPolicy;
 import io.github.brayandm.matching.core.policies.SnapshotLockPolicy;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -486,6 +488,58 @@ class MatchingEngineTest {
   private static <LID, RID> MatchPreparationOptions<LID, RID> manualOptions() {
     return new MatchPreparationOptions<LID, RID>()
         .setNodeConsumptionPolicy(NodeConsumptionPolicy.MANUAL_CONSUME);
+  }
+
+  @Test
+  void concurrentManualClaimsCannotConsumeMoreThanSharedNodeCapacity() throws Exception {
+    int claimants = 16;
+    int capacity = 3;
+    var engine = new MatchingEngine<Integer, Integer, Integer, Integer, Integer>(v -> v, v -> v);
+    engine.addLeftNode(0, 0, new NodeOptions().setCapacity(capacity));
+    for (int id = 0; id < claimants; id++) {
+      engine.addRightNode(id, id, new NodeOptions());
+      engine.addPairNode(id, 0, id);
+    }
+
+    var prepared = new CountDownLatch(claimants);
+    var claim = new CountDownLatch(1);
+    try (var threads = Executors.newVirtualThreadPerTaskExecutor()) {
+      var claims = new ArrayList<Future<Boolean>>();
+      for (int id = 0; id < claimants; id++) {
+        int candidate = id;
+        claims.add(
+            threads.submit(
+                () -> {
+                  try (var session = engine.createMatchingSession(manualOptions());
+                      var result = session.createResult(List.of(candidate))) {
+                    prepared.countDown();
+                    assertTrue(claim.await(10, TimeUnit.SECONDS));
+                    return result.consume();
+                  }
+                }));
+      }
+
+      try {
+        assertTrue(prepared.await(10, TimeUnit.SECONDS));
+      } finally {
+        claim.countDown();
+      }
+      var claimed = new HashSet<Integer>();
+      for (int id = 0; id < claimants; id++) {
+        if (claims.get(id).get(10, TimeUnit.SECONDS)) {
+          claimed.add(id);
+        }
+      }
+      assertEquals(capacity, claimed.size());
+      try (var session = engine.createMatchingSession(manualOptions())) {
+        var snapshot = session.snapshot();
+        assertTrue(snapshot.left().isEmpty());
+        assertEquals(claimants - capacity, snapshot.right().size());
+        for (int id = 0; id < claimants; id++) {
+          assertEquals(!claimed.contains(id), snapshot.right().containsKey(id));
+        }
+      }
+    }
   }
 
   @Test

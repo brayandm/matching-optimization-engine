@@ -35,6 +35,43 @@
   letter-spacing: -.055em;
   line-height: 1.05;
 }
+.page-contents {
+  display: grid;
+  max-inline-size: 30rem;
+  margin-block: 1.5rem;
+  padding: .5rem;
+  border: 1px solid var(--site-border);
+  border-radius: .65rem;
+  background: var(--site-surface);
+  font: .95rem/1.35 var(--site-font);
+}
+.page-contents__label {
+  padding: .5rem .75rem .65rem;
+  color: var(--site-muted);
+  font-size: .85rem;
+  font-weight: 650;
+}
+.page-contents a {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-block-size: 2.75rem;
+  padding: .6rem .75rem;
+  border-radius: .4rem;
+  color: var(--site-accent);
+  font-weight: 550;
+  text-decoration: none;
+}
+.page-contents a:hover,
+.page-contents a:focus-visible {
+  background: var(--subnav-background-color);
+  text-decoration: underline;
+  text-underline-offset: .2em;
+}
+.page-contents a:focus-visible {
+  outline: 2px solid var(--site-accent);
+  outline-offset: -2px;
+}
 .product-header {
   background: var(--site-header);
   color: #f3f7ff;

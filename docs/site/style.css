@@ -143,8 +143,6 @@ code span { color: #9bcaff; }
   font-size: clamp(1.05rem, 2vw, 1.3rem);
   font-weight: 650;
 }
-.study-links { display: flex; flex-wrap: wrap; gap: .45rem 1rem; }
-.study-links a { text-underline-offset: .2em; }
 .delivery-split { --chart-color: #166c80; }
 .split-key, .tradeoff-key {
   display: flex;

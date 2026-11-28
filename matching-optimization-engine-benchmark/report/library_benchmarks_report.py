@@ -6,6 +6,7 @@ from collections import Counter, defaultdict
 from decimal import Decimal, ROUND_DOWN
 from html import escape
 from pathlib import Path
+from statistics import median
 
 
 ALGORITHMS = {
@@ -18,7 +19,12 @@ ALGORITHMS = {
 }
 ALGORITHM_CASES = [(nodes, degree) for nodes in (64, 256, 1024) for degree in (2, 4, 8, 16)]
 ENGINE_GRAPH_SIZES = {10_000, 100_000, 1_000_000}
-ENGINE_CPUS = [1, 2, 4]
+ENGINE_CPUS = [1, 2, 4, 8, 16]
+ENGINE_METRICS = (
+    "elapsed_seconds", "requests_per_second", "p50_ms", "p95_ms", "p99_ms",
+    "graph_load_seconds", "heap_used_after_gc_bytes", "heap_peak_sampled_bytes",
+    "index_p50_ms", "engine_p95_ms", "candidates_per_request_p50", "candidates_per_request_p95",
+)
 
 
 def read_csv(path):
@@ -202,6 +208,24 @@ def algorithm_results(rows):
 {algorithm_conclusion(rows)}"""
 
 
+def summarize_engine_runs(rows):
+    workloads = defaultdict(list)
+    for row in rows:
+        workloads[row["nodes"], row["available_processors"]].append(row)
+    summaries = []
+    for runs in workloads.values():
+        if len(runs) != 3:
+            raise ValueError("Expected three runs for each engine workload")
+        summary = runs[0].copy()
+        for field in summary:
+            if field in ENGINE_METRICS:
+                summary[field] = str(median(Decimal(run[field]) for run in runs))
+            elif any(run[field] != summary[field] for run in runs):
+                raise ValueError(f"Runs for the same engine workload must use the same {field}")
+        summaries.append(summary)
+    return summaries
+
+
 def engine_groups(rows):
     groups = defaultdict(list)
     for row in rows:
@@ -228,23 +252,24 @@ def heap_gib(byte_count):
 
 
 def engine_conclusion(groups):
-    speedups = [float(graph[-1]["requests_per_second"]) / float(graph[0]["requests_per_second"])
+    four_cpu_index = ENGINE_CPUS.index(4)
+    speedups = [float(graph[-1]["requests_per_second"]) / float(graph[four_cpu_index]["requests_per_second"])
                 for graph in groups.values()]
     largest = groups[max(groups)]
-    first, last = largest[0], largest[-1]
-    peak = max((row for graph in groups.values() for row in graph),
-               key=lambda row: int(row["heap_peak_sampled_bytes"]))
-    peak_cpus = int(peak["available_processors"])
-    peak_cpu_label = "CPU" if peak_cpus == 1 else "CPUs"
+    four_cpu, eight_cpu, sixteen_cpu = largest[four_cpu_index:]
+    latencies = [Decimal(row["p95_ms"]) for row in largest[four_cpu_index:]]
+    heap_peaks = [int(row["heap_peak_sampled_bytes"]) for row in largest]
     return conclusion([
-        f"With the simulated {first['solver_delay_ms']} ms solver, throughput at 4 CPUs was "
-        f"{min(speedups):.2f}× to {max(speedups):.2f}× the throughput at 1 CPU across the three graph sizes. "
-        f"At {int(first['nodes']):,} nodes, throughput rose from {float(first['requests_per_second']):,.0f} "
-        f"to {float(last['requests_per_second']):,.0f} requests per second.",
-        f"At 4 CPUs, the JVM used {heap_gib(last['heap_used_after_gc_bytes'])} GiB of heap "
-        f"after loading that graph and running garbage collection. Across all runs, the highest sampled "
-        f"heap usage was {heap_gib(peak['heap_peak_sampled_bytes'])} GiB with {int(peak['nodes']):,} nodes "
-        f"and {peak_cpus} {peak_cpu_label}.",
+        f"Throughput scaled nearly linearly from 4 to 16 logical CPUs. Across the three graph sizes, "
+        f"quadrupling the CPU count increased requests per second by a factor of "
+        f"{min(speedups):.2f} to {max(speedups):.2f}.",
+        f"With {int(sixteen_cpu['nodes']):,} nodes, throughput rose from "
+        f"{float(four_cpu['requests_per_second']):,.0f} requests per second at 4 CPUs to "
+        f"{float(eight_cpu['requests_per_second']):,.0f} at 8 and "
+        f"{float(sixteen_cpu['requests_per_second']):,.0f} at 16. "
+        f"P95 latency stayed between {duration_label(min(latencies))} and {duration_label(max(latencies))}. "
+        f"For that graph, median peak JVM heap usage ranged from {heap_gib(min(heap_peaks))} to "
+        f"{heap_gib(max(heap_peaks))} GiB across all tested CPU counts.",
     ])
 
 
@@ -301,14 +326,17 @@ def engine_results(rows):
       <h2 id="results">Results</h2>
       <p>Each run uses {int(row['virtual_threads']):,} virtual threads. The benchmark uses a simulated solver.
         For each request, it just waits {int(row['solver_delay_ms'])} ms and returns an empty result without computing any matches.
-        Each row measures {int(row['requests']):,} requests after {int(row['warmup_requests']):,} warm-up requests.
+        For each graph size and CPU count, run the benchmark three times and report the median of each
+        metric. Each run measures {int(row['requests']):,} requests after {int(row['warmup_requests']):,} warm-up requests.
         Request latency includes the solver wait. To calculate P95 excluding the solver wait, subtract the time
         spent waiting from each request before calculating the percentile.
         The charts use the same scales across graph sizes.</p>
       <p>Heap after graph load is total JVM heap used after loading the graph and running garbage
         collection. Peak sampled heap is the highest total JVM heap use recorded while processing
         requests, with samples taken every 10 ms. Both measurements include the loaded graph.</p>
-      <p>{environment(row, include_processors=False)}</p>
+      <p>{escape(row['cpu_model'])} with {int(row['logical_cpus'])} logical CPUs.
+        The benchmark restricts Java to the indicated number of logical CPUs.
+        {environment(row, include_processors=False)}</p>
 {tabs("Graph size", entries)}
     </section>
 {engine_conclusion(groups)}"""
@@ -328,7 +356,10 @@ def main():
     parser.add_argument("site", type=Path, help="directory containing both benchmark subdirectories")
     parser.add_argument("--algorithms", type=Path, help="copy this algorithm run into the site")
     parser.add_argument("--engine", type=Path, nargs="+", help="merge engine runs into the site")
+    parser.add_argument("--engine-cpu-info", type=Path, help="lscpu output for the engine benchmark host")
     args = parser.parse_args()
+    if args.engine and not args.engine_cpu_info:
+        parser.error("--engine requires --engine-cpu-info")
     if args.algorithms:
         fields, rows = read_csv(args.algorithms)
         if "time_limit_ms" in fields:
@@ -342,8 +373,13 @@ def main():
         fields = loaded[0][0]
         if any(header != fields for header, _ in loaded):
             raise ValueError("Engine run CSV schemas differ")
-        groups = engine_groups([row for _, rows in loaded for row in rows])
-        write_csv(args.site / "engine/results.csv", fields, (row for graph in groups.values() for row in graph))
+        cpu_info = dict(line.split(":", 1) for line in args.engine_cpu_info.read_text().splitlines() if ":" in line)
+        summaries = summarize_engine_runs([row for _, rows in loaded for row in rows])
+        for row in summaries:
+            row.update(cpu_model=cpu_info["Model name"].strip(), logical_cpus=cpu_info["CPU(s)"].strip(), runs=3)
+        groups = engine_groups(summaries)
+        write_csv(args.site / "engine/results.csv", fields + ["cpu_model", "logical_cpus", "runs"],
+                  (row for graph in groups.values() for row in graph))
     if args.algorithms or not args.engine:
         render_page(args.site / "algorithms", algorithm_results)
     if args.engine or not args.algorithms:

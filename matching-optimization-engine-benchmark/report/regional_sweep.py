@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import tempfile
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from html import escape
 from math import ceil
 from pathlib import Path
 
@@ -19,6 +20,7 @@ SUITES = {
     "pairs": ("HOPCROFT_KARP", "HUNGARIAN", "MIN_COST_MAX_FLOW"),
     "mip": ("SCIP", "CP_SAT", "HIGHS"),
 }
+ENVIRONMENT_FIELDS = ("java_version", "os", "architecture", "max_heap_bytes")
 
 
 def positive(value):
@@ -260,6 +262,8 @@ def write_benchmark_csv(path, rows):
         "ready_to_assigned_p99_s", "ready_to_assigned_max_s",
         "urgent_assignments", "routes", "pooled_routes", "route_h", "wall_s",
     )
+    if all(field in rows[0] for field in ENVIRONMENT_FIELDS):
+        fields += ENVIRONMENT_FIELDS
     with path.open("w", encoding="utf-8", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=fields, extrasaction="ignore", lineterminator="\n")
         writer.writeheader()
@@ -340,7 +344,24 @@ def render_fleet(fleet, orders, rows, limits):
       </section>'''
 
 
-def render_benchmark(orders, rows, jobs, download):
+def render_introduction(orders, rows):
+    fleets = sorted({int(row["couriers"]) for row in rows})
+    fleet_sizes = ", ".join(f"{fleet:,}" for fleet in fleets[:-1])
+    fleet_sizes = f"{fleet_sizes} or {fleets[-1]:,}" if fleet_sizes else f"{fleets[-1]:,}"
+    return f'''<p>We simulate {orders:,} delivery orders in Barcelona per run with {fleet_sizes} courier
+      shifts. At each fleet size, all solvers handle the same simulated orders and courier shifts.</p>
+    <p>We compare delivery times, total courier route hours, and time spent in the solver.
+      Some solvers assign one order per route, while others can group up to three orders on a route.</p>'''
+
+
+def render_benchmark(orders, rows, jobs):
+    environment = ""
+    if all(rows[0].get(field) for field in ENVIRONMENT_FIELDS):
+        java_version, os, architecture, heap = (rows[0][field] for field in ENVIRONMENT_FIELDS)
+        environment = (
+            f'\n      <p>Java {escape(java_version)}, {escape(os)} {escape(architecture)}, '
+            f'and a {int(heap) / 2**30:g} GiB maximum Java heap.</p>'
+        )
     delivery_summary = ""
     if all(int(row["delivered"]) == orders for row in rows):
         last = max(rows, key=lambda row: row["last_delivery"])
@@ -384,14 +405,11 @@ def render_benchmark(orders, rows, jobs, download):
             f'{chart_label(float(cp_sat["solver_s"]), "s")} in solver calls.\n'
             '        '
         )
-    return f'''<section id="barcelona-benchmark" aria-labelledby="barcelona-benchmark-title">
-      <h2 id="barcelona-benchmark-title">Barcelona · {orders:,} orders</h2>{delivery_summary}
-      <p>At each fleet size, all solvers handled the same simulated orders and courier shifts.
-        The replay shows those same runs, including deliveries after midnight.</p>
+    return f'''<section id="barcelona-benchmark" aria-labelledby="results">
+      <h2 id="results">Results</h2>{delivery_summary}
       <p>Solvers that minimize route cost add a penalty for each second a delivery exceeds 45 minutes
         from placement. Total solver time adds up the time spent comparing cell groupings and choosing
-        assignments, including calls that run in parallel.{timing}</p>
-      <p><a href="{download}" download>Download benchmark results (CSV)</a></p>
+        assignments, including calls that run in parallel.{timing}</p>{environment}
       <div class="fleet-tabs" role="tablist" aria-label="Fleet size" hidden>{tabs}</div>
       {panels}
     </section>
@@ -486,7 +504,9 @@ def write_report(root, orders, fleets, results, jobs, recordings):
 <body>
   <main class="container benchmark-results">
     <h1 class="page-title">Barcelona matching benchmark</h1>
-    {render_benchmark(orders, rows, jobs, "results.csv")}
+    {render_introduction(orders, rows)}
+    <p><a href="results.csv" download>Download benchmark results (CSV)</a></p>
+    {render_benchmark(orders, rows, jobs)}
   </main>
 </body>
 </html>

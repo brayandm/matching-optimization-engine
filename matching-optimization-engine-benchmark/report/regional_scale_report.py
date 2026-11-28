@@ -783,7 +783,7 @@ def render_published_fleet():
 
 
 def refresh_example(directory, results, recordings):
-    from regional_sweep import render_benchmark, replay_metrics, write_benchmark_csv
+    from regional_sweep import render_benchmark, render_introduction, replay_metrics, write_benchmark_csv
 
     filename = "example-benchmark.csv"
     index = directory / "index.html"
@@ -796,7 +796,15 @@ def refresh_example(directory, results, recordings):
         raise ValueError(f"Missing Barcelona benchmark results markers in {index}")
     with results.open(encoding="utf-8", newline="") as source:
         rows = [replay_metrics(row, recordings) for row in csv.DictReader(source)]
-    example = render_benchmark(int(rows[0]["orders"]), rows, 1, filename)
+    orders = int(rows[0]["orders"])
+    intro_start = "    <!-- Barcelona benchmark introduction -->\n"
+    intro_end = "    <!-- End Barcelona benchmark introduction -->"
+    heading, _, intro = before.partition(intro_start)
+    _, _, navigation = intro.partition(intro_end)
+    if not navigation:
+        raise ValueError(f"Missing Barcelona benchmark introduction markers in {index}")
+    before = f"{heading}{intro_start}    {render_introduction(orders, rows)}\n{intro_end}{navigation}"
+    example = render_benchmark(orders, rows, 1)
     csv_path = directory / filename
     write_benchmark_csv(csv_path, rows)
     digest = sha256(csv_path.read_bytes()).hexdigest()

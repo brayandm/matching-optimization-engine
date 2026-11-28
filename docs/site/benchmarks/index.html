@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="benchmark-data-sha256" content="0d9194b1f815cac8b0ea70a5449ea4ec840ce5c6697fc92c3089d7d3bec181f9">
+  <meta name="benchmark-data-sha256" content="9a6d7a3d9180f5817bbe2a40486acc4fd581f19c9a4e7e8153324eb321b8850d">
   <title>Delivery Benchmarks · Matching Optimization Engine</title>
   <link rel="stylesheet" href="../style.css">
   <link rel="stylesheet" href="../site-nav.css">
@@ -12,23 +12,28 @@
   <header class="product-header" data-site-page="benchmarks"><div class="product-header__inner"><a class="product-header__brand" href="../">Matching Optimization Engine</a><nav class="product-header__menu" aria-label="Documentation"><a href="../">Home</a><a href="../benchmarks/algorithms/">Algorithm Benchmarks</a><a href="../benchmarks/engine/">Engine Benchmarks</a><a href="../benchmarks/replay/model.html">Delivery Model</a><a href="../benchmarks/" aria-current="page">Delivery Benchmarks</a><a href="../benchmarks/replay/">Delivery Simulation</a><a href="../api/">Java API</a><a href="https://github.com/brayandm/matching-optimization-engine">GitHub</a></nav></div></header>
   <main class="container benchmark-results">
     <h1 class="page-title">Delivery Benchmarks</h1>
-    <p>Explore the routes and timings from the current Barcelona runs in the <a href="replay/">delivery simulation</a>.</p>
+    <!-- Barcelona benchmark introduction -->
+    <p>We simulate 12,000 delivery orders in Barcelona per run with 600, 700 or 800 courier
+      shifts. At each fleet size, all solvers handle the same simulated orders and courier shifts.</p>
+    <p>We compare delivery times, total courier route hours, and time spent in the solver.
+      Some solvers assign one order per route, while others can group up to three orders on a route.</p>
+    <!-- End Barcelona benchmark introduction -->
+    <p>The <a href="replay/">delivery simulation</a> replays the routes and timings from these runs.</p>
+    <p><a href="example-benchmark.csv" download>Download benchmark results (CSV)</a></p>
     <nav class="study-links" aria-label="Benchmark sections">
-      <a href="#barcelona-benchmark">Results</a>
+      <a href="#results">Results</a>
       <a href="#benchmark-conclusion">Conclusion</a>
       <a href="#reproduce">Reproduce the benchmark</a>
     </nav>
     <!-- Barcelona benchmark results -->
-    <section id="barcelona-benchmark" aria-labelledby="barcelona-benchmark-title">
-      <h2 id="barcelona-benchmark-title">Barcelona · 12,000 orders</h2>
+    <section id="barcelona-benchmark" aria-labelledby="results">
+      <h2 id="results">Results</h2>
       <p>Every solver delivered all 12,000 orders at each fleet size before 03:00.
         The last delivery was at 00:31:02 the following day.</p>
-      <p>At each fleet size, all solvers handled the same simulated orders and courier shifts.
-        The replay shows those same runs, including deliveries after midnight.</p>
       <p>Solvers that minimize route cost add a penalty for each second a delivery exceeds 45 minutes
         from placement. Total solver time adds up the time spent comparing cell groupings and choosing
         assignments, including calls that run in parallel.</p>
-      <p><a href="example-benchmark.csv" download>Download benchmark results (CSV)</a></p>
+      <p>Java 21.0.13.1+2-LTS, Linux amd64, and a 3 GiB maximum Java heap.</p>
       <div class="fleet-tabs" role="tablist" aria-label="Fleet size" hidden><button type="button" role="tab" id="tab-800" aria-controls="fleet-800">800 shifts</button><button type="button" role="tab" id="tab-700" aria-controls="fleet-700">700 shifts</button><button type="button" role="tab" id="tab-600" aria-controls="fleet-600">600 shifts</button></div>
       <section id="fleet-800" aria-labelledby="fleet-800-title">
         <h3 id="fleet-800-title">800 courier shifts</h3>

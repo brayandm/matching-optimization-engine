@@ -20,9 +20,10 @@
     <p>Every node has capacity one, every edge has zero cost, and the objective is to match
       as many pairs as possible. Each timed call includes the solver adapter's own
       model construction and optimization. Graph generation and engine work are outside the timed call.</p>
-    <p><a href="results.csv" download="algorithms-benchmark-results.csv">Download algorithm benchmark results (CSV)</a></p>
+    <p><a href="results.csv" download="algorithms-benchmark-results.csv">Download benchmark results (CSV)</a></p>
     <nav class="study-links" aria-label="Benchmark sections">
       <a href="#results">Results</a>
+      <a href="#benchmark-conclusion">Conclusion</a>
       <a href="#reproduce">Reproduce the benchmark</a>
     </nav>
 
@@ -32,7 +33,8 @@
       <p>Each workload has 8 measured solves. Before timing, run 10 warm-up solves for
         graphs with 128 or 512 nodes and 2 for graphs with 2,048 nodes.
         With 8 samples, P95 and P99 both show the slowest measured solve.
-        The charts share a scale within each solver tab. Java 21.0.13.1+2-LTS, Linux amd64, 8 logical processors, and a 2 GiB maximum Java heap.</p>
+        The charts share a scale within each solver tab.</p>
+      <p>Java 21.0.13.1+2-LTS, Linux amd64, 8 logical processors, and a 2 GiB maximum Java heap.</p>
       <div class="benchmark-tabs" role="tablist" aria-label="Solver" hidden>
         <button type="button" role="tab" id="tab-hopcroft-karp" aria-controls="hopcroft-karp">Hopcroft–Karp</button>
         <button type="button" role="tab" id="tab-min-cost-max-flow" aria-controls="min-cost-max-flow">Min-cost max-flow</button>
@@ -443,6 +445,11 @@
         </table>
       </div>
       </section>
+    </section>
+    <section class="benchmark-conclusion" id="benchmark-conclusion" aria-labelledby="benchmark-conclusion-title">
+      <h2 id="benchmark-conclusion-title">Overall benchmark conclusion</h2>
+      <p>Hopcroft–Karp had the lowest median solve time in 12 of 12 workloads. Its largest winning workload had 2,048 nodes and 16,384 edges, with a median of 3.71 ms.</p>
+      <p>These workloads measure maximum matching coverage with zero edge costs. Cost optimization and grouped routes require workloads that exercise those features.</p>
     </section>
     <!-- End results -->
 

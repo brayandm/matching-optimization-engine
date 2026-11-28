@@ -10,7 +10,8 @@ import java.util.Locale;
 final class BarcelonaExample {
   static final int ORDERS = 12_000;
   static final String FLEETS = "800,700,600";
-  private static final String HEADER = "solver,orders,couriers,assigned,pending,solver_s";
+  private static final String HEADER =
+      "solver,orders,couriers,assigned,pending,solver_s,java_version,os,architecture,max_heap_bytes";
 
   public static void main(String[] args) throws Exception {
     if (args.length < 3 || args.length > 6 || !args[0].equals("benchmark")) {
@@ -26,6 +27,14 @@ final class BarcelonaExample {
 
     int totalRuns = fleets.length * solvers.length;
     int run = 0;
+    var environment =
+        String.format(
+            Locale.ROOT,
+            "%s,%s,%s,%d",
+            Runtime.version(),
+            System.getProperty("os.name"),
+            System.getProperty("os.arch"),
+            Runtime.getRuntime().maxMemory());
     System.out.printf("Barcelona benchmark · %d runs%n", totalRuns);
     try (var csv = Files.newBufferedWriter(output)) {
       csv.write(HEADER);
@@ -44,13 +53,14 @@ final class BarcelonaExample {
           String row =
               String.format(
                   Locale.ROOT,
-                  "%s,%d,%d,%d,%d,%.6f",
+                  "%s,%d,%d,%d,%d,%.6f,%s",
                   solver,
                   orders,
                   couriers,
                   recording.acceptedOrders(),
                   recording.pendingOrders(),
-                  recording.solverSeconds());
+                  recording.solverSeconds(),
+                  environment);
           csv.write(row);
           csv.newLine();
           csv.flush();

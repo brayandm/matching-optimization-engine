@@ -2,7 +2,7 @@
 
 import argparse
 import csv
-from collections import defaultdict
+from collections import Counter, defaultdict
 from decimal import Decimal, ROUND_DOWN
 from html import escape
 from pathlib import Path
@@ -113,6 +113,39 @@ def environment(row, include_processors=True):
     )
 
 
+def conclusion(paragraphs):
+    body = "\n".join(f"      <p>{paragraph}</p>" for paragraph in paragraphs)
+    return f"""    <section class="benchmark-conclusion" id="benchmark-conclusion" aria-labelledby="benchmark-conclusion-title">
+      <h2 id="benchmark-conclusion-title">Overall benchmark conclusion</h2>
+{body}
+    </section>"""
+
+
+def algorithm_conclusion(rows):
+    cases = defaultdict(list)
+    for row in rows:
+        if row["status"] == "complete":
+            cases[(int(row["left_nodes"]), int(row["edges"]))].append(row)
+    paragraphs = []
+    if cases:
+        fastest = [min(case, key=lambda row: Decimal(row["p50_ms"])) for case in cases.values()]
+        solver, wins = Counter(row["algorithm"] for row in fastest).most_common(1)[0]
+        row = max(
+            (row for row in fastest if row["algorithm"] == solver),
+            key=lambda row: (int(row["left_nodes"]), int(row["edges"])),
+        )
+        paragraphs.append(
+            f"{ALGORITHMS[solver]} had the lowest median solve time in {wins} of {len(cases)} workloads. "
+            f"Its largest winning workload had {int(row['left_nodes']) + int(row['right_nodes']):,} nodes "
+            f"and {int(row['edges']):,} edges, with a median of {duration_label(row['p50_ms'])}."
+        )
+    paragraphs.append(
+        "These workloads measure maximum matching coverage with zero edge costs. "
+        "Cost optimization and grouped routes require workloads that exercise those features."
+    )
+    return conclusion(paragraphs)
+
+
 def algorithm_results(rows):
     groups = defaultdict(list)
     for row in rows:
@@ -162,9 +195,11 @@ def algorithm_results(rows):
       <p>Each workload has {row['solves']} measured solves. Before timing, run {row['warmup_solves']} warm-up solves for
         graphs with 128 or 512 nodes and {largest['warmup_solves']} for graphs with 2,048 nodes.
         With {row['solves']} samples, P95 and P99 both show the slowest measured solve.
-        The charts share a scale within each solver tab. {environment(row)}</p>
+        The charts share a scale within each solver tab.</p>
+      <p>{environment(row)}</p>
 {tabs("Solver", entries)}
-    </section>"""
+    </section>
+{algorithm_conclusion(rows)}"""
 
 
 def engine_groups(rows):
@@ -188,6 +223,31 @@ def engine_groups(rows):
     return dict(sorted(groups.items()))
 
 
+def heap_gib(byte_count):
+    return f"{int(byte_count) / 2**30:.3g}"
+
+
+def engine_conclusion(groups):
+    speedups = [float(graph[-1]["requests_per_second"]) / float(graph[0]["requests_per_second"])
+                for graph in groups.values()]
+    largest = groups[max(groups)]
+    first, last = largest[0], largest[-1]
+    peak = max((row for graph in groups.values() for row in graph),
+               key=lambda row: int(row["heap_peak_sampled_bytes"]))
+    peak_cpus = int(peak["available_processors"])
+    peak_cpu_label = "CPU" if peak_cpus == 1 else "CPUs"
+    return conclusion([
+        f"With the simulated {first['solver_delay_ms']} ms solver, throughput at 4 CPUs was "
+        f"{min(speedups):.2f}× to {max(speedups):.2f}× the throughput at 1 CPU across the three graph sizes. "
+        f"At {int(first['nodes']):,} nodes, throughput rose from {float(first['requests_per_second']):,.0f} "
+        f"to {float(last['requests_per_second']):,.0f} requests per second.",
+        f"At 4 CPUs, the JVM used {heap_gib(last['heap_used_after_gc_bytes'])} GiB of heap "
+        f"after loading that graph and running garbage collection. Across all runs, the highest sampled "
+        f"heap usage was {heap_gib(peak['heap_peak_sampled_bytes'])} GiB with {int(peak['nodes']):,} nodes "
+        f"and {peak_cpus} {peak_cpu_label}.",
+    ])
+
+
 def engine_results(rows):
     groups = engine_groups(rows)
     throughput_scale = max(float(r["requests_per_second"]) for r in rows)
@@ -199,8 +259,7 @@ def engine_results(rows):
         key = f"graph-{nodes}"
         load = (
             f"        <p>{int(row['graph_candidates']):,} candidate pairs. With 1 CPU, the graph loaded in "
-            f"{duration_label(Decimal(row['graph_load_seconds']).scaleb(3))} and used "
-            f"{int(row['heap_used_after_gc_bytes']) / 2**30:.3f} GiB of heap after garbage collection.</p>"
+            f"{duration_label(Decimal(row['graph_load_seconds']).scaleb(3))}.</p>"
         )
         figures = []
         for title, field, scale, format_value, scale_label, kind in (
@@ -220,7 +279,8 @@ def engine_results(rows):
             f"Request and heap measurements for {nodes:,} nodes",
             f"results-{key}",
             ("CPUs", "Requests/s", "Speedup vs. 1 CPU", "P50", "P95", "P99",
-             "P95 excluding solver wait", "Median candidate pairs per request", "Peak heap (GiB)"),
+             "P95 excluding solver wait", "Median candidate pairs per request",
+             "Heap after graph load (GiB)", "Peak sampled heap (GiB)"),
             [
                 (r["available_processors"],
                  f"{float(r['requests_per_second']):,.0f}",
@@ -228,7 +288,8 @@ def engine_results(rows):
                  *(duration_label(r[metric]) for metric in ("p50_ms", "p95_ms", "p99_ms")),
                  duration_label(r["engine_p95_ms"]),
                  f"{int(r['candidates_per_request_p50']):,}",
-                 f"{int(r['heap_peak_sampled_bytes']) / 2**30:.3f}")
+                 heap_gib(r["heap_used_after_gc_bytes"]),
+                 heap_gib(r["heap_peak_sampled_bytes"]))
                 for r in graph
             ],
         )
@@ -242,11 +303,15 @@ def engine_results(rows):
         For each request, it just waits {int(row['solver_delay_ms'])} ms and returns an empty result without computing any matches.
         Each row measures {int(row['requests']):,} requests after {int(row['warmup_requests']):,} warm-up requests.
         Request latency includes the solver wait. To calculate P95 excluding the solver wait, subtract the time
-        spent waiting from each request before calculating the percentile. Peak heap is sampled every 10 ms
-        and includes the loaded graph. The charts use the same scales across graph sizes.</p>
+        spent waiting from each request before calculating the percentile.
+        The charts use the same scales across graph sizes.</p>
+      <p>Heap after graph load is total JVM heap used after loading the graph and running garbage
+        collection. Peak sampled heap is the highest total JVM heap use recorded while processing
+        requests, with samples taken every 10 ms. Both measurements include the loaded graph.</p>
       <p>{environment(row, include_processors=False)}</p>
 {tabs("Graph size", entries)}
-    </section>"""
+    </section>
+{engine_conclusion(groups)}"""
 
 
 def render_page(directory, renderer):

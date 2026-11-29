@@ -369,8 +369,13 @@
         this as a mixed-integer programming (MIP) problem. CP-SAT solves the same selection problem
         using constraint programming and SAT techniques.</p>
       <p>CP-SAT is the recommended choice for grouped routes at this scale because of its solver speed.
-        With 600 shifts, CP-SAT used about 2,939 courier hours and spent ~3 min 42 s in solver calls.
-        Larger matching problems may take longer to solve.</p>
+        With 600 shifts, CP-SAT used about 2,939 courier hours and spent ~3 min 42 s in solver calls.</p>
+      <p>With more candidate routes per dispatch group, CP-SAT may take longer and solver rankings can
+        change. In the separate grouped algorithm benchmark with 128 nodes and 512
+        candidates, HiGHS reached the same optimum with a median of 4.52 s, compared with 4.67 s for
+        CP-SAT. If dispatch groups grow substantially, compare CP-SAT, HiGHS, and SCIP on representative
+        delivery workloads using the same time budget. Measure dispatch latency and the quality of
+        the assignments each solver returns.</p>
       <p>These results come from simulated orders and routes. Before using this approach in production,
         validate it with real order and courier data, actual road distances, estimated travel times checked
         against observed trips, and restaurant preparation times.</p>

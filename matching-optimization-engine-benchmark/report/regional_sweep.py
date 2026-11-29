@@ -400,10 +400,9 @@ def render_benchmark(orders, rows, jobs):
     solver_summary = ""
     if cp_sat is not None:
         solver_summary = (
-            'CP-SAT is the recommended choice for grouped routes at this scale because of its solver speed.\n'
+            '\n      <p>CP-SAT is the recommended choice for grouped routes at this scale because of its solver speed.\n'
             f'        With {smallest_fleet:,} shifts, CP-SAT used about {cp_sat["route_h"]:,.0f} courier hours and spent '
-            f'{chart_label(float(cp_sat["solver_s"]), "s")} in solver calls.\n'
-            '        '
+            f'{chart_label(float(cp_sat["solver_s"]), "s")} in solver calls.</p>'
         )
     return f'''<section id="barcelona-benchmark" aria-labelledby="results">
       <h2 id="results">Results</h2>{delivery_summary}
@@ -421,8 +420,13 @@ def render_benchmark(orders, rows, jobs):
       <p>Route selection uses a yes-or-no decision for each candidate route. Linear constraints ensure
         that each courier and each order appears on at most one selected route. SCIP and HiGHS solve
         this as a mixed-integer programming (MIP) problem. CP-SAT solves the same selection problem
-        using constraint programming and SAT techniques.</p>
-      <p>{solver_summary}Larger matching problems may take longer to solve.</p>
+        using constraint programming and SAT techniques.</p>{solver_summary}
+      <p>With more candidate routes per dispatch group, CP-SAT may take longer and solver rankings can
+        change. In the separate grouped algorithm benchmark with 128 nodes and 512
+        candidates, HiGHS reached the same optimum with a median of 4.52 s, compared with 4.67 s for
+        CP-SAT. If dispatch groups grow substantially, compare CP-SAT, HiGHS, and SCIP on representative
+        delivery workloads using the same time budget. Measure dispatch latency and the quality of
+        the assignments each solver returns.</p>
       <p>These results come from simulated orders and routes. Before using this approach in production,
         validate it with real order and courier data, actual road distances, estimated travel times checked
         against observed trips, and restaurant preparation times.</p>

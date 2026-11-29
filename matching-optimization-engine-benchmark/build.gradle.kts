@@ -226,3 +226,14 @@ tasks.register<JavaExec>("algorithmBenchmark") {
     args(layout.buildDirectory.file("reports/algorithm-benchmark/results.csv").get().asFile.absolutePath)
     maxHeapSize = "2g"
 }
+
+tasks.register<JavaExec>("groupedMatchingBenchmark") {
+    group = "verification"
+    description = "Benchmarks SCIP, CP-SAT, and HiGHS on seeded grouped matching problems."
+    dependsOn(tasks.classes)
+    javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass.set("io.github.brayandm.matching.benchmark.GroupedMatchingBenchmark")
+    args(layout.buildDirectory.file("reports/algorithm-benchmark/grouped-results.csv").get().asFile.absolutePath)
+    maxHeapSize = "2g"
+}

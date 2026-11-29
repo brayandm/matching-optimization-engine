@@ -12,18 +12,30 @@
   <header class="product-header" data-site-page="algorithms"><div class="product-header__inner"><a class="product-header__brand" href="../../">Matching Optimization Engine</a><nav class="product-header__menu" aria-label="Documentation"><a href="../../">Home</a><a href="../../benchmarks/algorithms/" aria-current="page">Algorithm Benchmarks</a><a href="../../benchmarks/engine/">Engine Benchmarks</a><a href="../../benchmarks/replay/model.html">Delivery Model</a><a href="../../benchmarks/">Delivery Benchmarks</a><a href="../../benchmarks/replay/">Delivery Simulation</a><a href="../../api/">Java API</a><a href="https://github.com/brayandm/matching-optimization-engine">GitHub</a></nav></div></header>
   <main class="container benchmark-results">
     <h1 class="page-title">Algorithm Benchmarks</h1>
-    <p>Each of the six bundled solvers runs directly on the same twelve synthetic bipartite graphs,
-      with 128, 512, or 2,048 total nodes split evenly between the two sides. At each size,
-      the first graph has as many edges as nodes. The next three graphs double that edge count
-      each time. Each left node connects to the right node with the same ID, plus other distinct
-      right nodes sampled uniformly with seed 0.</p>
-    <p>Every node has capacity one, every edge has zero cost, and the objective is to match
-      as many pairs as possible. Each timed call includes the solver adapter's own
-      model construction and optimization. Graph generation and engine work are outside the timed call.</p>
-    <p><a href="results.csv" download="algorithms-benchmark-results.csv">Download benchmark results (CSV)</a></p>
+    <p><strong>Pair matching.</strong> All six solvers match as many pairs as possible on 12 synthetic graphs
+      with 128, 512, or 2,048 nodes. At each size, the four graphs have 1, 2, 4, or 8 edges per total node.
+      The generator connects each left node to the right node with the same ID, then samples additional
+      distinct neighbors at random. Each node can be matched once and every edge has zero cost.</p>
+    <p><strong>Grouped matching.</strong> SCIP, CP-SAT, and HiGHS solve eight synthetic problems with 16 to 128
+      nodes and 32 to 512 candidates. SCIP and HiGHS use mixed-integer programming (MIP).
+      CP-SAT uses constraint programming and SAT techniques to solve the same assignment problem.
+      The generator pairs nodes with the same ID to make the
+      minimum requirements feasible, then samples distinct candidates with one or two nodes on each side.
+      Each use consumes capacity from every node in the candidate. The solvers first maximize the number
+      of left-side participations, counting repeat uses, then minimize costs with a one-time priority
+      discount per matched node.</p>
+    <p>In the grouped problems, node capacities range from 1 to 3, some nodes require at least
+      1 or 2 uses, and priorities range from 0 to 10. Each candidate has its own limit of 1 to 3
+      uses and a cost between −20 and 50 per use.</p>
+    <p>Both benchmarks split nodes evenly between the two sides and generate workloads with seed 0.
+      They time model construction and optimization in the solver adapter.
+      Graph generation and engine work are outside the timed call.</p>
+    <p><a href="results.csv" download="algorithms-benchmark-results.csv">Download pair matching results (CSV)</a><br>
+      <a href="grouped-results.csv" download="grouped-matching-results.csv">Download grouped matching results (CSV)</a></p>
     <nav class="page-contents" aria-labelledby="page-contents-label">
       <span class="page-contents__label" id="page-contents-label">On this page</span>
-      <a href="#results">Results</a>
+      <a href="#pair-matching">Pair matching</a>
+      <a href="#grouped-matching">Grouped matching</a>
       <a href="#benchmark-conclusion">Conclusion</a>
       <a href="#reproduce">Reproduce the benchmark</a>
     </nav>
@@ -31,9 +43,10 @@
     <!-- Results -->
     <section aria-labelledby="results">
       <h2 id="results">Results</h2>
-      <p>Each workload has 8 measured solves. Before timing, run 10 warm-up solves for
-        graphs with 128 or 512 nodes and 2 for graphs with 2,048 nodes.
-        With 8 samples, P95 and P99 both show the slowest measured solve.
+      <section aria-labelledby="pair-matching">
+      <h3 id="pair-matching">Pair matching</h3>
+      <p>Each workload has 8 measured solves per solver after 10 warm-up solves,
+        or 2 for graphs with 2,048 nodes. P95 and P99 both show the slowest measured solve.
         The charts share a scale within each solver tab.</p>
       <p>Java 21.0.13.1+2-LTS, Linux amd64, 8 logical processors, and a 2 GiB maximum Java heap.</p>
       <div class="benchmark-tabs" role="tablist" aria-label="Solver" hidden>
@@ -45,10 +58,10 @@
         <button type="button" role="tab" id="tab-highs" aria-controls="highs">HiGHS</button>
       </div>
       <section id="hopcroft-karp">
-        <h3>Hopcroft–Karp</h3>
+        <h4>Hopcroft–Karp</h4>
       <div class="benchmark-charts">
         <figure class="benchmark-chart chart-latency">
-          <figcaption><h4>128 nodes · solve time</h4></figcaption>
+          <figcaption><h5>128 nodes · solve time</h5></figcaption>
           <ul class="chart-rows">
             <li><span>128 edges · P50</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 5.74%"></span></span><strong>410 µs</strong></li>
             <li><span>128 edges · P95</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 6.30%"></span></span><strong>450 µs</strong></li>
@@ -62,7 +75,7 @@
           <div class="chart-axis" aria-hidden="true"><span>0</span><span>7.15 ms</span></div>
         </figure>
         <figure class="benchmark-chart chart-latency">
-          <figcaption><h4>512 nodes · solve time</h4></figcaption>
+          <figcaption><h5>512 nodes · solve time</h5></figcaption>
           <ul class="chart-rows">
             <li><span>512 edges · P50</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 9.75%"></span></span><strong>697 µs</strong></li>
             <li><span>512 edges · P95</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 11.62%"></span></span><strong>831 µs</strong></li>
@@ -76,7 +89,7 @@
           <div class="chart-axis" aria-hidden="true"><span>0</span><span>7.15 ms</span></div>
         </figure>
         <figure class="benchmark-chart chart-latency">
-          <figcaption><h4>2,048 nodes · solve time</h4></figcaption>
+          <figcaption><h5>2,048 nodes · solve time</h5></figcaption>
           <ul class="chart-rows">
             <li><span>2,048 edges · P50</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 23.08%"></span></span><strong>1.65 ms</strong></li>
             <li><span>2,048 edges · P95</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 25.15%"></span></span><strong>1.79 ms</strong></li>
@@ -112,10 +125,10 @@
       </div>
       </section>
       <section id="min-cost-max-flow">
-        <h3>Min-cost max-flow</h3>
+        <h4>Min-cost max-flow</h4>
       <div class="benchmark-charts">
         <figure class="benchmark-chart chart-latency">
-          <figcaption><h4>128 nodes · solve time</h4></figcaption>
+          <figcaption><h5>128 nodes · solve time</h5></figcaption>
           <ul class="chart-rows">
             <li><span>128 edges · P50</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 0.22%"></span></span><strong>2.86 ms</strong></li>
             <li><span>128 edges · P95</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 0.73%"></span></span><strong>9.64 ms</strong></li>
@@ -129,7 +142,7 @@
           <div class="chart-axis" aria-hidden="true"><span>0</span><span>1.32 s</span></div>
         </figure>
         <figure class="benchmark-chart chart-latency">
-          <figcaption><h4>512 nodes · solve time</h4></figcaption>
+          <figcaption><h5>512 nodes · solve time</h5></figcaption>
           <ul class="chart-rows">
             <li><span>512 edges · P50</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 1.99%"></span></span><strong>26.3 ms</strong></li>
             <li><span>512 edges · P95</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 2.06%"></span></span><strong>27.2 ms</strong></li>
@@ -143,7 +156,7 @@
           <div class="chart-axis" aria-hidden="true"><span>0</span><span>1.32 s</span></div>
         </figure>
         <figure class="benchmark-chart chart-latency">
-          <figcaption><h4>2,048 nodes · solve time</h4></figcaption>
+          <figcaption><h5>2,048 nodes · solve time</h5></figcaption>
           <ul class="chart-rows">
             <li><span>2,048 edges · P50</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 31.65%"></span></span><strong>419 ms</strong></li>
             <li><span>2,048 edges · P95</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 33.71%"></span></span><strong>446 ms</strong></li>
@@ -179,10 +192,10 @@
       </div>
       </section>
       <section id="hungarian">
-        <h3>Hungarian</h3>
+        <h4>Hungarian</h4>
       <div class="benchmark-charts">
         <figure class="benchmark-chart chart-latency">
-          <figcaption><h4>128 nodes · solve time</h4></figcaption>
+          <figcaption><h5>128 nodes · solve time</h5></figcaption>
           <ul class="chart-rows">
             <li><span>128 edges · P50</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 0.00%"></span></span><strong>1.17 ms</strong></li>
             <li><span>128 edges · P95</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 0.00%"></span></span><strong>1.2 ms</strong></li>
@@ -196,7 +209,7 @@
           <div class="chart-axis" aria-hidden="true"><span>0</span><span>40.9 s</span></div>
         </figure>
         <figure class="benchmark-chart chart-latency">
-          <figcaption><h4>512 nodes · solve time</h4></figcaption>
+          <figcaption><h5>512 nodes · solve time</h5></figcaption>
           <ul class="chart-rows">
             <li><span>512 edges · P50</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 0.06%"></span></span><strong>26.2 ms</strong></li>
             <li><span>512 edges · P95</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 0.06%"></span></span><strong>26.3 ms</strong></li>
@@ -210,7 +223,7 @@
           <div class="chart-axis" aria-hidden="true"><span>0</span><span>40.9 s</span></div>
         </figure>
         <figure class="benchmark-chart chart-latency">
-          <figcaption><h4>2,048 nodes · solve time</h4></figcaption>
+          <figcaption><h5>2,048 nodes · solve time</h5></figcaption>
           <ul class="chart-rows">
             <li><span>2,048 edges · P50</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 1.03%"></span></span><strong>423 ms</strong></li>
             <li><span>2,048 edges · P95</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 1.08%"></span></span><strong>439 ms</strong></li>
@@ -246,10 +259,10 @@
       </div>
       </section>
       <section id="scip">
-        <h3>SCIP</h3>
+        <h4>SCIP</h4>
       <div class="benchmark-charts">
         <figure class="benchmark-chart chart-latency">
-          <figcaption><h4>128 nodes · solve time</h4></figcaption>
+          <figcaption><h5>128 nodes · solve time</h5></figcaption>
           <ul class="chart-rows">
             <li><span>128 edges · P50</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 0.46%"></span></span><strong>6.33 ms</strong></li>
             <li><span>128 edges · P95</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 0.49%"></span></span><strong>6.69 ms</strong></li>
@@ -263,7 +276,7 @@
           <div class="chart-axis" aria-hidden="true"><span>0</span><span>1.36 s</span></div>
         </figure>
         <figure class="benchmark-chart chart-latency">
-          <figcaption><h4>512 nodes · solve time</h4></figcaption>
+          <figcaption><h5>512 nodes · solve time</h5></figcaption>
           <ul class="chart-rows">
             <li><span>512 edges · P50</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 0.85%"></span></span><strong>11.6 ms</strong></li>
             <li><span>512 edges · P95</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 0.86%"></span></span><strong>11.7 ms</strong></li>
@@ -277,7 +290,7 @@
           <div class="chart-axis" aria-hidden="true"><span>0</span><span>1.36 s</span></div>
         </figure>
         <figure class="benchmark-chart chart-latency">
-          <figcaption><h4>2,048 nodes · solve time</h4></figcaption>
+          <figcaption><h5>2,048 nodes · solve time</h5></figcaption>
           <ul class="chart-rows">
             <li><span>2,048 edges · P50</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 3.13%"></span></span><strong>42.7 ms</strong></li>
             <li><span>2,048 edges · P95</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 3.17%"></span></span><strong>43.3 ms</strong></li>
@@ -313,10 +326,10 @@
       </div>
       </section>
       <section id="cp-sat">
-        <h3>CP-SAT</h3>
+        <h4>CP-SAT</h4>
       <div class="benchmark-charts">
         <figure class="benchmark-chart chart-latency">
-          <figcaption><h4>128 nodes · solve time</h4></figcaption>
+          <figcaption><h5>128 nodes · solve time</h5></figcaption>
           <ul class="chart-rows">
             <li><span>128 edges · P50</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 0.00%"></span></span><strong>2.6 ms</strong></li>
             <li><span>128 edges · P95</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 0.00%"></span></span><strong>2.86 ms</strong></li>
@@ -330,7 +343,7 @@
           <div class="chart-axis" aria-hidden="true"><span>0</span><span>7 min 4 s</span></div>
         </figure>
         <figure class="benchmark-chart chart-latency">
-          <figcaption><h4>512 nodes · solve time</h4></figcaption>
+          <figcaption><h5>512 nodes · solve time</h5></figcaption>
           <ul class="chart-rows">
             <li><span>512 edges · P50</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 0.00%"></span></span><strong>6.94 ms</strong></li>
             <li><span>512 edges · P95</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 0.00%"></span></span><strong>7.03 ms</strong></li>
@@ -344,7 +357,7 @@
           <div class="chart-axis" aria-hidden="true"><span>0</span><span>7 min 4 s</span></div>
         </figure>
         <figure class="benchmark-chart chart-latency">
-          <figcaption><h4>2,048 nodes · solve time</h4></figcaption>
+          <figcaption><h5>2,048 nodes · solve time</h5></figcaption>
           <ul class="chart-rows">
             <li><span>2,048 edges · P50</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 0.01%"></span></span><strong>27.6 ms</strong></li>
             <li><span>2,048 edges · P95</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 0.02%"></span></span><strong>72.8 ms</strong></li>
@@ -380,10 +393,10 @@
       </div>
       </section>
       <section id="highs">
-        <h3>HiGHS</h3>
+        <h4>HiGHS</h4>
       <div class="benchmark-charts">
         <figure class="benchmark-chart chart-latency">
-          <figcaption><h4>128 nodes · solve time</h4></figcaption>
+          <figcaption><h5>128 nodes · solve time</h5></figcaption>
           <ul class="chart-rows">
             <li><span>128 edges · P50</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 0.83%"></span></span><strong>9.68 ms</strong></li>
             <li><span>128 edges · P95</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 0.86%"></span></span><strong>10 ms</strong></li>
@@ -397,7 +410,7 @@
           <div class="chart-axis" aria-hidden="true"><span>0</span><span>1.17 s</span></div>
         </figure>
         <figure class="benchmark-chart chart-latency">
-          <figcaption><h4>512 nodes · solve time</h4></figcaption>
+          <figcaption><h5>512 nodes · solve time</h5></figcaption>
           <ul class="chart-rows">
             <li><span>512 edges · P50</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 2.83%"></span></span><strong>33.1 ms</strong></li>
             <li><span>512 edges · P95</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 2.84%"></span></span><strong>33.3 ms</strong></li>
@@ -411,7 +424,7 @@
           <div class="chart-axis" aria-hidden="true"><span>0</span><span>1.17 s</span></div>
         </figure>
         <figure class="benchmark-chart chart-latency">
-          <figcaption><h4>2,048 nodes · solve time</h4></figcaption>
+          <figcaption><h5>2,048 nodes · solve time</h5></figcaption>
           <ul class="chart-rows">
             <li><span>2,048 edges · P50</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 11.29%"></span></span><strong>132 ms</strong></li>
             <li><span>2,048 edges · P95</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 11.65%"></span></span><strong>136 ms</strong></li>
@@ -446,11 +459,199 @@
         </table>
       </div>
       </section>
+      </section>
+      <section aria-labelledby="grouped-matching">
+      <h3 id="grouped-matching">Grouped matching</h3>
+      <p>Each workload has 8 measured solves per solver after 3 warm-up solves.
+        All three solvers proved the same coverage and adjusted cost in every measured solve.
+        Charts for the same node count share a scale across solver tabs.</p>
+      <p>Java 21.0.13.1+2-LTS, Linux amd64, 8 logical processors, and a 2 GiB maximum Java heap.</p>
+      <div class="benchmark-tabs" role="tablist" aria-label="Grouped matching solver" hidden>
+        <button type="button" role="tab" id="tab-grouped-scip" aria-controls="grouped-scip">SCIP</button>
+        <button type="button" role="tab" id="tab-grouped-cp-sat" aria-controls="grouped-cp-sat">CP-SAT</button>
+        <button type="button" role="tab" id="tab-grouped-highs" aria-controls="grouped-highs">HiGHS</button>
+      </div>
+      <section id="grouped-scip">
+        <h4>SCIP</h4>
+      <div class="benchmark-charts">
+        <figure class="benchmark-chart chart-latency">
+          <figcaption><h5>16 nodes · median solve time</h5></figcaption>
+          <ul class="chart-rows">
+            <li><span>32 candidates</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 54.63%"></span></span><strong>11 ms</strong></li>
+            <li><span>64 candidates</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 66.77%"></span></span><strong>13.5 ms</strong></li>
+          </ul>
+          <div class="chart-axis" aria-hidden="true"><span>0</span><span>20.3 ms</span></div>
+        </figure>
+        <figure class="benchmark-chart chart-latency">
+          <figcaption><h5>32 nodes · median solve time</h5></figcaption>
+          <ul class="chart-rows">
+            <li><span>64 candidates</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 47.90%"></span></span><strong>17.9 ms</strong></li>
+            <li><span>128 candidates</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 62.55%"></span></span><strong>23.4 ms</strong></li>
+          </ul>
+          <div class="chart-axis" aria-hidden="true"><span>0</span><span>37.4 ms</span></div>
+        </figure>
+        <figure class="benchmark-chart chart-latency">
+          <figcaption><h5>64 nodes · median solve time</h5></figcaption>
+          <ul class="chart-rows">
+            <li><span>128 candidates</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 30.83%"></span></span><strong>106 ms</strong></li>
+            <li><span>256 candidates</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 42.95%"></span></span><strong>148 ms</strong></li>
+          </ul>
+          <div class="chart-axis" aria-hidden="true"><span>0</span><span>346 ms</span></div>
+        </figure>
+        <figure class="benchmark-chart chart-latency">
+          <figcaption><h5>128 nodes · median solve time</h5></figcaption>
+          <ul class="chart-rows">
+            <li><span>256 candidates</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 0.78%"></span></span><strong>43.9 ms</strong></li>
+            <li><span>512 candidates</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 100.00%"></span></span><strong>5.63 s</strong></li>
+          </ul>
+          <div class="chart-axis" aria-hidden="true"><span>0</span><span>5.63 s</span></div>
+        </figure>
+      </div>
+      <div class="table-scroll" tabindex="0" role="region" aria-labelledby="grouped-solve-times-scip">
+        <table>
+          <caption id="grouped-solve-times-scip">SCIP grouped solve times</caption>
+          <thead><tr><th scope="col">Total nodes</th><th scope="col">Candidates</th><th scope="col">P50</th><th scope="col">Slowest</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">16</th><td>32</td><td>11 ms</td><td>11.6 ms</td></tr>
+            <tr><th scope="row">16</th><td>64</td><td>13.5 ms</td><td>14.6 ms</td></tr>
+            <tr><th scope="row">32</th><td>64</td><td>17.9 ms</td><td>18.1 ms</td></tr>
+            <tr><th scope="row">32</th><td>128</td><td>23.4 ms</td><td>23.6 ms</td></tr>
+            <tr><th scope="row">64</th><td>128</td><td>106 ms</td><td>117 ms</td></tr>
+            <tr><th scope="row">64</th><td>256</td><td>148 ms</td><td>151 ms</td></tr>
+            <tr><th scope="row">128</th><td>256</td><td>43.9 ms</td><td>44 ms</td></tr>
+            <tr><th scope="row">128</th><td>512</td><td>5.63 s</td><td>5.79 s</td></tr>
+          </tbody>
+        </table>
+      </div>
+      </section>
+      <section id="grouped-cp-sat">
+        <h4>CP-SAT</h4>
+      <div class="benchmark-charts">
+        <figure class="benchmark-chart chart-latency">
+          <figcaption><h5>16 nodes · median solve time</h5></figcaption>
+          <ul class="chart-rows">
+            <li><span>32 candidates</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 57.10%"></span></span><strong>11.5 ms</strong></li>
+            <li><span>64 candidates</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 76.87%"></span></span><strong>15.6 ms</strong></li>
+          </ul>
+          <div class="chart-axis" aria-hidden="true"><span>0</span><span>20.3 ms</span></div>
+        </figure>
+        <figure class="benchmark-chart chart-latency">
+          <figcaption><h5>32 nodes · median solve time</h5></figcaption>
+          <ul class="chart-rows">
+            <li><span>64 candidates</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 52.64%"></span></span><strong>19.7 ms</strong></li>
+            <li><span>128 candidates</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 100.00%"></span></span><strong>37.4 ms</strong></li>
+          </ul>
+          <div class="chart-axis" aria-hidden="true"><span>0</span><span>37.4 ms</span></div>
+        </figure>
+        <figure class="benchmark-chart chart-latency">
+          <figcaption><h5>64 nodes · median solve time</h5></figcaption>
+          <ul class="chart-rows">
+            <li><span>128 candidates</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 16.56%"></span></span><strong>57.2 ms</strong></li>
+            <li><span>256 candidates</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 22.49%"></span></span><strong>77.8 ms</strong></li>
+          </ul>
+          <div class="chart-axis" aria-hidden="true"><span>0</span><span>346 ms</span></div>
+        </figure>
+        <figure class="benchmark-chart chart-latency">
+          <figcaption><h5>128 nodes · median solve time</h5></figcaption>
+          <ul class="chart-rows">
+            <li><span>256 candidates</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 1.33%"></span></span><strong>74.9 ms</strong></li>
+            <li><span>512 candidates</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 82.86%"></span></span><strong>4.67 s</strong></li>
+          </ul>
+          <div class="chart-axis" aria-hidden="true"><span>0</span><span>5.63 s</span></div>
+        </figure>
+      </div>
+      <div class="table-scroll" tabindex="0" role="region" aria-labelledby="grouped-solve-times-cp-sat">
+        <table>
+          <caption id="grouped-solve-times-cp-sat">CP-SAT grouped solve times</caption>
+          <thead><tr><th scope="col">Total nodes</th><th scope="col">Candidates</th><th scope="col">P50</th><th scope="col">Slowest</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">16</th><td>32</td><td>11.5 ms</td><td>13.3 ms</td></tr>
+            <tr><th scope="row">16</th><td>64</td><td>15.6 ms</td><td>20.7 ms</td></tr>
+            <tr><th scope="row">32</th><td>64</td><td>19.7 ms</td><td>31.6 ms</td></tr>
+            <tr><th scope="row">32</th><td>128</td><td>37.4 ms</td><td>38.9 ms</td></tr>
+            <tr><th scope="row">64</th><td>128</td><td>57.2 ms</td><td>58.4 ms</td></tr>
+            <tr><th scope="row">64</th><td>256</td><td>77.8 ms</td><td>78.6 ms</td></tr>
+            <tr><th scope="row">128</th><td>256</td><td>74.9 ms</td><td>76.7 ms</td></tr>
+            <tr><th scope="row">128</th><td>512</td><td>4.67 s</td><td>4.74 s</td></tr>
+          </tbody>
+        </table>
+      </div>
+      </section>
+      <section id="grouped-highs">
+        <h4>HiGHS</h4>
+      <div class="benchmark-charts">
+        <figure class="benchmark-chart chart-latency">
+          <figcaption><h5>16 nodes · median solve time</h5></figcaption>
+          <ul class="chart-rows">
+            <li><span>32 candidates</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 79.23%"></span></span><strong>16 ms</strong></li>
+            <li><span>64 candidates</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 100.00%"></span></span><strong>20.3 ms</strong></li>
+          </ul>
+          <div class="chart-axis" aria-hidden="true"><span>0</span><span>20.3 ms</span></div>
+        </figure>
+        <figure class="benchmark-chart chart-latency">
+          <figcaption><h5>32 nodes · median solve time</h5></figcaption>
+          <ul class="chart-rows">
+            <li><span>64 candidates</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 58.74%"></span></span><strong>22 ms</strong></li>
+            <li><span>128 candidates</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 85.11%"></span></span><strong>31.8 ms</strong></li>
+          </ul>
+          <div class="chart-axis" aria-hidden="true"><span>0</span><span>37.4 ms</span></div>
+        </figure>
+        <figure class="benchmark-chart chart-latency">
+          <figcaption><h5>64 nodes · median solve time</h5></figcaption>
+          <ul class="chart-rows">
+            <li><span>128 candidates</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 15.79%"></span></span><strong>54.6 ms</strong></li>
+            <li><span>256 candidates</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 100.00%"></span></span><strong>346 ms</strong></li>
+          </ul>
+          <div class="chart-axis" aria-hidden="true"><span>0</span><span>346 ms</span></div>
+        </figure>
+        <figure class="benchmark-chart chart-latency">
+          <figcaption><h5>128 nodes · median solve time</h5></figcaption>
+          <ul class="chart-rows">
+            <li><span>256 candidates</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 0.79%"></span></span><strong>44.6 ms</strong></li>
+            <li><span>512 candidates</span><span class="chart-track" aria-hidden="true"><span style="--bar-width: 80.30%"></span></span><strong>4.52 s</strong></li>
+          </ul>
+          <div class="chart-axis" aria-hidden="true"><span>0</span><span>5.63 s</span></div>
+        </figure>
+      </div>
+      <div class="table-scroll" tabindex="0" role="region" aria-labelledby="grouped-solve-times-highs">
+        <table>
+          <caption id="grouped-solve-times-highs">HiGHS grouped solve times</caption>
+          <thead><tr><th scope="col">Total nodes</th><th scope="col">Candidates</th><th scope="col">P50</th><th scope="col">Slowest</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">16</th><td>32</td><td>16 ms</td><td>17.5 ms</td></tr>
+            <tr><th scope="row">16</th><td>64</td><td>20.3 ms</td><td>24.6 ms</td></tr>
+            <tr><th scope="row">32</th><td>64</td><td>22 ms</td><td>22.9 ms</td></tr>
+            <tr><th scope="row">32</th><td>128</td><td>31.8 ms</td><td>32.4 ms</td></tr>
+            <tr><th scope="row">64</th><td>128</td><td>54.6 ms</td><td>56.3 ms</td></tr>
+            <tr><th scope="row">64</th><td>256</td><td>346 ms</td><td>418 ms</td></tr>
+            <tr><th scope="row">128</th><td>256</td><td>44.6 ms</td><td>44.8 ms</td></tr>
+            <tr><th scope="row">128</th><td>512</td><td>4.52 s</td><td>4.61 s</td></tr>
+          </tbody>
+        </table>
+      </div>
+      </section>
+      <div class="table-scroll" tabindex="0" role="region" aria-labelledby="grouped-workloads">
+        <table>
+          <caption id="grouped-workloads">Grouped workloads and proven optima</caption>
+          <thead><tr><th scope="col">Total nodes</th><th scope="col">Candidates</th><th scope="col">Group candidates</th><th scope="col">Reusable candidates</th><th scope="col">Nodes with a minimum</th><th scope="col">Left participations</th><th scope="col">Adjusted cost</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">16</th><td>32</td><td>18</td><td>13</td><td>4</td><td>18</td><td>227</td></tr>
+            <tr><th scope="row">16</th><td>64</td><td>42</td><td>24</td><td>4</td><td>19</td><td>-52</td></tr>
+            <tr><th scope="row">32</th><td>64</td><td>36</td><td>13</td><td>8</td><td>33</td><td>-1</td></tr>
+            <tr><th scope="row">32</th><td>128</td><td>84</td><td>26</td><td>8</td><td>37</td><td>-43</td></tr>
+            <tr><th scope="row">64</th><td>128</td><td>72</td><td>41</td><td>16</td><td>65</td><td>2</td></tr>
+            <tr><th scope="row">64</th><td>256</td><td>168</td><td>67</td><td>16</td><td>65</td><td>-516</td></tr>
+            <tr><th scope="row">128</th><td>256</td><td>144</td><td>63</td><td>31</td><td>122</td><td>749</td></tr>
+            <tr><th scope="row">128</th><td>512</td><td>336</td><td>125</td><td>31</td><td>132</td><td>-726</td></tr>
+          </tbody>
+        </table>
+      </div>
+      </section>
     </section>
     <section class="benchmark-conclusion" id="benchmark-conclusion" aria-labelledby="benchmark-conclusion-title">
       <h2 id="benchmark-conclusion-title">Overall benchmark conclusion</h2>
-      <p>Hopcroft–Karp had the lowest median solve time in 12 of 12 workloads. Its largest winning workload had 2,048 nodes and 16,384 edges, with a median of 3.71 ms.</p>
-      <p>These workloads measure maximum matching coverage with zero edge costs. Cost optimization and grouped routes require workloads that exercise those features.</p>
+      <p><strong>Pair matching.</strong> Hopcroft–Karp had the lowest median solve time in 12 of 12 workloads. Its largest winning workload had 2,048 nodes and 16,384 edges, with a median of 3.71 ms. The pair workloads give all candidates zero cost and measure how quickly the solvers maximize the number of matched pairs.</p>
+      <p><strong>Grouped matching.</strong> All three solvers proved the same coverage and adjusted cost in all 8 grouped workloads. In the largest workload (128 nodes and 512 candidates), HiGHS had the lowest median at 4.52 s, followed by CP-SAT at 4.67 s and SCIP at 5.63 s. SCIP had the lowest median in 5 of 8 workloads. HiGHS had the lowest median in 2 of 8 workloads. CP-SAT had the lowest median in 1 of 8 workloads.</p>
     </section>
     <!-- End results -->
 
@@ -458,8 +659,10 @@
       <h2 id="reproduce">Reproduce the benchmark</h2>
       <p>Run from the repository root. Gradle uses its Java 21 toolchain.
         The SCIP, CP-SAT, and HiGHS adapters use OR-Tools 9.15.6755.</p>
-      <div class="sample"><pre><code>./gradlew --console=plain :matching-optimization-engine-benchmark:algorithmBenchmark</code></pre></div>
-      <p>The benchmark module writes the CSV to <code>build/reports/algorithm-benchmark/results.csv</code>.</p>
+      <div class="sample"><pre><code>./gradlew --console=plain :matching-optimization-engine-benchmark:algorithmBenchmark
+./gradlew --console=plain :matching-optimization-engine-benchmark:groupedMatchingBenchmark</code></pre></div>
+      <p>In the benchmark module, both tasks write to <code>build/reports/algorithm-benchmark/</code>.
+        The files are <code>results.csv</code> for pairs and <code>grouped-results.csv</code> for grouped matching.</p>
     </section>
   </main>
 </body>

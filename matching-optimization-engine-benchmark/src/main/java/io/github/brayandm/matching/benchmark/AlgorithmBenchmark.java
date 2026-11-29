@@ -163,7 +163,7 @@ public final class AlgorithmBenchmark {
     return true;
   }
 
-  private static double percentileMillis(long[] sorted, int percentile) {
+  static double percentileMillis(long[] sorted, int percentile) {
     int index = (int) Math.ceil(sorted.length * percentile / 100.0) - 1;
     return sorted[index] / 1_000_000.0;
   }

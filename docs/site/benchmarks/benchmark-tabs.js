@@ -21,7 +21,7 @@ for (const tablist of document.querySelectorAll('.benchmark-tabs')) {
 
   function selectFromUrl() {
     const index = panels.findIndex(panel => '#' + panel.id === location.hash);
-    select(index < 0 ? 0 : index);
+    if (index >= 0) select(index);
   }
 
   tabs.forEach((tab, index) => {
@@ -40,6 +40,7 @@ for (const tablist of document.querySelectorAll('.benchmark-tabs')) {
     });
   });
   window.addEventListener('hashchange', selectFromUrl);
+  select(0);
   selectFromUrl();
   tablist.hidden = false;
 }

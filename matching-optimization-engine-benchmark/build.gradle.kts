@@ -54,44 +54,15 @@ tasks.register<JavaExec>("calibrate") {
     minHeapSize = "512m"
     maxHeapSize = "512m"
 }
-
-
-tasks.register<JavaExec>("courierBenchmark") {
+tasks.register<JavaExec>("barcelonaDay") {
     group = "verification"
-    description = "Measures concurrent courier and order matching over H3 cells."
+    description = "Records a delivery day for the interactive simulation."
     dependsOn(tasks.classes)
     javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
     classpath = sourceSets.main.get().runtimeClasspath
-    mainClass.set("io.github.brayandm.matching.benchmark.CourierBenchmark")
-    minHeapSize = "256m"
-    maxHeapSize = providers.gradleProperty("courierHeap").orElse("3g").get()
+    mainClass.set("io.github.brayandm.matching.benchmark.BarcelonaDay")
+    maxHeapSize = "2g"
     workingDir = projectDir
-}
-
-
-tasks.register<JavaExec>("courierReplay") {
-    group = "verification"
-    description = "Records an independent delivery dispatch simulation for the interactive map."
-    dependsOn(tasks.classes)
-    javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
-    classpath = sourceSets.main.get().runtimeClasspath
-    mainClass.set("io.github.brayandm.matching.benchmark.CourierReplay")
-    maxHeapSize = "1g"
-    workingDir = projectDir
-}
-
-
-listOf("example", "barcelonaDay").forEach { taskName ->
-    tasks.register<JavaExec>(taskName) {
-        group = "verification"
-        description = "Records a delivery day for the interactive example."
-        dependsOn(tasks.classes)
-        javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
-        classpath = sourceSets.main.get().runtimeClasspath
-        mainClass.set("io.github.brayandm.matching.benchmark.BarcelonaDay")
-        maxHeapSize = "2g"
-        workingDir = projectDir
-    }
 }
 
 val exampleRecordings = layout.buildDirectory.dir("example-recordings")
@@ -108,12 +79,6 @@ tasks.register<JavaExec>("exampleBenchmark") {
     mainClass.set("io.github.brayandm.matching.benchmark.BarcelonaExample")
     args("benchmark", exampleResults.get().asFile.absolutePath, exampleRecordings.get().asFile.absolutePath)
     maxHeapSize = providers.gradleProperty("courierHeap").orElse("3g").get()
-}
-
-tasks.register("exampleRecordings") {
-    group = "documentation"
-    description = "Produces the benchmark results and simulation recordings together."
-    dependsOn("exampleBenchmark")
 }
 
 mapOf("Pairs" to "pairs", "Mip" to "mip").forEach { (suffix, suite) ->
@@ -136,47 +101,6 @@ mapOf("Pairs" to "pairs", "Mip" to "mip").forEach { (suffix, suite) ->
         )
         maxHeapSize = providers.gradleProperty("courierHeap").orElse("3g").get()
     }
-}
-
-(1..3).forEach { replicate ->
-    tasks.register<JavaExec>("regionalStudy$replicate") {
-        group = "verification"
-        description = "Repeats the fixed-density regional comparison in a fresh JVM."
-        dependsOn(tasks.classes)
-        javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
-        classpath = sourceSets.main.get().runtimeClasspath
-        mainClass.set("io.github.brayandm.matching.benchmark.RegionalScaleBenchmark")
-        args("study", "18000", "750", replicate.toString())
-        maxHeapSize = providers.gradleProperty("courierHeap").orElse("3g").get()
-        workingDir = projectDir
-    }
-}
-
-tasks.register<JavaExec>("candidateCoverageBenchmark") {
-    group = "verification"
-    description = "Measures coverage lost by limiting candidates in small pair batches."
-    dependsOn(tasks.classes)
-    javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
-    classpath = sourceSets.main.get().runtimeClasspath
-    mainClass.set("io.github.brayandm.matching.benchmark.CandidateCoverageBenchmark")
-    workingDir = projectDir
-}
-
-tasks.register<JavaExec>("regionalService") {
-    group = "verification"
-    description = "Compares delivery latency under a selected fleet size and routing policy."
-    dependsOn(tasks.classes)
-    javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
-    classpath = sourceSets.main.get().runtimeClasspath
-    mainClass.set("io.github.brayandm.matching.benchmark.RegionalServiceBenchmark")
-    args(
-        providers.gradleProperty("scaleCouriers").orElse("8000").get(),
-        providers.gradleProperty("serviceSolver").orElse("CP_SAT").get(),
-        providers.gradleProperty("servicePolicy").orElse("baseline").get(),
-        providers.gradleProperty("serviceSynergy").orElse("measured").get(),
-    )
-    maxHeapSize = providers.gradleProperty("courierHeap").orElse("3g").get()
-    workingDir = projectDir
 }
 
 tasks.register("regionalBenchmarkRuntime") {

@@ -12,7 +12,7 @@ from html import escape
 from math import ceil
 from pathlib import Path
 
-from regional_scale_report import MODULE, SOLVER_NAMES, assert_same_input, chart_label, hours, render_chart
+from regional_scale_report import MODULE, SOLVER_NAMES, chart_label, hours, render_chart
 
 MAIN = "io.github.brayandm.matching.benchmark.BarcelonaExample"
 REPO = MODULE.parent
@@ -64,126 +64,6 @@ def run_trial(runtime, root, recordings, orders, fleet, suite, heap):
         raise ValueError(f"Incomplete or mismatched results in {file}")
     print(f"Finished {fleet:,} shifts · {suite}", flush=True)
     return rows
-
-
-def read_trial(file, orders, fleet, suite):
-    with file.open(encoding="utf-8", newline="") as stream:
-        rows = list(csv.DictReader(stream))
-    if (tuple(row["solver"] for row in rows) != SUITES[suite]
-            or any(int(row["orders"]) != orders or int(row["completed"]) != orders
-                   or int(row["couriers"]) != fleet for row in rows)):
-        raise ValueError(f"Incomplete or mismatched results in {file}")
-    return rows
-
-
-def metric_table(rows):
-    results = []
-    for row in rows:
-        times = "".join(
-            f'<td>{chart_label(float(row[f"{clock}_{percentile}_s"]), "s")}</td>'
-            for clock in ("delivery", "ready_delivery") for percentile in ("p50", "p95", "p99")
-        )
-        results.append(
-            f'<tr><th scope="row">{SOLVER_NAMES[row["solver"]]}</th>{times}'
-            f'<td>{hours(int(row["total_courier_s"]))}</td><td>{hours(float(row["cell_mean_cost_s"]))}</td>'
-            f'<td>{int(row["completed"]) - int(row["completed_by_midnight"]):,}</td>'
-            f'<td>{float(row["dispatch_s"]):,.1f}</td></tr>'
-        )
-    return f'''
-      <div class="table-scroll" tabindex="0" role="region" aria-label="Delivery and cost metrics">
-        <table>
-          <colgroup span="1"></colgroup><colgroup span="3"></colgroup>
-          <colgroup span="3"></colgroup><colgroup span="4"></colgroup>
-          <thead>
-            <tr><th scope="col" rowspan="2">Solver</th>
-              <th scope="colgroup" colspan="3">Order placed → delivered</th>
-              <th scope="colgroup" colspan="3">Order ready → delivered</th>
-              <th scope="col" rowspan="2">Courier time (h)</th>
-              <th scope="col" rowspan="2">Mean per cell (h)</th>
-              <th scope="col" rowspan="2">After midnight</th>
-              <th scope="col" rowspan="2">Compute time (s)</th></tr>
-            <tr>{'<th scope="col">P50</th><th scope="col">P95</th><th scope="col">P99</th>' * 2}</tr>
-          </thead>
-          <tbody>{''.join(results)}</tbody>
-        </table>
-      </div>'''
-
-
-def render_sweep(orders, fleets, results, jobs, link_prefix=""):
-    tabs = []
-    panels = []
-    summary = []
-    for fleet in reversed(fleets):
-        pairs, mip = (results[fleet, suite] for suite in SUITES)
-        assert_same_input(pairs + mip)
-        tabs.append(
-            f'<button type="button" role="tab" id="tab-{fleet}" aria-controls="fleet-{fleet}">'
-            f'{fleet:,} shifts</button>'
-        )
-        panels.append(f'''
-      <section role="tabpanel" tabindex="0" id="fleet-{fleet}" aria-labelledby="tab-{fleet}">
-        <h2>{fleet:,} regular shifts</h2>
-        <h3>Simple pairs</h3>{metric_table(pairs)}
-        <p><a href="{link_prefix}{fleet}/pairs.csv">Download pair results</a></p>
-        <h3>Grouped routes</h3>{metric_table(mip)}
-        <p><a href="{link_prefix}{fleet}/mip.csv">Download grouped results</a></p>
-      </section>''')
-        best_labels = []
-        for metric in ("delivery_p95_s", "ready_delivery_p95_s"):
-            for rows in (pairs, mip):
-                best = min(float(row[metric]) for row in rows)
-                best_labels.append(f'<td>{chart_label(best, "s")}</td>')
-        summary.append(f'<tr><th scope="row">{fleet:,}</th>{"".join(best_labels)}</tr>')
-    timing = ("Trials ran sequentially." if jobs == 1
-              else f"Up to {jobs} trials ran concurrently on the same host. CPU timings can reflect contention.")
-    return f'''<section id="fleet-sweep" aria-labelledby="fleet-sweep-title">
-    <h2 id="fleet-sweep-title">Fleet-size comparison</h2>
-    <p>Six solvers dispatch the same {orders:,} orders at each fleet size. The benchmark uses
-      a fixed simulated clock and the same reserve policy.</p>
-    <p>{timing} Courier time includes reserve returns. Delivery times end at the completed handoff.</p>
-    <h3 id="fleet-p95-title">Best delivery P95 by fleet size</h3>
-    <p>Total time includes preparation. Ready to delivered starts when the order is ready for pickup.
-      Each column shows the lowest P95 in its solver family, so the two clocks can have different winners.</p>
-    <div class="table-scroll" tabindex="0" role="region" aria-labelledby="fleet-p95-title">
-      <table>
-        <colgroup span="1"></colgroup><colgroup span="2"></colgroup><colgroup span="2"></colgroup>
-        <thead>
-          <tr><th scope="col" rowspan="2">Shifts</th>
-            <th scope="colgroup" colspan="2">Total · Order placed → delivered</th>
-            <th scope="colgroup" colspan="2">Order ready → delivered</th></tr>
-          <tr><th scope="col">Simple pairs</th><th scope="col">Grouped routes</th>
-            <th scope="col">Simple pairs</th><th scope="col">Grouped routes</th></tr>
-        </thead>
-        <tbody>{''.join(summary)}</tbody>
-      </table>
-    </div>
-    <div role="tablist" aria-label="Fleet size" hidden>{''.join(tabs)}</div>
-{''.join(panels)}
-  </section>
-  <script>
-    const tablist = document.querySelector('#fleet-sweep [role=tablist]');
-    const tabs = Array.from(tablist.querySelectorAll('[role=tab]'));
-    function select(index, focus = false) {{
-      tabs.forEach((tab, i) => {{
-        tab.setAttribute('aria-selected', String(i === index));
-        tab.tabIndex = i === index ? 0 : -1;
-        document.getElementById(tab.getAttribute('aria-controls')).hidden = i !== index;
-      }});
-      if (focus) tabs[index].focus();
-    }}
-    tabs.forEach((tab, i) => {{
-      tab.addEventListener('click', () => select(i));
-      tab.addEventListener('keydown', (event) => {{
-        const next = {{ ArrowLeft:(i + tabs.length - 1) % tabs.length,
-          ArrowRight:(i + 1) % tabs.length, Home:0, End:tabs.length - 1 }}[event.key];
-        if (next === undefined) return;
-        event.preventDefault();
-        select(next, true);
-      }});
-    }});
-    select(0);
-    tablist.hidden = false;
-  </script>'''
 
 
 def replay_metrics(row, recordings):

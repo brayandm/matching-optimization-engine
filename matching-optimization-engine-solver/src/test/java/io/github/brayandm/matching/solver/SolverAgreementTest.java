@@ -1,4 +1,4 @@
-package io.github.brayandm.matching.milp;
+package io.github.brayandm.matching.solver;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -20,12 +20,12 @@ import io.github.brayandm.matching.core.options.NodeOptions;
 import io.github.brayandm.matching.core.options.SolveOptions;
 import io.github.brayandm.matching.core.policies.AlgorithmPolicy;
 import io.github.brayandm.matching.core.policies.ObjectivePolicy;
+import io.github.brayandm.matching.milp.ScipMatchingAlgorithm;
 import io.github.brayandm.matching.mincostmaxflow.MinCostMaxFlowMatchingAlgorithm;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
@@ -50,7 +50,9 @@ class SolverAgreementTest {
               AlgorithmPolicy.HOPCROFT_KARP,
               AlgorithmPolicy.HUNGARIAN,
               AlgorithmPolicy.MIN_COST_MAX_FLOW,
-              AlgorithmPolicy.SCIP)) {
+              AlgorithmPolicy.SCIP,
+              AlgorithmPolicy.CP_SAT,
+              AlgorithmPolicy.HIGHS)) {
         var interrupted =
             session.solve(options.setAlgorithm(algorithm).setTimeLimit(Duration.ZERO));
         assertEquals(Status.NOT_SOLVED, interrupted.status(), algorithm.name());
@@ -62,42 +64,6 @@ class SolverAgreementTest {
         assertEquals(Map.of("pair", 1), selection.selectedAssignmentCounts());
       }
     }
-  }
-
-  @Test
-  void scipKeepsTheCoverageIncumbentWhenTheSharedBudgetExpires() {
-    var node = new Node(1, 0, 0);
-    var problem =
-        new Problem<>(
-            Map.of(0, node),
-            Map.of(0, node),
-            Map.of(
-                0, new AssignmentCandidate<>(Set.of(0), Set.of(0), 1, 3),
-                1, new AssignmentCandidate<>(Set.of(0), Set.of(0), 1, 1)));
-    var objective = ObjectivePolicy.MAXIMIZE_COVERAGE_THEN_MINIMIZE_COST;
-
-    boolean foundIncumbent = false;
-    for (int steps = 0; steps < 20; steps++) {
-      var remaining = new AtomicInteger(steps);
-      var result =
-          scip.solve(
-              problem,
-              objective,
-              () -> remaining.getAndDecrement() > 0 ? Duration.ofSeconds(5).toNanos() : 0);
-      if (result.status() == Status.FEASIBLE) {
-        assertEquals(
-            1, result.selectedCounts().values().stream().mapToInt(Integer::intValue).sum());
-        foundIncumbent = true;
-      } else if (result.status() == Status.OPTIMAL) {
-        assertEquals(Map.of(1, 1), result.selectedCounts());
-        assertTrue(foundIncumbent, "The cost pass must share the remaining coverage budget");
-        return;
-      } else {
-        assertEquals(Status.NOT_SOLVED, result.status());
-        assertTrue(result.selectedCounts().isEmpty());
-      }
-    }
-    throw new AssertionError("SCIP did not complete with both passes enabled");
   }
 
   @Test
@@ -177,7 +143,9 @@ class SolverAgreementTest {
           AlgorithmPolicy.HOPCROFT_KARP,
           AlgorithmPolicy.HUNGARIAN,
           AlgorithmPolicy.MIN_COST_MAX_FLOW,
-          AlgorithmPolicy.SCIP);
+          AlgorithmPolicy.SCIP,
+          AlgorithmPolicy.CP_SAT,
+          AlgorithmPolicy.HIGHS);
       var costObjective = ObjectivePolicy.MAXIMIZE_COVERAGE_THEN_MINIMIZE_COST;
       var cost = new SolveOptions().setObjective(costObjective);
       assertEquals(
@@ -194,8 +162,16 @@ class SolverAgreementTest {
           costObjective,
           AlgorithmPolicy.HUNGARIAN,
           AlgorithmPolicy.MIN_COST_MAX_FLOW,
-          AlgorithmPolicy.SCIP);
-      var rejected = session.plan(cost).alternatives().getLast();
+          AlgorithmPolicy.SCIP,
+          AlgorithmPolicy.CP_SAT,
+          AlgorithmPolicy.HIGHS);
+      var rejected =
+          session.plan(cost).alternatives().stream()
+              .filter(
+                  alternative ->
+                      alternative.algorithm().orElse(null) == AlgorithmPolicy.HOPCROFT_KARP)
+              .findFirst()
+              .orElseThrow();
       assertEquals(AlgorithmPolicy.HOPCROFT_KARP, rejected.algorithm().orElseThrow());
       assertEquals(RejectionReason.MISSING_CAPABILITIES, rejected.reason());
       assertEquals(Set.of(Capability.ASSIGNMENT_CANDIDATE_COSTS), rejected.missingCapabilities());
@@ -211,17 +187,23 @@ class SolverAgreementTest {
           costObjective,
           AlgorithmPolicy.HUNGARIAN,
           AlgorithmPolicy.MIN_COST_MAX_FLOW,
-          AlgorithmPolicy.SCIP);
+          AlgorithmPolicy.SCIP,
+          AlgorithmPolicy.CP_SAT,
+          AlgorithmPolicy.HIGHS);
 
       session.addAssignmentCandidate(
           new io.github.brayandm.matching.core.AssignmentCandidate<>(
               "group", Set.of(0, 1), Set.of(0), 0));
-      var groupPlan = session.plan(cost);
-      assertEquals(AlgorithmPolicy.SCIP, groupPlan.algorithm().orElseThrow());
-      assertEquals(5, groupPlan.alternatives().size());
+      assertChoosesLowestEstimate(
+          session,
+          costObjective,
+          AlgorithmPolicy.SCIP,
+          AlgorithmPolicy.CP_SAT,
+          AlgorithmPolicy.HIGHS);
       assertTrue(
-          groupPlan.alternatives().stream()
-              .filter(Alternative::installed)
+          session.plan(cost).alternatives().stream()
+              .filter(alternative -> alternative.algorithm().isPresent())
+              .filter(alternative -> !alternative.compatible())
               .allMatch(
                   alternative ->
                       alternative
@@ -268,16 +250,17 @@ class SolverAgreementTest {
     assertTrue(
         Stream.of(eligible)
             .anyMatch(algorithm -> algorithm == automatic.algorithm().orElseThrow()));
-    var compatible =
+    var bundled =
         automatic.alternatives().stream()
-            .filter(Alternative::installed)
-            .filter(Alternative::compatible)
+            .filter(alternative -> alternative.algorithm().isPresent())
             .toList();
+    var compatible =
+        bundled.stream().filter(Alternative::installed).filter(Alternative::compatible).toList();
     assertEquals(eligible.length - 1, compatible.size());
     var estimates =
         compatible.stream().mapToDouble(a -> a.estimatedSeconds().orElseThrow()).boxed().toList();
     assertEquals(estimates.stream().sorted().toList(), estimates);
-    assertEquals(compatible, automatic.alternatives().subList(0, compatible.size()));
+    assertEquals(compatible, bundled.subList(0, compatible.size()));
     assertTrue(
         compatible.stream()
             .allMatch(

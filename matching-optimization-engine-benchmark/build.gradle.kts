@@ -60,7 +60,7 @@ tasks.register<JavaExec>("barcelonaDay") {
     dependsOn(tasks.classes)
     javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
     classpath = sourceSets.main.get().runtimeClasspath
-    mainClass.set("io.github.brayandm.matching.benchmark.BarcelonaDay")
+    mainClass.set("io.github.brayandm.matching.benchmark.delivery.BarcelonaDay")
     maxHeapSize = "2g"
     workingDir = projectDir
 }
@@ -76,7 +76,7 @@ tasks.register<JavaExec>("exampleBenchmark") {
     dependsOn(tasks.classes)
     javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
     classpath = sourceSets.main.get().runtimeClasspath
-    mainClass.set("io.github.brayandm.matching.benchmark.BarcelonaExample")
+    mainClass.set("io.github.brayandm.matching.benchmark.delivery.BarcelonaExample")
     args("benchmark", exampleResults.get().asFile.absolutePath, exampleRecordings.get().asFile.absolutePath)
     maxHeapSize = providers.gradleProperty("courierHeap").orElse("3g").get()
 }
@@ -88,7 +88,7 @@ mapOf("Pairs" to "pairs", "Mip" to "mip").forEach { (suffix, suite) ->
         dependsOn(tasks.classes)
         javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
         classpath = sourceSets.main.get().runtimeClasspath
-        mainClass.set("io.github.brayandm.matching.benchmark.BarcelonaExample")
+        mainClass.set("io.github.brayandm.matching.benchmark.delivery.BarcelonaExample")
         val orders = providers.gradleProperty("scaleOrders").orElse("12000").get()
         val recordings = layout.buildDirectory.dir("regional-scale-recordings/$suite-$orders")
         args(

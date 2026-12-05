@@ -614,28 +614,14 @@ public final class MatchingEngine<
           rightNodes.capture(
               rightIds, global, failsForMissingNode(missingNodePolicy, rightSelection));
       if (includeDefaultAssignmentCandidates) {
-        var selectedLeft = capturedLeft.keySet();
-        var selectedRight = capturedRight.keySet();
-        Consumer<AssignmentCandidate<LID, RID, CID>> captureCandidate =
-            candidate -> {
-              var id = candidate.id();
-              if (selectedLeft.containsAll(candidate.leftIds())
-                  && selectedRight.containsAll(candidate.rightIds())
-                  && (global || assignmentCandidates.get(id) == candidate)) {
-                capturedAssignmentCandidates.put(id, candidate.deepCopy());
-                originalAssignmentCandidates.put(id, candidate);
-              }
-            };
-        if (leftSelection.isAll() && rightSelection.isAll()) {
-          assignmentCandidates.values().forEach(captureCandidate);
-        } else {
-          assignmentCandidateIndex.forEach(
-              selectedLeft,
-              selectedRight,
-              !leftSelection.isAll(),
-              !rightSelection.isAll(),
-              captureCandidate);
-        }
+        captureAssignmentCandidates(
+            capturedLeft.keySet(),
+            capturedRight.keySet(),
+            !leftSelection.isAll(),
+            !rightSelection.isAll(),
+            global,
+            capturedAssignmentCandidates,
+            originalAssignmentCandidates);
       }
     } finally {
       if (global) this.lock.writeLock().unlock();
@@ -652,6 +638,32 @@ public final class MatchingEngine<
         solverPlanner,
         (capacity, change) ->
             changeCapacity(snapshot, originalAssignmentCandidates, capacity, change));
+  }
+
+  private void captureAssignmentCandidates(
+      Set<LID> selectedLeft,
+      Set<RID> selectedRight,
+      boolean filterLeft,
+      boolean filterRight,
+      boolean global,
+      Map<CID, AssignmentCandidate<LID, RID, CID>> captured,
+      Map<CID, AssignmentCandidate<LID, RID, CID>> originals) {
+    Consumer<AssignmentCandidate<LID, RID, CID>> captureCandidate =
+        candidate -> {
+          var id = candidate.id();
+          if (selectedLeft.containsAll(candidate.leftIds())
+              && selectedRight.containsAll(candidate.rightIds())
+              && (global || assignmentCandidates.get(id) == candidate)) {
+            captured.put(id, candidate.deepCopy());
+            originals.put(id, candidate);
+          }
+        };
+    if (!filterLeft && !filterRight) {
+      assignmentCandidates.values().forEach(captureCandidate);
+    } else {
+      assignmentCandidateIndex.forEach(
+          selectedLeft, selectedRight, filterLeft, filterRight, captureCandidate);
+    }
   }
 
   private boolean changeCapacity(

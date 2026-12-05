@@ -21,8 +21,10 @@ import io.github.brayandm.matching.core.options.NodeOptions;
 import io.github.brayandm.matching.core.options.SolveOptions;
 import io.github.brayandm.matching.core.policies.AlgorithmPolicy;
 import io.github.brayandm.matching.core.policies.NodeConsumptionPolicy;
+import java.time.Duration;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
 class ScipMatchingAlgorithmTest {
@@ -217,5 +219,41 @@ class ScipMatchingAlgorithmTest {
     var solution = algorithm.solve(problem, MAXIMIZE_COVERAGE_THEN_MINIMIZE_COST);
     assertEquals(Status.OPTIMAL, solution.status());
     assertTrue(solution.selectedCounts().isEmpty());
+  }
+
+  @Test
+  void scipKeepsTheCoverageIncumbentWhenTheSharedBudgetExpires() {
+    var node = new Node(1, 0, 0);
+    var problem =
+        new Problem<>(
+            Map.of(0, node),
+            Map.of(0, node),
+            Map.of(
+                0, new AssignmentCandidate<>(Set.of(0), Set.of(0), 1, 3),
+                1, new AssignmentCandidate<>(Set.of(0), Set.of(0), 1, 1)));
+    var objective = MAXIMIZE_COVERAGE_THEN_MINIMIZE_COST;
+
+    boolean foundIncumbent = false;
+    for (int steps = 0; steps < 20; steps++) {
+      var remaining = new AtomicInteger(steps);
+      var result =
+          algorithm.solve(
+              problem,
+              objective,
+              () -> remaining.getAndDecrement() > 0 ? Duration.ofSeconds(5).toNanos() : 0);
+      if (result.status() == Status.FEASIBLE) {
+        assertEquals(
+            1, result.selectedCounts().values().stream().mapToInt(Integer::intValue).sum());
+        foundIncumbent = true;
+      } else if (result.status() == Status.OPTIMAL) {
+        assertEquals(Map.of(1, 1), result.selectedCounts());
+        assertTrue(foundIncumbent, "The cost pass must share the remaining coverage budget");
+        return;
+      } else {
+        assertEquals(Status.NOT_SOLVED, result.status());
+        assertTrue(result.selectedCounts().isEmpty());
+      }
+    }
+    throw new AssertionError("SCIP did not complete with both passes enabled");
   }
 }

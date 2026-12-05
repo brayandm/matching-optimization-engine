@@ -1,4 +1,4 @@
-package io.github.brayandm.matching.benchmark;
+package io.github.brayandm.matching.benchmark.delivery;
 
 import io.github.brayandm.matching.core.interfaces.MatchingAlgorithm.Capability;
 import io.github.brayandm.matching.core.policies.AlgorithmPolicy;
@@ -71,9 +71,8 @@ final class BarcelonaExample {
     System.out.printf("Benchmark CSV saved to %s%n", output);
   }
 
-  static BarcelonaDay.Config scenario(
-      int orders, int couriers, AlgorithmPolicy solver, Path output) {
-    return BarcelonaDay.Config.parseExample(
+  static BarcelonaConfig scenario(int orders, int couriers, AlgorithmPolicy solver, Path output) {
+    return BarcelonaConfig.parseExample(
         new String[] {
           "--orders=" + orders,
           "--couriers=" + couriers,

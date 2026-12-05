@@ -1,4 +1,4 @@
-package io.github.brayandm.matching.benchmark;
+package io.github.brayandm.matching.benchmark.delivery;
 
 import com.google.gson.Gson;
 import com.uber.h3core.H3Core;

@@ -46,7 +46,6 @@ val benchmarkResults = "benchmarks/example-benchmark.csv"
 val benchmarkRecordings = "benchmarks/replay/recordings"
 val rawBenchmarkResults = benchmark.layout.buildDirectory.file("reports/example-benchmark/results.csv")
 val reportScript = benchmark.layout.projectDirectory.file("report/regional_scale_report.py")
-val reportSources = files(reportScript, benchmark.layout.projectDirectory.file("report/regional_sweep.py"))
 val libraryBenchmarksReportScript = benchmark.layout.projectDirectory.file("report/library_benchmarks_report.py")
 
 fun renderBenchmarkReport(directory: File, results: File) {
@@ -60,7 +59,7 @@ tasks.register<Copy>("refreshExampleSiteData") {
     group = "documentation"
     description = "Runs the Barcelona delivery benchmark and updates the site data for publication."
     dependsOn(":matching-optimization-engine-benchmark:exampleBenchmark")
-    inputs.files(rawBenchmarkResults, reportSources)
+    inputs.files(rawBenchmarkResults, reportScript)
     from(benchmark.layout.buildDirectory.dir("example-recordings")) {
         include(listOf("hopcroft-karp", "hungarian", "min-cost-max-flow", "scip", "cp-sat", "highs")
             .flatMap { solver -> listOf(800, 700, 600).map { fleet -> "$solver-$fleet.json.gz" } })
@@ -86,7 +85,7 @@ tasks.register<Sync>("documentationSite") {
             }
         }
     }
-    inputs.files(reportSources, libraryBenchmarksReportScript)
+    inputs.files(reportScript, libraryBenchmarksReportScript)
     doLast {
         renderBenchmarkReport(destinationDir.resolve("benchmarks"), destinationDir.resolve(benchmarkResults))
         providers.exec {

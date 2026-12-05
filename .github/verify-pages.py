@@ -16,6 +16,7 @@ OPEN, MIDNIGHT, CLOSE = 28_800, 86_400, 115_200
 INTAKE_END = 23 * 3600
 LAST_SHIFT_START = 20 * 3600
 SHIFT_DURATION = 7 * 3600
+URGENT_READY_WAIT = 20 * 60
 
 
 def require(condition, message):
@@ -133,6 +134,10 @@ def verify_replay(path, solver, fleet, result):
     events.update(entry["ready"] for entry in order_by_id.values())
     events.update(route["finished"] for route in data["routes"]
                   if route["finished"] < courier_by_id[route["courier"]]["end"])
+    starts_by_order = {order: route["started"] for route in data["routes"] for order in route["orders"]}
+    events.update(urgent_at for order in order_by_id.values()
+                  if (urgent_at := order["ready"] + URGENT_READY_WAIT)
+                  <= starts_by_order.get(order["id"], CLOSE))
     references = []
     previous_at = -1
     previous_round = -1
@@ -142,8 +147,10 @@ def verify_replay(path, solver, fleet, result):
         if isinstance(dispatch, list):
             at, round_id, worker, cell, _, _, _ = dispatch
             routes = ()
+            urgent = False
         else:
             at, round_id, worker, cell, routes = (dispatch[key] for key in ("at", "round", "worker", "cell", "routes"))
+            urgent = dispatch["status"] == "URGENT_ASSIGNED"
         require(cell in territory_cells.get(worker, ()),
                 "Dispatch references a cell outside its territory")
         require(previous_at <= at < CLOSE and at in events, "Dispatch is out of order or has no trigger")
@@ -152,14 +159,21 @@ def verify_replay(path, solver, fleet, result):
             require(at != previous_at or matched, "A dispatch pass with no match was retried")
             cells_in_round.clear()
             matched = False
-        require(cell not in cells_in_round, "Cell dispatched twice in one round")
-        cells_in_round.add(cell)
+        if urgent:
+            require(len(routes) == 1, "An urgent assignment must reference one route")
+        else:
+            require(cell not in cells_in_round, "Cell dispatched twice in one regular matching round")
+            cells_in_round.add(cell)
         previous_at = at
         previous_round = round_id
         matched |= bool(routes)
         for index in routes:
             require(0 <= index < len(data["routes"])
                     and data["routes"][index]["started"] == at, "Invalid route reference")
+            if urgent:
+                orders = data["routes"][index]["orders"]
+                require(len(orders) == 1 and order_by_id[orders[0]]["ready"] + URGENT_READY_WAIT <= at,
+                        "An urgent route must serve one order past the urgency threshold")
             references.append(index)
     require(sorted(references) == list(range(len(data["routes"]))), "Dispatch route references are incomplete")
 
@@ -168,7 +182,9 @@ def main():
     site = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("build/site")
     for asset in ("index.html", "style.css", "site-nav.css", "api/index.html",
                   "benchmarks/replay/index.html", "benchmarks/replay/model.html",
-                  "benchmarks/replay/barcelona.js", "benchmarks/replay/vendor/leaflet.js"):
+                  "benchmarks/replay/barcelona.js", "benchmarks/replay/vendor/leaflet.js",
+                  "benchmarks/replay/replay-format.js", "benchmarks/replay/replay-map.js",
+                  "benchmarks/replay/replay-recording.js"):
         require((site / asset).is_file(), f"Missing Pages asset: {asset}")
     directory = site / "benchmarks"
     verify_benchmarks(directory)

@@ -1,7 +1,7 @@
-package io.github.brayandm.matching.benchmark;
+package io.github.brayandm.matching.benchmark.delivery;
 
-import io.github.brayandm.matching.benchmark.BarcelonaMap.Cell;
-import io.github.brayandm.matching.benchmark.BarcelonaRoutes.Route;
+import io.github.brayandm.matching.benchmark.delivery.BarcelonaMap.Cell;
+import io.github.brayandm.matching.benchmark.delivery.BarcelonaRoutes.Route;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;

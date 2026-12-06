@@ -55,7 +55,7 @@ fun renderBenchmarkReport(directory: File, results: File) {
     }.result.get().assertNormalExitValue()
 }
 
-tasks.register<Copy>("refreshExampleSiteData") {
+val refreshExampleSiteData = tasks.register<Copy>("refreshExampleSiteData") {
     group = "documentation"
     description = "Runs the Barcelona delivery benchmark and updates the site data for publication."
     dependsOn(":matching-optimization-engine-benchmark:exampleBenchmark")
@@ -74,6 +74,7 @@ tasks.register<Copy>("refreshExampleSiteData") {
 tasks.register<Sync>("documentationSite") {
     group = "documentation"
     description = "Builds the GitHub Pages site with the generated API reference."
+    mustRunAfter(refreshExampleSiteData)
     val headerMarker = Regex("""<header class="product-header" data-site-page="(\w+)">.*</header>""")
     from(site) {
         filesMatching("**/*.html") {

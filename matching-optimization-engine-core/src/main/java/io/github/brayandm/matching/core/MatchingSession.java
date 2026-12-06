@@ -323,7 +323,7 @@ public final class MatchingSession<LID, A, RID, B, CID> implements AutoCloseable
   }
 
   /**
-   * Adds a pair assignment candidate using two nodes in this match.
+   * Adds an assignment candidate that pairs two nodes in this match.
    *
    * @param id the assignment candidate ID
    * @param leftId the left node ID

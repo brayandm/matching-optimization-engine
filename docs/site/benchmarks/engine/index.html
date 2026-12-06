@@ -38,8 +38,8 @@
         The charts use the same scales across graph sizes.</p>
       <p>Heap after graph load is total JVM heap used after loading the graph and running garbage
         collection. Peak sampled heap is the highest total JVM heap use recorded while processing
-        requests, with samples taken every 10 ms. Both measurements include the loaded graph.</p>
-      <p>Intel(R) Core(TM) i7-14700F with 28 logical CPUs.
+        requests. The benchmark samples heap every 10 ms during the run, and both measurements include the loaded graph.</p>
+      <p>Intel® Core™ i7-14700F with 28 logical CPUs.
         The benchmark restricts Java to the indicated number of logical CPUs.
         Java 21.0.12.1+1-1-24.04.4-Ubuntu, Linux amd64, and a 7 GiB maximum Java heap.</p>
       <div class="benchmark-tabs" role="tablist" aria-label="Graph size" hidden>
@@ -174,7 +174,7 @@
     <section class="benchmark-conclusion" id="benchmark-conclusion" aria-labelledby="benchmark-conclusion-title">
       <h2 id="benchmark-conclusion-title">Overall benchmark conclusion</h2>
       <p>Throughput scaled nearly linearly from 4 to 16 logical CPUs. Across the three graph sizes, quadrupling the CPU count increased requests per second by a factor of 3.83 to 4.07.</p>
-      <p>With 1,000,000 nodes, throughput rose from 237 requests per second at 4 CPUs to 477 at 8 and 908 at 16. P95 latency stayed between 19.7 ms and 20.8 ms. For that graph, median peak JVM heap usage ranged from 6.61 to 6.64 GiB across all tested CPU counts.</p>
+      <p>With 1,000,000 nodes, throughput rose from 237 requests per second at 4 CPUs to 477 at 8 and 908 at 16. P95 latency ranged from 19.7 ms to 20.8 ms across those CPU counts. For that graph, median peak JVM heap usage ranged from 6.61 to 6.64 GiB across all tested CPU counts.</p>
     </section>
     <!-- End results -->
 

@@ -268,6 +268,7 @@ final class BarcelonaMap {
     }
   }
 
+  @SuppressWarnings("unused") // Gson constructs this record when reading the urban mask.
   private record UrbanHex(String parent, double[][] points) {}
 
   enum StreetGrid {

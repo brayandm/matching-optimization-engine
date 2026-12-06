@@ -116,6 +116,7 @@ export function createReplayMap(data, index, state, chooseRoute, renderCounts, s
      * @this {{getElement: function(): HTMLElement, getLatLng: function(): object,
      *   options: {segment: number[][]}}}
      */
+    // Leaflet calls this override as part of the marker lifecycle.
     update() {
       L.Marker.prototype.update.call(this);
       const arrow = this.getElement()?.firstElementChild;

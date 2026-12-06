@@ -484,7 +484,7 @@ nodes pass.
 | `addAssignmentCandidateFilter(Predicate<AssignmentCandidate<LID, RID, CID>> filter)` | Keeps assignment candidates that pass the filter, including default, explicit and generated assignment candidates. Multiple filters must all pass. |
 
 The filter applies to the assignment candidates present when called. You can
-apply more filters or add new assignment candidates afterwards. A rejected
+apply more filters or add new assignment candidates afterward. A rejected
 group assignment candidate is removed as a whole.
 
 Use `addLeftNodeIdFilter`, `addRightNodeIdFilter` and

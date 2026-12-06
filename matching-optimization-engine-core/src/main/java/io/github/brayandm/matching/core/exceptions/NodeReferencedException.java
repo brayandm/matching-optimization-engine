@@ -11,9 +11,11 @@ public final class NodeReferencedException extends IllegalStateException {
   private final String side;
 
   /** The affected node ID. */
+  @SuppressWarnings({"serial", "RedundantSuppression"}) // javac checks the declared field type.
   private final Object nodeId;
 
   /** The IDs of the candidates referencing the node. */
+  @SuppressWarnings({"serial", "RedundantSuppression"}) // javac checks the declared field type.
   private final List<?> assignmentCandidateIds;
 
   /**

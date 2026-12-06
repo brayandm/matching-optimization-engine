@@ -10,6 +10,7 @@ public final class NodeNotFoundException extends IllegalArgumentException {
   private final String side;
 
   /** The affected node ID. */
+  @SuppressWarnings({"serial", "RedundantSuppression"}) // javac checks the declared field type.
   private final Object nodeId;
 
   /**

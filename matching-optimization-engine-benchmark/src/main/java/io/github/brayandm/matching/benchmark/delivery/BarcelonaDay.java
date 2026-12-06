@@ -75,12 +75,8 @@ final class BarcelonaDay {
         example);
   }
 
-  BarcelonaDay(BarcelonaConfig config, BarcelonaMap map, int reservePerCell) {
-    this(config, map, reservePerCell, false);
-  }
-
-  BarcelonaDay(BarcelonaConfig config, BarcelonaMap map, int reservePerCell, boolean preferOnTime) {
-    this(config, map, reservePerCell, preferOnTime, BarcelonaMap.StreetGrid.REGIONAL, false);
+  BarcelonaDay(BarcelonaConfig config, BarcelonaMap map) {
+    this(config, map, 1, false, BarcelonaMap.StreetGrid.REGIONAL, false);
   }
 
   private BarcelonaDay(

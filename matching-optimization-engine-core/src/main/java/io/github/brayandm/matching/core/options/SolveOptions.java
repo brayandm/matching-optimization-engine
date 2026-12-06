@@ -26,6 +26,7 @@ public final class SolveOptions {
   public SolveOptions() {}
 
   /** {@return the selected bundled algorithm when it is the only explicit choice} */
+  @SuppressWarnings("unused") // Public API for library callers.
   public Optional<AlgorithmPolicy> getAlgorithm() {
     return allowedAlgorithms.size() == 1 && explicitSolvers.isEmpty()
         ? Optional.of(allowedAlgorithms.iterator().next())
@@ -143,6 +144,7 @@ public final class SolveOptions {
   }
 
   /** {@return the explicitly selected solver instance, when set} */
+  @SuppressWarnings("unused") // Public API for library callers.
   public Optional<MatchingAlgorithm> getSolver() {
     return explicitSolvers.size() == 1 && allowedAlgorithms.isEmpty()
         ? Optional.of(explicitSolvers.getFirst())

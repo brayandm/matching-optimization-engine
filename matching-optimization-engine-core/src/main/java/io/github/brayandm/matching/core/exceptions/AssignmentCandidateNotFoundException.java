@@ -7,6 +7,7 @@ public final class AssignmentCandidateNotFoundException extends IllegalArgumentE
   @Serial private static final long serialVersionUID = 1L;
 
   /** The missing registered assignment candidate ID. */
+  @SuppressWarnings({"serial", "RedundantSuppression"}) // javac checks the declared field type.
   private final Object assignmentCandidateId;
 
   /**

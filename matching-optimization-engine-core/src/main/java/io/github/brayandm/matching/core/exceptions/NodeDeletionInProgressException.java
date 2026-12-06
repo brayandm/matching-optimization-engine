@@ -10,6 +10,7 @@ public final class NodeDeletionInProgressException extends ConcurrentMatchingMod
   private final String side;
 
   /** The affected node ID. */
+  @SuppressWarnings({"serial", "RedundantSuppression"}) // javac checks the declared field type.
   private final Object nodeId;
 
   /**
@@ -25,6 +26,7 @@ public final class NodeDeletionInProgressException extends ConcurrentMatchingMod
   }
 
   /** {@return the affected side, either left or right} */
+  @SuppressWarnings("unused") // Public API for library callers.
   public String side() {
     return side;
   }

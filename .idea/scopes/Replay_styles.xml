@@ -1,0 +1,3 @@
+<component name="DependencyValidationManager">
+  <scope name="Replay styles" pattern="file:docs/site/benchmarks/replay/barcelona.css||file:docs/site/benchmarks/replay/replay.css" />
+</component>

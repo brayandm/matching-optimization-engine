@@ -1,0 +1,3 @@
+<component name="DependencyValidationManager">
+  <scope name="Replay map" pattern="file:docs/site/benchmarks/replay/replay-map.js" />
+</component>

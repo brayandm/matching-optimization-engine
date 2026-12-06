@@ -18,6 +18,8 @@ import java.nio.file.StandardCopyOption;
 import java.util.List;
 import java.util.zip.GZIPOutputStream;
 
+// Store both grid resolutions in the replay format so readers can interpret the H3 data.
+@SuppressWarnings("SameParameterValue")
 record BarcelonaRecording(
     int version,
     String solver,

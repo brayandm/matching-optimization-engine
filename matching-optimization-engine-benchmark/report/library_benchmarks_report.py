@@ -145,7 +145,7 @@ def algorithm_conclusion(rows, grouped_cases):
         pair_summary += (
             f"{ALGORITHMS[solver]} had the lowest median solve time in {wins} of {len(cases)} workloads. "
             f"Its largest winning workload had {int(row['left_nodes']) + int(row['right_nodes']):,} nodes "
-            f"and {int(row['edges']):,} edges, with a median of {duration_label(row['p50_ms'])}. "
+            f"and {int(row['edges']):,} edges, with a median of {duration_label(row['p50_ms'])} on that graph. "
         )
     pair_summary += (
         "The pair workloads give all candidates zero cost and measure how quickly the solvers "
@@ -375,7 +375,7 @@ def engine_conclusion(groups):
         f"{float(four_cpu['requests_per_second']):,.0f} requests per second at 4 CPUs to "
         f"{float(eight_cpu['requests_per_second']):,.0f} at 8 and "
         f"{float(sixteen_cpu['requests_per_second']):,.0f} at 16. "
-        f"P95 latency stayed between {duration_label(min(latencies))} and {duration_label(max(latencies))}. "
+        f"P95 latency ranged from {duration_label(min(latencies))} to {duration_label(max(latencies))} across those CPU counts. "
         f"For that graph, median peak JVM heap usage ranged from {heap_gib(min(heap_peaks))} to "
         f"{heap_gib(max(heap_peaks))} GiB across all tested CPU counts.",
     ])
@@ -441,8 +441,8 @@ def engine_results(rows):
         The charts use the same scales across graph sizes.</p>
       <p>Heap after graph load is total JVM heap used after loading the graph and running garbage
         collection. Peak sampled heap is the highest total JVM heap use recorded while processing
-        requests, with samples taken every 10 ms. Both measurements include the loaded graph.</p>
-      <p>{escape(row['cpu_model'])} with {int(row['logical_cpus'])} logical CPUs.
+        requests. The benchmark samples heap every 10 ms during the run, and both measurements include the loaded graph.</p>
+      <p>{escape(row['cpu_model'].replace("(R)", "®").replace("(TM)", "™"))} with {int(row['logical_cpus'])} logical CPUs.
         The benchmark restricts Java to the indicated number of logical CPUs.
         {environment(row, include_processors=False)}</p>
 {tabs("Graph size", entries)}

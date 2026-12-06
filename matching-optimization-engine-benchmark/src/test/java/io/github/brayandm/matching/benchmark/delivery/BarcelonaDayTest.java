@@ -107,8 +107,7 @@ class BarcelonaDayTest {
 
   @Test
   void skipsDispatchWithoutAvailableCouriers() throws Exception {
-    var config =
-        new BarcelonaConfig(25, 0, 8, 3, 300, 100, 0, AlgorithmPolicy.CP_SAT, Path.of("unused"));
+    var config = new BarcelonaConfig(25, 0, 8, 3, AlgorithmPolicy.CP_SAT, Path.of("unused"));
     var recording = new BarcelonaDay(config).run();
 
     assertEquals(config.orders(), recording.pendingOrders());
@@ -118,8 +117,7 @@ class BarcelonaDayTest {
 
   @Test
   void runsExpandedTerritoriesWithoutOverlappingCourierRoutesOrDuplicateOrders() throws Exception {
-    var config =
-        new BarcelonaConfig(700, 320, 12, 3, 300, 100, 0, AlgorithmPolicy.SCIP, Path.of("unused"));
+    var config = new BarcelonaConfig(700, 320, 12, 3, AlgorithmPolicy.SCIP, Path.of("unused"));
     var day = new BarcelonaDay(config);
     var recording = day.run();
     assertEquals(12, recording.territories().size());

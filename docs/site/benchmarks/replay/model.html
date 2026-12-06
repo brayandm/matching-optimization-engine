@@ -241,7 +241,7 @@
           <strong>Solve each cell on its own.</strong> Each cell uses all its local candidate routes and considers only orders picked up in that cell. If the same courier appears in both proposals, each separate solve can select a route for that courier. Record each cell’s assigned order count and route cost.
         </li>
         <li>
-          <strong>Solve the pair together.</strong> Put the local routes from the lower H3 ID first, then the local routes from the higher ID. If the solver supports multi-order routes and there is room under the route limit, append mixed routes in their generation order until the list reaches 240. Record the joint solve’s assigned order count and route cost.
+          <strong>Solve the pair together.</strong> Put the local routes from the lower H3 ID first, then the local routes from the higher ID. If the solver supports multi-order routes and there is room under the route limit, append mixed routes in their generation order until the list reaches 240. Record how many orders the joint solve assigns and the cost of those routes.
           <p>To generate mixed routes, concatenate the selected order lists from the two proposals in that same cell order. Recalculate each order’s courier eligibility and run the combination rules from <a href="#routes">Candidate routes</a> on that list. Build the four-order shortlist for each reference from the whole list, so even orders from the reference cell can occupy shortlist positions. Try only pairs and trios whose pickups span both cells. For example, if A and B are from the first cell and C is from the second, A + B stays in the local proposal, while A + C and A + B + C can be tested for the pair.</p>
         </li>
       </ol>

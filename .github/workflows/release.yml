@@ -52,7 +52,9 @@ jobs:
       - uses: actions/setup-java@v5
         if: inputs.deployment_id == ''
         with:
+          #noinspection UndefinedParamsPresent
           distribution: temurin
+          #noinspection UndefinedParamsPresent
           java-version: '21'
       - name: Test and sign the release
         if: inputs.deployment_id == ''
@@ -61,7 +63,7 @@ jobs:
           MATCHING_OPTIMIZATION_ENGINE_SIGNING_PASSWORD: ${{ secrets.MATCHING_OPTIMIZATION_ENGINE_SIGNING_PASSWORD }}
         run: |
           : "${MATCHING_OPTIMIZATION_ENGINE_SIGNING_KEY:?Configure the release signing key}"
-          ./gradlew --no-daemon --no-configuration-cache check centralBundle "-PreleaseVersion=$RELEASE_VERSION"
+          ./gradlew --no-daemon --no-configuration-cache --warning-mode=fail check centralBundle "-PreleaseVersion=$RELEASE_VERSION"
       - name: Upload or select the Central deployment
         id: deployment
         env:
@@ -98,6 +100,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          #noinspection UndefinedParamsPresent
           fetch-depth: 0
       - name: Tag the published commit
         env:
@@ -118,6 +121,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          #noinspection UndefinedParamsPresent
           ref: main
       - name: Update README dependency versions
         run: |

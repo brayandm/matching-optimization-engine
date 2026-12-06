@@ -92,7 +92,8 @@ public interface MatchingAlgorithm {
    * @param objective the objective to optimize
    * @return a nonnegative heuristic work estimate
    */
-  default double estimateOperations(Problem<?, ?, ?> problem, ObjectivePolicy objective) {
+  default double estimateOperations(
+      Problem<?, ?, ?> problem, @SuppressWarnings("unused") ObjectivePolicy objective) {
     return Double.MAX_VALUE;
   }
 

@@ -10,6 +10,7 @@ public final class InsufficientNodeCapacityException extends IllegalArgumentExce
   private final String side;
 
   /** The affected node ID. */
+  @SuppressWarnings({"serial", "RedundantSuppression"}) // javac checks the declared field type.
   private final Object nodeId;
 
   /** The remaining capacity including reserved units. */
@@ -44,6 +45,7 @@ public final class InsufficientNodeCapacityException extends IllegalArgumentExce
   }
 
   /** {@return the affected side, either left or right} */
+  @SuppressWarnings("unused") // Public API for library callers.
   public String side() {
     return side;
   }

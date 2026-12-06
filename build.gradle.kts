@@ -124,6 +124,10 @@ subprojects {
     group = "io.github.brayandm"
     version = publicationVersion.get()
 
+    tasks.withType<JavaCompile>().configureEach {
+        options.compilerArgs.addAll(listOf("-Xlint:all", "-Werror"))
+    }
+
     plugins.withId("java-library") {
         pluginManager.apply("maven-publish")
         extensions.configure<JavaPluginExtension> {

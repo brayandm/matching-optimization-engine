@@ -29,7 +29,7 @@ function startDay(data, signal) {
   let drawn = 0;
   if (!grouped) {
     for (const territory of data.territories) {
-      byId("territory").add(new Option(`Worker ${territory.id + 1} · ${territory.name}`, territory.id));
+      byId("territory").add(new Option(`Worker ${territory.id + 1} · ${territory.name}`, String(territory.id)));
     }
   }
   if (grouped) setText(byId("fit-city"), "Fit city");

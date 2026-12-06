@@ -153,13 +153,10 @@ class BarcelonaScenarioTest {
   void reusesRegionalDemandAndShiftsAcrossSolverFamilies() throws Exception {
     var map = BarcelonaMap.regional();
     var unusedOutput = Path.of("unused");
-    var pairs =
-        new BarcelonaConfig(
-            500, 12, 8, 1, 300, 100, 0, AlgorithmPolicy.HOPCROFT_KARP, unusedOutput);
-    var grouped =
-        new BarcelonaConfig(500, 12, 8, 3, 300, 100, 0, AlgorithmPolicy.CP_SAT, unusedOutput);
-    var pairRun = new BarcelonaDay(pairs, map, 1).runToCompletion();
-    var groupedRun = new BarcelonaDay(grouped, map, 1).runToCompletion();
+    var pairs = new BarcelonaConfig(500, 12, 8, 1, AlgorithmPolicy.HOPCROFT_KARP, unusedOutput);
+    var grouped = new BarcelonaConfig(500, 12, 8, 3, AlgorithmPolicy.CP_SAT, unusedOutput);
+    var pairRun = new BarcelonaDay(pairs, map).runToCompletion();
+    var groupedRun = new BarcelonaDay(grouped, map).runToCompletion();
     var pairDay = pairRun.recording();
     var groupedDay = groupedRun.recording();
     assertEquals(500, pairRun.completedOrders());

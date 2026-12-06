@@ -54,7 +54,7 @@ button:disabled { opacity: .48; cursor: default; }
 }
 .map-legend span { display: flex; align-items: center; gap: .26rem; }
 .swatch { width: .56rem; height: .56rem; border-radius: 50%; display: inline-block; }
-.swatch.courier { background: #175cbb; }
+.swatch.free { background: #175cbb; }
 .swatch.pickup { background: #cf7810; }
 .swatch.accepted { background: #007f73; }
 .swatch.zone { background: #d9e7ff; border: 1px solid #2b6cc3; border-radius: .13rem; }
@@ -73,7 +73,7 @@ button:disabled { opacity: .48; cursor: default; }
 .requests { margin: 0; padding: 0; list-style: none; overflow-y: auto; }
 .requests li { margin: 0; }
 .log-row { display: flex; justify-content: space-between; gap: .4rem; align-items: center; border: 0; border-bottom: 1px solid #e6edf5; width: 100%; text-align: left; background: white; color: var(--ink); padding: .45rem .35rem; }
-.log-row:hover, .log-row[aria-pressed="true"] { background: #eaf2fe; }
+.log-row:hover { background: #eaf2fe; }
 .log-row > span { display: grid; gap: .14rem; }
 .log-row strong { font-size: .78rem; }
 .log-row small { font-size: .68rem; color: var(--muted); }

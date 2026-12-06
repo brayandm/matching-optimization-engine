@@ -35,11 +35,7 @@ final class BarcelonaRoutes {
   }
 
   BarcelonaRoutes(long seed, boolean preferOnTime) {
-    this(seed, preferOnTime, StreetGrid.REGIONAL);
-  }
-
-  BarcelonaRoutes(long seed, boolean preferOnTime, StreetGrid grid) {
-    this(seed, preferOnTime, grid, MAX_PICKUP_WAIT_SECONDS, false);
+    this(seed, preferOnTime, StreetGrid.REGIONAL, MAX_PICKUP_WAIT_SECONDS, false);
   }
 
   BarcelonaRoutes(

@@ -31,24 +31,20 @@ record BarcelonaConfig(
     boolean peakStaffing,
     boolean jointDispatch,
     BarcelonaGrouping.Options grouping) {
+  private static final int DEFAULT_EXPAND_BEFORE_READY_SECONDS = 300;
+  private static final int DEFAULT_LIMIT_MS = 100;
+  private static final long DEFAULT_SEED = 0;
+
   BarcelonaConfig(
-      int orders,
-      int couriers,
-      int workers,
-      int maxOrders,
-      int expandBeforeReadySeconds,
-      int limitMs,
-      long seed,
-      AlgorithmPolicy solver,
-      Path output) {
+      int orders, int couriers, int workers, int maxOrders, AlgorithmPolicy solver, Path output) {
     this(
         orders,
         couriers,
         workers,
         maxOrders,
-        expandBeforeReadySeconds,
-        limitMs,
-        seed,
+        DEFAULT_EXPAND_BEFORE_READY_SECONDS,
+        DEFAULT_LIMIT_MS,
+        DEFAULT_SEED,
         solver,
         output,
         BarcelonaRoutes.MAX_PICKUP_WAIT_SECONDS,
@@ -101,7 +97,8 @@ record BarcelonaConfig(
     boolean supportsPooledRoutes =
         solver.bundledCapabilities().contains(Capability.ASSIGNMENT_CANDIDATE_NODE_GROUPS);
     int max = positive(settings, "max-orders", supportsPooledRoutes ? 3 : 1);
-    int expandBeforeReady = positive(settings, "expand-before-ready-seconds", 300);
+    int expandBeforeReady =
+        positive(settings, "expand-before-ready-seconds", DEFAULT_EXPAND_BEFORE_READY_SECONDS);
     int pickupWait =
         nonnegative(settings, "pickup-wait-seconds", BarcelonaRoutes.MAX_PICKUP_WAIT_SECONDS);
     int roundMs = nonnegative(settings, "round-ms", 0);
@@ -126,8 +123,8 @@ record BarcelonaConfig(
               positive(settings, "group-orders", 24),
               positive(settings, "group-routes", 240));
     }
-    int limit = positive(settings, "limit-ms", 100);
-    long seed = Long.parseLong(take(settings, "seed", "0"));
+    int limit = positive(settings, "limit-ms", DEFAULT_LIMIT_MS);
+    long seed = Long.parseLong(take(settings, "seed", Long.toString(DEFAULT_SEED)));
     var output = Path.of(take(settings, "output", "build/reports/replay/barcelona.json"));
     if (!output.toString().endsWith(".json") && !output.toString().endsWith(".json.gz")) {
       throw new IllegalArgumentException("--output must end in .json or .json.gz");

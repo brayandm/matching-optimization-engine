@@ -128,25 +128,26 @@ public final class ScipMatchingAlgorithm implements MatchingAlgorithm {
       }
       var fixed = solver.makeConstraint(bestCoverage, bestCoverage);
       primary.forEach(fixed::setCoefficient);
+      var scale = Objects.requireNonNull(costScale);
       score.clear();
       problem
           .assignmentCandidates()
           .forEach(
               (id, assignmentCandidate) ->
                   score.setCoefficient(
-                      uses.get(id), costScale.coefficient(assignmentCandidate.cost())));
+                      uses.get(id), scale.coefficient(assignmentCandidate.cost())));
       problem
           .left()
           .forEach(
               (id, node) ->
                   score.setCoefficient(
-                      left.get(id).covered(), -costScale.coefficient(node.priority())));
+                      left.get(id).covered(), -scale.coefficient(node.priority())));
       problem
           .right()
           .forEach(
               (id, node) ->
                   score.setCoefficient(
-                      right.get(id).covered(), -costScale.coefficient(node.priority())));
+                      right.get(id).covered(), -scale.coefficient(node.priority())));
       score.setMinimization();
       var refined = readSolution(solveWithinDeadline(solver, deadline), uses);
       if (refined.status() == Status.INFEASIBLE) {

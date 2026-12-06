@@ -1,5 +1,9 @@
-import { $, clock } from "./replay-format.js";
+import { byId, clock } from "./replay-format.js";
 import { lastAt } from "./replay-recording.js";
+
+// The replay page loads the bundled Leaflet script before this module runs.
+//noinspection JSUnresolvedReference
+const L = globalThis.L;
 
 const CELL_COLOR = "#225eaa";
 const ROUTE_COLORS = [
@@ -61,10 +65,15 @@ function alongLeg(from, to, fraction) {
   return { lat: a.lat + (b.lat - a.lat) * part, lng: a.lng + (b.lng - a.lng) * part };
 }
 
+function midpoint(a, b) {
+  return L.point((a.x + b.x) / 2, (a.y + b.y) / 2);
+}
+
 export function createMap() {
   const map = L.map("map", { preferCanvas: true, minZoom: 9, maxZoom: 19, zoomSnap: .25, zoomControl: false, trackResize: false });
-  L.control.zoom({ position: "topright" }).addTo(map);
-  $("basemap-status").hidden = true;
+  const zoom = L.control.zoom({ position: "topright" });
+  zoom.addTo(map);
+  byId("basemap-status").hidden = true;
   const tiles = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
     maxNativeZoom: 19, maxZoom: 19, referrerPolicy: "strict-origin-when-cross-origin",
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
@@ -73,15 +82,24 @@ export function createMap() {
   tiles.on("loading", () => { tilesLoaded = 0; });
   tiles.on("tileload", () => {
     tilesLoaded++;
-    $("basemap-status").hidden = true;
+    byId("basemap-status").hidden = true;
   });
   tiles.on("load", () => {
-    $("basemap-status").hidden = tilesLoaded > 0 || !$("basemap").checked;
+    byId("basemap-status").hidden = tilesLoaded > 0 || !byId("basemap").checked;
   });
-  if ($("basemap").checked) tiles.addTo(map);
+  if (byId("basemap").checked) tiles.addTo(map);
   return { map, tiles };
 }
 
+/**
+ * @param {import("./replay-recording.js").Recording} data
+ * @param {ReturnType<import("./replay-recording.js").indexRecording>} index
+ * @param {{time: number, territory: ?number, playing: boolean,
+ *   route: ?import("./replay-recording.js").RecordedRoute}} state
+ * @param {Function} chooseRoute
+ * @param {Function} renderCounts
+ * @param {AbortSignal} signal
+ */
 export function createReplayMap(data, index, state, chooseRoute, renderCounts, signal) {
   const { assignment, pickedUpAt, deliveredAt, perCourier, routeZones } = index;
   const { map, tiles } = createMap();
@@ -94,6 +112,10 @@ export function createReplayMap(data, index, state, chooseRoute, renderCounts, s
     map.remove();
   }, { once: true });
   const RouteArrow = L.Marker.extend({
+    /**
+     * @this {{getElement: function(): HTMLElement, getLatLng: function(): object,
+     *   options: {segment: number[][]}}}
+     */
     update() {
       L.Marker.prototype.update.call(this);
       const arrow = this.getElement()?.firstElementChild;
@@ -101,8 +123,7 @@ export function createReplayMap(data, index, state, chooseRoute, renderCounts, s
 
       // Leaflet rounds the line vertices and marker anchor separately at each zoom.
       const [from, to] = this.options.segment.map((point) => map.latLngToLayerPoint(point));
-      const midpoint = from.add(to).divideBy(2);
-      const offset = midpoint.subtract(map.latLngToLayerPoint(this.getLatLng()));
+      const offset = midpoint(from, to).subtract(map.latLngToLayerPoint(this.getLatLng()));
       arrow.style.setProperty("--arrow-x", `${offset.x}px`);
       arrow.style.setProperty("--arrow-y", `${offset.y}px`);
       arrow.style.setProperty("--angle", `${Math.atan2(to.y - from.y, to.x - from.x)}rad`);
@@ -132,8 +153,10 @@ export function createReplayMap(data, index, state, chooseRoute, renderCounts, s
   let assignmentsDirty = true;
   let trailsDirty = true;
   let nextTrailFinish = Infinity;
-  const pointLayers = L.layerGroup().addTo(map);
-  const selectedLayers = L.layerGroup().addTo(map);
+  const pointLayers = L.layerGroup();
+  const selectedLayers = L.layerGroup();
+  pointLayers.addTo(map);
+  selectedLayers.addTo(map);
   const selectedCourier = L.circleMarker([0, 0], {
     pane: "selected-courier", radius: 9, weight: 3, color: "white",
     fillColor: "#fbbf24", fillOpacity: 1, interactive: false,
@@ -150,7 +173,8 @@ export function createReplayMap(data, index, state, chooseRoute, renderCounts, s
       const child = L.polygon(cells.get(id).boundary.map(latLng), {
         renderer: cellRenderer, color: CELL_COLOR, weight: 1, opacity: .58,
         fillColor: CELL_COLOR, fillOpacity: .12, interactive: false,
-      }).addTo(map);
+      });
+      child.addTo(map);
       // Orders store numeric cell IDs, while territory children use the same IDs in hexadecimal.
       pickupCells.set(Number.parseInt(id, 16), child);
       bounds.extend(child.getBounds());
@@ -171,11 +195,13 @@ export function createReplayMap(data, index, state, chooseRoute, renderCounts, s
   function syncMarker(next, key, point, style, tooltip, onClick) {
     let marker = markers.get(key);
     if (!marker) {
-      marker = L.circleMarker(latLng(point), {
+      const created = L.circleMarker(latLng(point), {
         pane: "points", radius: 5, weight: 1.4, color: "white", fillOpacity: 1, ...style,
-      }).bindTooltip(tooltip);
-      if (onClick) marker.on("click", onClick);
-      marker.addTo(pointLayers);
+      });
+      created.bindTooltip(tooltip);
+      if (onClick) created.on("click", onClick);
+      created.addTo(pointLayers);
+      marker = created;
     } else {
       marker.setLatLng(latLng(point));
     }
@@ -379,7 +405,7 @@ export function createReplayMap(data, index, state, chooseRoute, renderCounts, s
     for (const [start, end] of routeArrows(path)) {
       const from = vertices[start], to = vertices[end];
       const angle = Math.atan2(to.y - from.y, to.x - from.x);
-      addSprite(arrowSprite(color, angle, ratio), from.add(to).divideBy(2));
+      addSprite(arrowSprite(color, angle, ratio), midpoint(from, to));
     }
     for (const { point, visits } of routeStops(route)) {
       const label = visits.map(({ number }) => number).join("·");
@@ -485,7 +511,7 @@ export function createReplayMap(data, index, state, chooseRoute, renderCounts, s
     const markers = routeArrows(path).map(([start, end]) => {
       const segment = [path[start], path[end]].map(latLng);
       const [a, b] = segment.map(point => map.project(point, 0));
-      const position = map.unproject(a.add(b).divideBy(2), 0);
+      const position = map.unproject(midpoint(a, b), 0);
       return new RouteArrow(position, { pane: arrowPane, segment, interactive: false, keyboard: false, icon: L.divIcon({
         className: "direction-icon", iconSize: [20, 20], iconAnchor: [10, 10],
         html: `<span aria-hidden="true" style="--arrow:${color}"></span>`,
@@ -546,7 +572,7 @@ export function createReplayMap(data, index, state, chooseRoute, renderCounts, s
     if (visible) tiles.addTo(map);
     else {
       map.removeLayer(tiles);
-      $("basemap-status").hidden = true;
+      byId("basemap-status").hidden = true;
     }
   }
 

@@ -1,6 +1,7 @@
 package io.github.brayandm.matching.benchmark.delivery;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -66,7 +67,7 @@ class BarcelonaDispatchTest {
       for (var options : List.of(orderCap, routeCap)) {
         var groups = grouping.group(loads, couriers, options, scoring);
         assertEquals(groups.get(2L), groups.get(3L));
-        assertTrue(!groups.get(1L).equals(groups.get(2L)));
+        assertNotEquals(groups.get(1L), groups.get(2L));
       }
     }
   }
@@ -97,7 +98,7 @@ class BarcelonaDispatchTest {
               });
       var groups = result.groups();
       assertEquals(groups.get(1L), groups.get(3L));
-      assertTrue(!groups.get(1L).equals(groups.get(2L)));
+      assertNotEquals(groups.get(1L), groups.get(2L));
       assertEquals(List.of(mixed), result.mixedRoutes());
       var capped =
           grouping.groupByMeasuredGain(
@@ -108,7 +109,7 @@ class BarcelonaDispatchTest {
               (left, right) ->
                   new BarcelonaGrouping.Comparison(
                       new BarcelonaGrouping.Gain(1, 0), List.of(mixed)));
-      assertTrue(!capped.groups().get(1L).equals(capped.groups().get(3L)));
+      assertNotEquals(capped.groups().get(1L), capped.groups().get(3L));
       assertTrue(capped.mixedRoutes().isEmpty());
     }
     assertEquals(0.20, BarcelonaGrouping.Gain.from(4, 2, 100, 2, 80).cost());

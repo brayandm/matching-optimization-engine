@@ -1,24 +1,34 @@
 plugins {
     `java-library`
     checkstyle
-    id("com.diffplug.spotless") version "8.4.0"
+    id("com.diffplug.spotless") version "8.10.3"
 }
 
 repositories {
     mavenCentral()
 }
 
+// These adapters are loaded at runtime and instantiated directly by the tests.
+val adaptersUsedByTests = configurations.create("adaptersUsedByTests") {
+    isCanBeConsumed = false
+    isCanBeResolved = false
+}
+
+configurations {
+    runtimeOnly { extendsFrom(adaptersUsedByTests) }
+    testCompileOnly { extendsFrom(adaptersUsedByTests) }
+}
+
 dependencies {
     api(project(":matching-optimization-engine-core"))
     runtimeOnly(project(":matching-optimization-engine-hopcroft-karp"))
     runtimeOnly(project(":matching-optimization-engine-hungarian"))
-    runtimeOnly(project(":matching-optimization-engine-mincost-maxflow"))
-    runtimeOnly(project(":matching-optimization-engine-scip"))
     runtimeOnly(project(":matching-optimization-engine-cp-sat"))
     runtimeOnly(project(":matching-optimization-engine-highs"))
 
-    testImplementation(project(":matching-optimization-engine-mincost-maxflow"))
-    testImplementation(project(":matching-optimization-engine-scip"))
+    add(adaptersUsedByTests.name, project(":matching-optimization-engine-mincost-maxflow"))
+    add(adaptersUsedByTests.name, project(":matching-optimization-engine-scip"))
+
     testImplementation(platform("org.junit:junit-bom:6.0.0"))
     testImplementation("org.junit.jupiter:junit-jupiter")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")

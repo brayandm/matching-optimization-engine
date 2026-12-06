@@ -1,4 +1,4 @@
-export const $ = (id) => document.getElementById(id);
+export const byId = (id) => document.getElementById(id);
 const formatDuration = new Intl.NumberFormat("en", {maximumFractionDigits: 1});
 export const formatNumber = new Intl.NumberFormat("en");
 export function setText(node, value) {

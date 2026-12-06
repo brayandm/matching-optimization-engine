@@ -1,4 +1,4 @@
-import { $, clock, durationLabel, formatNumber, setText } from "./replay-format.js";
+import { byId, clock, durationLabel, formatNumber, setText } from "./replay-format.js";
 import { createMap, createReplayMap } from "./replay-map.js";
 import { indexRecording, lastAt, orderTimings, timingMetrics } from "./replay-recording.js";
 
@@ -8,11 +8,11 @@ function startDay(data, signal) {
     element.addEventListener(type, callback, { ...options, signal });
   let animationFrame;
   signal.addEventListener("abort", () => cancelAnimationFrame(animationFrame), { once: true });
-  $("territory").length = 1;
-  $("territory").value = "all";
-  $("territory").closest("label").hidden = grouped;
+  byId("territory").length = 1;
+  byId("territory").value = "all";
+  byId("territory").closest("label").hidden = grouped;
   const dayStart = data.dayStart ?? 0;
-  const state = { time: dayStart || 13 * 3600, territory: null, route: null, speed: Number($("speed").value), playing: false };
+  const state = { time: dayStart || 13 * 3600, territory: null, route: null, speed: Number(byId("speed").value), playing: false };
   const index = indexRecording(data);
   const { timings, allTimings, routeZones } = index;
   const replayMap = createReplayMap(data, index, state, chooseRoute, renderCounts, signal);
@@ -29,15 +29,15 @@ function startDay(data, signal) {
   let drawn = 0;
   if (!grouped) {
     for (const territory of data.territories) {
-      $("territory").add(new Option(`Worker ${territory.id + 1} · ${territory.name}`, territory.id));
+      byId("territory").add(new Option(`Worker ${territory.id + 1} · ${territory.name}`, territory.id));
     }
   }
-  if (grouped) setText($("fit-city"), "Fit city");
+  if (grouped) setText(byId("fit-city"), "Fit city");
 
   function selectTerritory(id) {
     state.territory = id;
     state.route = null;
-    $("territory").value = id === null ? "all" : String(id);
+    byId("territory").value = id === null ? "all" : String(id);
     replayMap.fit();
     render();
   }
@@ -48,15 +48,15 @@ function startDay(data, signal) {
 
   function renderCounts(counts) {
     const totalOrders = counts.unassigned + counts.preparing + counts.pending + counts.onDelivery + counts.delivered;
-    setText($("total-orders-count"), formatNumber.format(totalOrders));
-    setText($("unassigned-count"), formatNumber.format(counts.unassigned));
-    setText($("preparing-count"), formatNumber.format(counts.preparing));
-    setText($("pending-count"), formatNumber.format(counts.pending));
-    setText($("on-delivery-count"), formatNumber.format(counts.onDelivery));
-    setText($("delivered-count"), formatNumber.format(counts.delivered));
-    setText($("total-couriers-count"), formatNumber.format(counts.onRoute + counts.free));
-    setText($("on-route-count"), formatNumber.format(counts.onRoute));
-    setText($("free-count"), formatNumber.format(counts.free));
+    setText(byId("total-orders-count"), formatNumber.format(totalOrders));
+    setText(byId("unassigned-count"), formatNumber.format(counts.unassigned));
+    setText(byId("preparing-count"), formatNumber.format(counts.preparing));
+    setText(byId("pending-count"), formatNumber.format(counts.pending));
+    setText(byId("on-delivery-count"), formatNumber.format(counts.onDelivery));
+    setText(byId("delivered-count"), formatNumber.format(counts.delivered));
+    setText(byId("total-couriers-count"), formatNumber.format(counts.onRoute + counts.free));
+    setText(byId("on-route-count"), formatNumber.format(counts.onRoute));
+    setText(byId("free-count"), formatNumber.format(counts.free));
   }
 
   function renderTimings() {
@@ -65,7 +65,7 @@ function startDay(data, signal) {
     const key = `${state.territory}:${counts.join(":")}`;
     if (key === timingKey) return;
     timingKey = key;
-    setText($("latency-title"), `Order timings · ${state.territory === null ? "Barcelona" : data.territories[state.territory].name}`);
+    setText(byId("latency-title"), `Order timings · ${state.territory === null ? "Barcelona" : data.territories[state.territory].name}`);
     timingMetrics.forEach((metric, index) => {
       orderTimings(scope[metric], counts[index]).forEach((value, i) => setText(timingCells[metric][i], value));
     });
@@ -90,7 +90,7 @@ function startDay(data, signal) {
       return;
     }
     selectedFrame = key;
-    $("exit-route").hidden = !route;
+    byId("exit-route").hidden = !route;
     replayMap.showRoute(route);
     details.replaceChildren();
     if (!route) return;
@@ -140,11 +140,11 @@ function startDay(data, signal) {
 
   function renderLog() {
     const latest = lastAt(data.routes, state.time, "started");
-    const onlyPooled = $("pooled-only").checked;
+    const onlyPooled = byId("pooled-only").checked;
     const key = `${latest}:${state.territory}:${onlyPooled}:${state.route?.id}`;
     if (logKey === key) return;
     logKey = key;
-    const list = $("routes");
+    const list = byId("routes");
     const focusedRoute = list.contains(document.activeElement) ? document.activeElement.dataset.route : undefined;
     const fragment = document.createDocumentFragment();
     let selectedVisible = false;
@@ -201,14 +201,14 @@ function startDay(data, signal) {
     if (!state.route) return;
     state.route = null;
     render();
-    $("fit-city").focus({preventScroll: true});
+    byId("fit-city").focus({preventScroll: true});
   }
 
   function render() {
-    $("timeline").value = state.time;
+    byId("timeline").value = state.time;
     const timestamp = clock(state.time, state.speed === 1);
-    $("timeline").setAttribute("aria-valuetext", timestamp);
-    setText($("clock"), timestamp);
+    byId("timeline").setAttribute("aria-valuetext", timestamp);
+    setText(byId("clock"), timestamp);
     replayMap.render();
     renderTimings();
     renderSelected();
@@ -226,7 +226,7 @@ function startDay(data, signal) {
     if (playing && state.time >= data.duration) seek(dayStart);
     state.playing = playing;
     frame = 0;
-    setText($("play"), playing ? "Ⅱ Pause" : "▶ Play");
+    setText(byId("play"), playing ? "Ⅱ Pause" : "▶ Play");
   }
 
   function animate(now) {
@@ -243,13 +243,13 @@ function startDay(data, signal) {
     animationFrame = requestAnimationFrame(animate);
   }
 
-  $("timeline").min = dayStart;
-  $("timeline").max = data.duration;
-  $("pooled-only").disabled = data.maxOrders === 1;
+  byId("timeline").min = dayStart;
+  byId("timeline").max = data.duration;
+  byId("pooled-only").disabled = data.maxOrders === 1;
   if (data.maxOrders === 1) {
-    $("pooled-only").checked = false;
+    byId("pooled-only").checked = false;
   }
-  listen($("play"), "click", () => setPlaying(!state.playing));
+  listen(byId("play"), "click", () => setPlaying(!state.playing));
   const skipButtons = document.querySelectorAll("[data-skip]");
   const skipLength = () => 10 * state.speed;
   for (const button of skipButtons) {
@@ -259,7 +259,7 @@ function startDay(data, signal) {
       if (state.playing && state.time >= data.duration) setPlaying(false);
     });
   }
-  listen($("restart"), "click", () => {
+  listen(byId("restart"), "click", () => {
     setPlaying(false);
     if (state.route) {
       state.route = null;
@@ -267,12 +267,12 @@ function startDay(data, signal) {
     }
     seek(dayStart);
   });
-  listen($("timeline"), "input", (event) => {
+  listen(byId("timeline"), "input", (event) => {
     setPlaying(false);
     seek(Number(event.target.value));
   });
   function updateSpeed() {
-    state.speed = Number($("speed").value);
+    state.speed = Number(byId("speed").value);
     frame = 0;
     const skipLabel = durationLabel(skipLength());
     for (const button of skipButtons) {
@@ -280,27 +280,27 @@ function startDay(data, signal) {
       setText(button, backwards ? `← ${skipLabel}` : `${skipLabel} →`);
       button.setAttribute("aria-label", `Skip ${backwards ? "back" : "forward"} ${skipLabel} in simulated time`);
     }
-    setText($("clock"), clock(state.time, state.speed === 1));
-    setText($("speed-scale"), state.speed === 1
+    setText(byId("clock"), clock(state.time, state.speed === 1));
+    setText(byId("speed-scale"), state.speed === 1
       ? "Real time · 1 simulated second per real second"
       : `${durationLabel(state.speed)} simulated per real second`);
   }
-  listen($("speed"), "change", updateSpeed);
+  listen(byId("speed"), "change", updateSpeed);
   updateSpeed();
   setPlaying(false);
-  listen($("territory"), "change", (event) =>
+  listen(byId("territory"), "change", (event) =>
     selectTerritory(event.target.value === "all" ? null : Number(event.target.value)));
-  listen($("fit-city"), "click", () => replayMap.fit());
-  listen($("exit-route"), "click", exitRoute);
-  listen($("pooled-only"), "change", renderLog);
-  listen($("basemap"), "change", () => replayMap.setBasemap($("basemap").checked));
-  $("fullscreen").disabled = !document.fullscreenEnabled;
-  listen($("fullscreen"), "click", () => {
-    const transition = document.fullscreenElement ? document.exitFullscreen() : $("workspace").requestFullscreen();
-    transition.catch(() => { $("fullscreen").disabled = true; });
+  listen(byId("fit-city"), "click", () => replayMap.fit());
+  listen(byId("exit-route"), "click", exitRoute);
+  listen(byId("pooled-only"), "change", renderLog);
+  listen(byId("basemap"), "change", () => replayMap.setBasemap(byId("basemap").checked));
+  byId("fullscreen").disabled = !document.fullscreenEnabled;
+  listen(byId("fullscreen"), "click", () => {
+    const transition = document.fullscreenElement ? document.exitFullscreen() : byId("workspace").requestFullscreen();
+    transition.catch(() => { byId("fullscreen").disabled = true; });
   });
   listen(document, "fullscreenchange", () => {
-    setText($("fullscreen"), document.fullscreenElement ? "Exit full screen" : "Full screen");
+    setText(byId("fullscreen"), document.fullscreenElement ? "Exit full screen" : "Full screen");
   });
   for (const button of document.querySelectorAll("[data-hour]")) {
     listen(button, "click", () => {
@@ -332,13 +332,13 @@ function startDay(data, signal) {
   replayMap.mount();
   renderSelected();
   seek(state.time);
-  $("workspace").querySelectorAll("[inert]").forEach((panel) => { panel.inert = false; });
+  byId("workspace").querySelectorAll("[inert]").forEach((panel) => { panel.inert = false; });
   animationFrame = requestAnimationFrame(animate);
 }
 
 const query = new URLSearchParams(location.search);
 for (const name of ["solver", "couriers"]) {
-  const field = $(`scenario-${name}`);
+  const field = byId(`scenario-${name}`);
   const value = query.get(name);
   if (Array.from(field.options).some((option) => option.value === value)) field.value = value;
 }
@@ -353,14 +353,23 @@ async function loadRecording(solver, couriers, signal) {
   const body = prefix[0] === 0x1f && prefix[1] === 0x8b
     ? new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip")))
     : new Response(bytes);
-  return { data: await body.json(), path: recordingPath };
+  const data = await body.json();
+  if (![7, 8, 9, 10].includes(data.version) || !data.territories.length ||
+      data.territories.some(({children}) => children?.length !== 7)) {
+    throw new Error("Unsupported or empty Barcelona recording");
+  }
+  if (data.solver !== solver.toUpperCase().replaceAll("-", "_") ||
+      data.couriers.length !== Number(couriers)) {
+    throw new Error("Recording does not match the selected scenario");
+  }
+  return { data, path: recordingPath };
 }
 
 function showStreetMap() {
   const { map } = createMap();
   map.setView([41.387, 2.17], 12);
   const resizeObserver = new ResizeObserver(() => map.invalidateSize({ pan: false }));
-  resizeObserver.observe($("map"));
+  resizeObserver.observe(byId("map"));
   return () => {
     resizeObserver.disconnect();
     map.remove();
@@ -375,8 +384,8 @@ async function showScenario(updateUrl = true) {
   pendingRecording?.abort();
   pendingRecording = new AbortController();
   const { signal } = pendingRecording;
-  const solver = $("scenario-solver").value;
-  const couriers = $("scenario-couriers").value;
+  const solver = byId("scenario-solver").value;
+  const couriers = byId("scenario-couriers").value;
 
   if (updateUrl) {
     const url = new URL(location.href);
@@ -385,56 +394,47 @@ async function showScenario(updateUrl = true) {
     history.replaceState(null, "", url);
   }
 
-  $("workspace").setAttribute("aria-busy", "true");
-  $("reload-replay").hidden = true;
-  $("load-status").hidden = false;
-  setText($("load-message"), "Loading the Barcelona day…");
+  byId("workspace").setAttribute("aria-busy", "true");
+  byId("reload-replay").hidden = true;
+  byId("load-status").hidden = false;
+  setText(byId("load-message"), "Loading the Barcelona day…");
 
+  let replay;
   try {
     const { data, path } = await loadRecording(solver, couriers, signal);
     if (signal.aborted) return;
-    if (![7, 8, 9, 10].includes(data.version) || !data.territories.length ||
-        data.territories.some(({children}) => children?.length !== 7)) {
-      throw new Error("Unsupported or empty Barcelona recording");
-    }
-    if (data.solver !== solver.toUpperCase().replaceAll("-", "_") ||
-        data.couriers.length !== Number(couriers)) {
-      throw new Error("Recording does not match the selected scenario");
-    }
     removeStreetMap?.();
     removeStreetMap = undefined;
     activeReplay?.abort();
     activeReplay = undefined;
-    const replay = new AbortController();
-    try {
-      startDay(data, replay.signal);
-    } catch (error) {
+    replay = new AbortController();
+    startDay(data, replay.signal);
+    activeReplay = replay;
+    byId("recording-download").href = path;
+    byId("recording-download").hidden = false;
+    byId("load-status").hidden = true;
+  } catch (error) {
+    if (replay && !activeReplay) {
       replay.abort();
       removeStreetMap = showStreetMap();
-      for (const panel of $("workspace").querySelectorAll(".map-toolbar, .playback, .inspector")) {
+      for (const panel of byId("workspace").querySelectorAll(".map-toolbar, .playback, .inspector")) {
         panel.inert = true;
       }
-      $("recording-download").hidden = true;
-      throw error;
+      byId("recording-download").hidden = true;
     }
-    activeReplay = replay;
-    $("recording-download").href = path;
-    $("recording-download").hidden = false;
-    $("load-status").hidden = true;
-  } catch (error) {
     if (signal.aborted) return;
-    setText($("load-message"), activeReplay
+    setText(byId("load-message"), activeReplay
       ? "Could not load this recording. The previous replay is still available."
       : "Could not load this recording. The street map is still available.");
-    $("reload-replay").hidden = false;
+    byId("reload-replay").hidden = false;
     console.error(error);
   } finally {
-    if (!signal.aborted) $("workspace").setAttribute("aria-busy", "false");
+    if (!signal.aborted) byId("workspace").setAttribute("aria-busy", "false");
   }
 }
 
 for (const name of ["solver", "couriers"]) {
-  $(`scenario-${name}`).addEventListener("change", () => showScenario());
+  byId(`scenario-${name}`).addEventListener("change", () => showScenario());
 }
-$("reload-replay").addEventListener("click", () => showScenario(false));
-showScenario(false);
+byId("reload-replay").addEventListener("click", () => showScenario(false));
+void showScenario(false);

@@ -31,6 +31,7 @@ final class BarcelonaDay {
   static final int EXAMPLE_START = 8 * 3600;
   static final int EXAMPLE_END = DAY + EXAMPLE_START;
   static final int DEFAULT_WORKERS = 8;
+  private static final int REGIONAL_ROUND_MILLIS = 1_000;
   private static final NodeOptions UNIT_CAPACITY = new NodeOptions();
   private static final long PROGRESS_INTERVAL_NANOS = TimeUnit.SECONDS.toNanos(30);
   private final BarcelonaMap map;
@@ -148,8 +149,8 @@ final class BarcelonaDay {
     return recordDay(config.roundMs(), false);
   }
 
-  Completion runToCompletion(int fixedRoundMillis) throws Exception {
-    var recording = recordDay(fixedRoundMillis, true);
+  Completion runToCompletion() throws Exception {
+    var recording = recordDay(REGIONAL_ROUND_MILLIS, true);
     if (completedOrders != demand.size() || recording.pendingOrders() != 0) {
       throw new IllegalStateException("The benchmark must complete every order");
     }
@@ -164,9 +165,9 @@ final class BarcelonaDay {
     var arrivals =
         new ArrayDeque<>(demand.stream().sorted(Comparator.comparingInt(Order::appears)).toList());
     var preparing =
-        new PriorityQueue<Order>(Comparator.comparingInt(Order::ready).thenComparingInt(Order::id));
+        new PriorityQueue<>(Comparator.comparingInt(Order::ready).thenComparingInt(Order::id));
     var waitingForUrgency =
-        new PriorityQueue<Order>(Comparator.comparingInt(Order::ready).thenComparingInt(Order::id));
+        new PriorityQueue<>(Comparator.comparingInt(Order::ready).thenComparingInt(Order::id));
     boolean grouped = config.grouping() != null;
     List<ExecutorService> workers =
         grouped

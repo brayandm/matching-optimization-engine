@@ -397,8 +397,8 @@ public final class EngineBenchmark {
               .setRightNodeSelection(NodeSelection.only(right))
               .setSnapshotMode(SnapshotLockPolicy.PER_ELEMENT_LOCK)
               .setNodeConsumptionPolicy(NodeConsumptionPolicy.MANUAL_CONSUME);
-      try (var session = engine.createMatchingSession(preparation)) {
-        var result = session.solve(solve).result().orElseThrow();
+      try (var session = engine.createMatchingSession(preparation);
+          var result = session.solve(solve).result().orElseThrow()) {
         if (!result.selectedAssignmentCandidates().isEmpty()) {
           throw new IllegalStateException("Fixed-delay solver returned assignments");
         }

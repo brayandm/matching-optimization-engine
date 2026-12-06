@@ -20,6 +20,7 @@ import java.util.Map;
 import java.util.Random;
 import java.util.ServiceLoader;
 import java.util.Set;
+import java.util.stream.Stream;
 
 /** Measures solvers on the same problems with groups, costs, and capacity constraints. */
 public final class GroupedMatchingBenchmark {
@@ -37,7 +38,7 @@ public final class GroupedMatchingBenchmark {
     }
     Path output = Path.of(args[0]);
     var solvers =
-        List.of(AlgorithmPolicy.SCIP, AlgorithmPolicy.CP_SAT, AlgorithmPolicy.HIGHS).stream()
+        Stream.of(AlgorithmPolicy.SCIP, AlgorithmPolicy.CP_SAT, AlgorithmPolicy.HIGHS)
             .map(GroupedMatchingBenchmark::load)
             .toList();
     Files.createDirectories(output.toAbsolutePath().getParent());

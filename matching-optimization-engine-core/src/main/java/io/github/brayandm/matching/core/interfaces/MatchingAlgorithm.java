@@ -250,11 +250,13 @@ public interface MatchingAlgorithm {
       }
 
       @Override
+      @SuppressWarnings("NullableProblems") // Map.entrySet() guarantees a non-null view.
       public Set<Entry<K, V>> entrySet() {
         return entries.entrySet();
       }
 
       @Override
+      @SuppressWarnings("NullableProblems") // Map.values() guarantees a non-null view.
       public Collection<V> values() {
         return entries.values();
       }

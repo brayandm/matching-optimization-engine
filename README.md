@@ -13,7 +13,7 @@ capacity reserved by its result.
 - [Custom solvers](#write-your-own-solver)
 - [Domain examples](#work-with-domain-objects)
 - [Advanced example](#advanced-example)
-- [Delivery dispatch benchmark](#delivery-dispatch-benchmark)
+- [Delivery simulation](#delivery-simulation)
 - [Local development](#try-a-local-development-build)
 
 ## Write your first match
@@ -23,7 +23,7 @@ Install the solver bundle below, then add a class named
 between two equally good coverage options. The default session consumes the
 selected capacity automatically.
 
-```java
+```text
 import io.github.brayandm.matching.core.MatchingEngine;
 import io.github.brayandm.matching.core.options.NodeOptions;
 import io.github.brayandm.matching.core.options.SolveOptions;
@@ -88,7 +88,7 @@ The bundle installs `core` and all six adapters for `AUTO`.
 
 | Module                                         | Java package or purpose                      |
 | ---------------------------------------------- | -------------------------------------------- |
-| `matching-optimization-engine-solver`          | Bundle that installs all six adapters       |
+| `matching-optimization-engine-solver`          | Bundle that installs all six adapters        |
 | `matching-optimization-engine-core`            | `io.github.brayandm.matching.core`           |
 | `matching-optimization-engine-hopcroft-karp`   | `io.github.brayandm.matching.hopcroftkarp`   |
 | `matching-optimization-engine-hungarian`       | `io.github.brayandm.matching.hungarian`      |
@@ -273,7 +273,7 @@ signed cost for the entire group or pair.
 Register any number of named indexes on either side. Each name is unique
 within its side. Both sides can use `"hexagon"` independently.
 
-```java
+```text
 record HexagonId(int q, int r) {}
 record Courier(HexagonId hexagonId, String vehicle, String zone) {}
 record Order(HexagonId hexagonId, int priority, Instant createdAt) {}
@@ -293,7 +293,7 @@ indexes, including when the engine deletes an exhausted node. Each key can
 have several node IDs. Extractors must be side effect free and return nonnull,
 stable keys.
 
-```java
+```text
 var center = new HexagonId(0, 0);
 var east = new HexagonId(1, 0);
 engine.addLeftNode(42L, new Courier(center, "bike", "north"), new NodeOptions());
@@ -322,7 +322,7 @@ for range selection. The result set has no ordering guarantee.
 An immutable record works as a composite hash key. Its fields define the
 combination matched by an exact query. Use as many fields as the query needs.
 
-```java
+```text
 record HexagonVehicle(HexagonId hexagon, String vehicle) {}
 record HexagonVehicleZone(HexagonId hexagon, String vehicle, String zone) {}
 
@@ -343,7 +343,7 @@ var northZoneBikes = engine.findLeftIdsByIndex("hexagonVehicleZone",
 Keep a separate `"hexagon"` index if you also search by that single field.
 For an ordered composite key, pass a comparator to define the field order:
 
-```java
+```text
 record PriorityTime(int priority, Instant createdAt) {}
 
 engine.createRightOrderedIndex("priorityTime",
@@ -358,7 +358,7 @@ var recentPriority8 = engine.findRightIdsByIndex("priorityTime",
 
 #### Prepare a match from index results
 
-```java
+```text
 var courierIds = engine.findLeftIdsByIndex("hexagon", courierHexagons);
 var orderIds = engine.findRightIdsByIndex("hexagon", Set.of(center));
 
@@ -603,10 +603,10 @@ classpath. Install the modules for the algorithms your application needs.
 
 | Solve option                                                     | Behavior                                                                                      |
 | ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `setAlgorithm(policy)` / `getAlgorithm()`                        | Selects a single bundled algorithm. The getter returns an `Optional`.                          |
-| `useAutomaticSolvers()` / `isAutomaticSolverSelection()`        | Restores automatic selection or checks whether it is active.                                 |
-| `onlySolvers(solvers...)`                                       | Restricts selection to the given built-in policies, solver instances, or solver classes.       |
-| `extendSolvers(solvers...)`                                     | Selects `AUTO` and adds solver instances or classes for these options.                         |
+| `setAlgorithm(policy)` / `getAlgorithm()`                        | Selects a single bundled algorithm. The getter returns an `Optional`.                         |
+| `useAutomaticSolvers()` / `isAutomaticSolverSelection()`         | Restores automatic selection or checks whether it is active.                                  |
+| `onlySolvers(solvers...)`                                        | Restricts selection to the given built-in policies, solver instances, or solver classes.      |
+| `extendSolvers(solvers...)`                                      | Selects `AUTO` and adds solver instances or classes for these options.                        |
 | `setSolver(instance)` / `getSolver()`                            | Uses an adapter instance directly. The getter returns an `Optional`.                          |
 | `setSolverId(id)` / `getSolverId()`                              | Selects a registered or discovered solver by its stable ID. The getter returns an `Optional`. |
 | `setObjective(objective)` / `getObjective()`                     | Sets or reads the objective. Defaults to `MAXIMIZE_COVERAGE`.                                 |
@@ -640,7 +640,7 @@ Call `useAutomaticSolvers()` to restore ordinary automatic selection and clear t
 | `HUNGARIAN`         | Unit-capacity pairs with optional costs and node priorities, without participation minimums.            |
 | `MIN_COST_MAX_FLOW` | Pairs with capacities, repeated uses, participation minimums, costs, and node priorities.               |
 | `SCIP`              | All supported problem features, including atomic groups, through SCIP.                                  |
-| `CP_SAT`            | All matching features, with adjusted costs represented as scaled integers.                             |
+| `CP_SAT`            | All matching features, with adjusted costs represented as scaled integers.                              |
 | `HIGHS`             | All supported problem features, including atomic groups, through HiGHS.                                 |
 
 An explicit algorithm request throws `UnsupportedSolverException` when its
@@ -857,7 +857,7 @@ The example uses recursion and is intended for small graphs. It inherits
 the default estimate of `Double.MAX_VALUE` and does not accept a finite
 deadline.
 
-```java
+```text
 package com.example.matching;
 
 import io.github.brayandm.matching.core.exceptions.UnsupportedSolverException;
@@ -956,10 +956,10 @@ in this table has a default implementation.
 
 | API                                                                 | Responsibility                                                                                                                  |
 | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `algorithm()`                                                       | Returns the bundled algorithm as an `Optional`. Custom solvers default to an empty value.                                                                          |
+| `algorithm()`                                                       | Returns the bundled algorithm as an `Optional`. Custom solvers default to an empty value.                                       |
 | `solverId()`                                                        | Supplies the unique ID used by registration, planning and explicit selection.                                                   |
 | `capabilities()`                                                    | Declares the additional problem features the solver supports.                                                                   |
-| `supportsObjective(problem, objective)`                           | Checks whether the requested objective can be represented for this problem.                                                   |
+| `supportsObjective(problem, objective)`                             | Checks whether the requested objective can be represented for this problem.                                                     |
 | `estimateOperations(problem, objective)`                            | Estimates uncalibrated work. Override this to participate meaningfully in automatic ranking.                                    |
 | `complexityMultiplier()` / `estimateComplexity(problem, objective)` | Calibrates work to the planner's common scale. The estimate must be finite and nonnegative.                                     |
 | `calibrationCpu()`                                                  | Supplies optional hardware metadata for the printed plan.                                                                       |
@@ -1052,7 +1052,7 @@ A dispatch engine reuses its workers, jobs and default assignment candidates
 across several prepared matches. The example shows updates, local assignment
 candidates and a snapshot that survives deletions.
 
-```java
+```text
 import io.github.brayandm.matching.core.AssignmentCandidate;
 import io.github.brayandm.matching.core.MatchingEngine;
 import io.github.brayandm.matching.core.options.MatchPreparationOptions;
@@ -1186,7 +1186,7 @@ The [benchmark results](https://brayandm.github.io/matching-optimization-engine/
 compare six solvers on the same Barcelona workload. Each run records the routes
 shown in the simulation and reports solver time, order coverage, and delivery times
 at 800, 700, and 600 shifts.
-See the [benchmark module](matching-optimization-engine-benchmark/README.md#matching-at-scale)
+See the [benchmark module](matching-optimization-engine-benchmark/README.md#reproduce)
 for reproduction commands.
 
 ## Try a local development build

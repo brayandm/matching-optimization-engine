@@ -107,8 +107,10 @@ final class NodeIndexes<ID, T> {
       buckets = comparator == null ? new HashMap<>() : new TreeMap<>(comparator);
     }
 
+    @SuppressWarnings({"EqualsWithItself", "ResultOfMethodCallIgnored"})
     K key(T value) {
       var key = Objects.requireNonNull(extractor.apply(value), "index key");
+      // An empty TreeMap cannot validate the key during lookup.
       if (comparator != null) comparator.compare(key, key);
       // Verify comparisons with existing keys, or hashing, before applying a node change.
       buckets.get(key);
@@ -144,6 +146,7 @@ final class NodeIndexes<ID, T> {
       if (ids.isEmpty()) buckets.remove(key);
     }
 
+    @SuppressWarnings("SuspiciousMethodCalls") // Index queries accept keys of unknown type.
     Set<ID> find(Set<?> keys) {
       var matches = new HashSet<ID>();
       try {

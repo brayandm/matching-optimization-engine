@@ -231,7 +231,6 @@ class ScipMatchingAlgorithmTest {
             Map.of(
                 0, new AssignmentCandidate<>(Set.of(0), Set.of(0), 1, 3),
                 1, new AssignmentCandidate<>(Set.of(0), Set.of(0), 1, 1)));
-    var objective = MAXIMIZE_COVERAGE_THEN_MINIMIZE_COST;
 
     boolean foundIncumbent = false;
     for (int steps = 0; steps < 20; steps++) {
@@ -239,7 +238,7 @@ class ScipMatchingAlgorithmTest {
       var result =
           algorithm.solve(
               problem,
-              objective,
+              MAXIMIZE_COVERAGE_THEN_MINIMIZE_COST,
               () -> remaining.getAndDecrement() > 0 ? Duration.ofSeconds(5).toNanos() : 0);
       if (result.status() == Status.FEASIBLE) {
         assertEquals(

@@ -606,15 +606,16 @@ final class BarcelonaDispatch {
       MatchingSession<Integer, Available, Integer, Order, Integer> session) {
     var solved = solve(session);
     if (solved.status() != Status.OPTIMAL) return new RouteMeasure(false, 0, 0);
-    var selected = solved.result().orElseThrow().selectedAssignmentCounts().keySet();
-    int orders = 0;
-    long cost = 0;
-    for (int id : selected) {
-      var route = candidates.get(id);
-      orders += route.orders().size();
-      if (config.solver() != AlgorithmPolicy.HOPCROFT_KARP) cost += route.cost();
+    try (var result = solved.result().orElseThrow()) {
+      int orders = 0;
+      long cost = 0;
+      for (int id : result.selectedAssignmentCounts().keySet()) {
+        var route = candidates.get(id);
+        orders += route.orders().size();
+        if (config.solver() != AlgorithmPolicy.HOPCROFT_KARP) cost += route.cost();
+      }
+      return new RouteMeasure(true, orders, cost);
     }
-    return new RouteMeasure(true, orders, cost);
   }
 
   private long measurementCost(Route route) {
@@ -668,14 +669,15 @@ final class BarcelonaDispatch {
     }
     var accepted = new HashMap<Cell, List<Route>>();
     var conflicts = new HashMap<Cell, Integer>();
-    var result = selection.result();
-    if (result != null) {
-      for (int id : result.selectedAssignmentCounts().keySet()) {
-        var route = candidates.get(id);
-        var cell = owners.get(route).cell();
-        if (result.consume(id))
-          accepted.computeIfAbsent(cell, ignored -> new ArrayList<>()).add(route);
-        else conflicts.merge(cell, 1, Integer::sum);
+    try (var result = selection.result()) {
+      if (result != null) {
+        for (int id : result.selectedAssignmentCounts().keySet()) {
+          var route = candidates.get(id);
+          var cell = owners.get(route).cell();
+          if (result.consume(id))
+            accepted.computeIfAbsent(cell, ignored -> new ArrayList<>()).add(route);
+          else conflicts.merge(cell, 1, Integer::sum);
+        }
       }
     }
 
@@ -822,11 +824,12 @@ final class BarcelonaDispatch {
   private static Outcome claim(Proposal proposal) {
     var accepted = new ArrayList<Route>();
     int conflicts = 0;
-    var result = proposal.result();
-    if (result != null) {
-      for (int id : result.selectedAssignmentCounts().keySet()) {
-        if (result.consume(id)) accepted.add(proposal.candidates().get(id));
-        else conflicts++;
+    try (var result = proposal.result()) {
+      if (result != null) {
+        for (int id : result.selectedAssignmentCounts().keySet()) {
+          if (result.consume(id)) accepted.add(proposal.candidates().get(id));
+          else conflicts++;
+        }
       }
     }
     return new Outcome(proposal, accepted, conflicts);

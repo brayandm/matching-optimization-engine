@@ -1,6 +1,6 @@
 :root {
   color-scheme: light;
-  font-family: var(--site-font);
+  font-family: var(--site-font), sans-serif;
   background: var(--site-background);
   color: var(--site-ink);
 }

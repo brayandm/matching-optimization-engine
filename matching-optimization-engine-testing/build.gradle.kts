@@ -1,7 +1,7 @@
 plugins {
     java
     checkstyle
-    id("com.diffplug.spotless") version "8.4.0"
+    id("com.diffplug.spotless") version "8.10.3"
 }
 
 repositories {

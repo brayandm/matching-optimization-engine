@@ -1,5 +1,25 @@
 import { durationLabel, formatNumber } from "./replay-format.js";
 
+/** @typedef {{lat: number, lng: number}} Point */
+
+/** @typedef {{id: number, appears: number, ready: number, cell: number, zone: number,
+ *   dropOffZone: number, pickup: Point, dropOff: Point}} RecordedOrder */
+
+/** @typedef {{id: number, start: number, end: number, zone: number, origin: Point}} RecordedCourier */
+
+/** @typedef {{order: number, kind: string, point: Point, arrival: number, departure: number,
+ *   legMeters: number}} RecordedStop */
+
+/** @typedef {{id: number, courier: number, origin: Point, started: number, finished: number,
+ *   meters: number, pickupWaitSeconds: number, orders: number[], stops: RecordedStop[]}} RecordedRoute */
+
+/** @typedef {{id: string, zone: number, point: Point, boundary: Point[]}} RecordedCell */
+
+/** @typedef {{id: number, children: string[]}} RecordedTerritory */
+
+/** @typedef {{orders: RecordedOrder[], couriers: RecordedCourier[], routes: RecordedRoute[],
+ *   cells: RecordedCell[], territories: RecordedTerritory[]}} Recording */
+
 export const timingMetrics = ["assigned", "delivered", "ready-to-assigned", "ready-to-delivered"];
 
 export function lastAt(items, second, field) {
@@ -21,6 +41,7 @@ export function orderTimings(events, count) {
     seconds[count - 1]].map(durationLabel)];
 }
 
+/** @param {Recording} data */
 export function indexRecording(data) {
   const workerCount = data.territories.length;
   const perCourier = Array.from({length: data.couriers.length}, () => []);

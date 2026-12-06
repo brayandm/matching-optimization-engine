@@ -1,6 +1,7 @@
 package io.github.brayandm.matching.benchmark.delivery;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -141,7 +142,7 @@ class BarcelonaScenarioTest {
       assertTrue(connected.add(parent));
     }
     for (var cell : largest.cells()) {
-      assertTrue(!cell.locations().isEmpty());
+      assertFalse(cell.locations().isEmpty());
       for (var point : cell.locations()) {
         assertEquals(cell.id(), h3.latLngToCell(point.lat(), point.lng(), BarcelonaMap.RESOLUTION));
       }
@@ -150,14 +151,15 @@ class BarcelonaScenarioTest {
 
   @Test
   void reusesRegionalDemandAndShiftsAcrossSolverFamilies() throws Exception {
-    var map = BarcelonaMap.regional(8, 0);
+    var map = BarcelonaMap.regional();
+    var unusedOutput = Path.of("unused");
     var pairs =
         new BarcelonaConfig(
-            500, 12, 8, 1, 300, 100, 0, AlgorithmPolicy.HOPCROFT_KARP, Path.of("unused"));
+            500, 12, 8, 1, 300, 100, 0, AlgorithmPolicy.HOPCROFT_KARP, unusedOutput);
     var grouped =
-        new BarcelonaConfig(500, 12, 8, 3, 300, 100, 0, AlgorithmPolicy.CP_SAT, Path.of("unused"));
-    var pairRun = new BarcelonaDay(pairs, map, 1).runToCompletion(1_000);
-    var groupedRun = new BarcelonaDay(grouped, map, 1).runToCompletion(1_000);
+        new BarcelonaConfig(500, 12, 8, 3, 300, 100, 0, AlgorithmPolicy.CP_SAT, unusedOutput);
+    var pairRun = new BarcelonaDay(pairs, map, 1).runToCompletion();
+    var groupedRun = new BarcelonaDay(grouped, map, 1).runToCompletion();
     var pairDay = pairRun.recording();
     var groupedDay = groupedRun.recording();
     assertEquals(500, pairRun.completedOrders());

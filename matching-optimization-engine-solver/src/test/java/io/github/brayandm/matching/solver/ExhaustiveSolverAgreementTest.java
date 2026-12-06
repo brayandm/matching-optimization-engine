@@ -121,7 +121,8 @@ class ExhaustiveSolverAgreementTest {
         if (rightCovered.add(id)) cost -= (long) problem.right().get(id).priority();
       }
     }
-    if (!fits(problem.left(), left) || !fits(problem.right(), right)) return null;
+    if (exceedsNodeLimits(problem.left(), left) || exceedsNodeLimits(problem.right(), right))
+      return null;
     int covered =
         switch (objective) {
           case MAXIMIZE_LEFT_COVERAGE, MAXIMIZE_LEFT_COVERAGE_THEN_MINIMIZE_COST ->
@@ -133,13 +134,13 @@ class ExhaustiveSolverAgreementTest {
     return new Score(covered, objective.minimizesCost() ? cost : 0);
   }
 
-  private static boolean fits(Map<Integer, Node> nodes, int[] uses) {
+  private static boolean exceedsNodeLimits(Map<Integer, Node> nodes, int[] uses) {
     for (var entry : nodes.entrySet()) {
       var node = entry.getValue();
       if (uses[entry.getKey()] < node.minParticipations() || uses[entry.getKey()] > node.capacity())
-        return false;
+        return true;
     }
-    return true;
+    return false;
   }
 
   private record Score(int coverage, long cost) {

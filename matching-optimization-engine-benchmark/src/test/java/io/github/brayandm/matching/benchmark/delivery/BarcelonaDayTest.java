@@ -2,6 +2,7 @@ package io.github.brayandm.matching.benchmark.delivery;
 
 import static io.github.brayandm.matching.benchmark.delivery.BarcelonaTestSupport.checkStops;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.gson.JsonParser;
@@ -53,7 +54,7 @@ class BarcelonaDayTest {
           continue;
         }
         urgent++;
-        assertTrue(!groupsStarted.contains(round));
+        assertFalse(groupsStarted.contains(round));
         assertEquals(0, dispatch.get("solveMs").getAsDouble());
         var routeIds = dispatch.getAsJsonArray("routes");
         assertEquals(1, routeIds.size());

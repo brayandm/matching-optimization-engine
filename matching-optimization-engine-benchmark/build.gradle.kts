@@ -1,7 +1,7 @@
 plugins {
     java
     checkstyle
-    id("com.diffplug.spotless") version "8.4.0"
+    id("com.diffplug.spotless") version "8.10.3"
 }
 
 repositories {
@@ -84,7 +84,7 @@ tasks.register<JavaExec>("exampleBenchmark") {
 mapOf("Pairs" to "pairs", "Mip" to "mip").forEach { (suffix, suite) ->
     tasks.register<JavaExec>("regionalScale$suffix") {
         group = "verification"
-        description = "Benchmarks ${suite} matching on the example workload and saves a separate set of recordings."
+        description = "Benchmarks $suite matching on the example workload and saves a separate set of recordings."
         dependsOn(tasks.classes)
         javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
         classpath = sourceSets.main.get().runtimeClasspath

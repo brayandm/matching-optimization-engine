@@ -131,19 +131,16 @@ final class BarcelonaMap {
     territories = List.copyOf(zones);
   }
 
-  static BarcelonaMap regional(int workers, long seed) throws IOException {
-    return regional(workers, seed, 9);
-  }
-
-  static BarcelonaMap regional(int workers, long seed, int radius) throws IOException {
+  static BarcelonaMap regional() throws IOException {
     var h3 = H3Core.newInstance();
     long origin = h3.latLngToCell(41.65, 0.65, RESOLUTION);
-    return new BarcelonaMap(workers, h3, origin, seed, radius);
+    return new BarcelonaMap(h3, origin);
   }
 
-  private BarcelonaMap(int workers, H3Core h3, long origin, long seed, int radius) {
+  private BarcelonaMap(H3Core h3, long origin) {
+    int workers = 8;
     var center = h3.cellToLatLng(origin);
-    var ids = h3.gridDisk(origin, radius);
+    var ids = h3.gridDisk(origin, 9);
     var sorted =
         ids.stream()
             .sorted(
@@ -154,7 +151,7 @@ final class BarcelonaMap {
     var lookup = new HashMap<Long, Cell>();
     var zones = new ArrayList<List<Cell>>();
     for (int zone = 0; zone < workers; zone++) zones.add(new ArrayList<>());
-    var random = new SplittableRandom(seed);
+    var random = new SplittableRandom(0);
     for (int index = 0; index < sorted.size(); index++) {
       long id = sorted.get(index);
       int zone = index * workers / sorted.size();

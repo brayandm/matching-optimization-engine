@@ -88,8 +88,8 @@ public final class CpSatMatchingAlgorithm implements MatchingAlgorithm {
       candidate.rightIds().forEach(node -> right.get(node).add(use));
       if (costs != null) adjusted.addTerm(use, costs.candidates().get(id));
     }
-    if (!constrainNodes(model, problem.left(), left, deadline)
-        || !constrainNodes(model, problem.right(), right, deadline)) {
+    if (constraintSetupTimedOut(model, problem.left(), left, deadline)
+        || constraintSetupTimedOut(model, problem.right(), right, deadline)) {
       return new Solution<>(Status.NOT_SOLVED, Map.of());
     }
 
@@ -125,19 +125,19 @@ public final class CpSatMatchingAlgorithm implements MatchingAlgorithm {
     return loads;
   }
 
-  private static <ID> boolean constrainNodes(
+  private static <ID> boolean constraintSetupTimedOut(
       CpModel model,
       Map<ID, Node> nodes,
       Map<ID, LinearExprBuilder> loads,
       SolveDeadline deadline) {
     for (var entry : nodes.entrySet()) {
-      if (deadline.isExpired()) return false;
+      if (deadline.isExpired()) return true;
       var node = entry.getValue();
       var load = loads.get(entry.getKey()).build();
       model.addGreaterOrEqual(load, node.minParticipations());
       model.addLessOrEqual(load, node.capacity());
     }
-    return true;
+    return false;
   }
 
   private static <ID> long addPriorities(

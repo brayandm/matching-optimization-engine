@@ -86,14 +86,16 @@
 .route-summary { display: flex; gap: .35rem; justify-content: space-between; align-items: baseline; font-size: .8rem; }
 .stop-number { background: transparent; border: 0; }
 .stop-number span {
+  --stop: var(--site-accent);
   display: grid; place-items: center; width: 100%; height: 100%; border-radius: 50%;
-  border: 1.5px solid white; background: var(--stop); color: white; font-size: .68rem;
+  border: 1px solid white; background: var(--stop); color: white; font-size: .68rem;
   font-weight: 750; line-height: 1; box-shadow: 0 1px 3px #16283a44;
 }
 .direction-icon { background: transparent; border: 0; pointer-events: none; }
 .direction-icon span {
+  --arrow-x: 0px; --arrow-y: 0px; --angle: 0deg; --arrow: var(--site-accent);
   display: grid; place-items: center; width: 100%; height: 100%;
-  transform: translate(var(--arrow-x, 0px), var(--arrow-y, 0px)) rotate(var(--angle, 0deg));
+  transform: translate(var(--arrow-x), var(--arrow-y)) rotate(var(--angle));
 }
 .direction-icon span::before, .direction-icon span::after {
   content: ""; grid-area: 1 / 1; width: 14px; height: 20px; translate: -3px;

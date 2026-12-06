@@ -5,7 +5,6 @@ import static io.github.brayandm.matching.benchmark.delivery.BarcelonaDay.EXAMPL
 
 import io.github.brayandm.matching.benchmark.delivery.BarcelonaMap.Point;
 import io.github.brayandm.matching.benchmark.delivery.BarcelonaRoutes.Order;
-import io.github.brayandm.matching.benchmark.delivery.BarcelonaScenario.Profile;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;

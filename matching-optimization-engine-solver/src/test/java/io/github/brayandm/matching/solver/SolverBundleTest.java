@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.brayandm.matching.core.MatchingEngine;
+import io.github.brayandm.matching.core.MatchingPlan;
 import io.github.brayandm.matching.core.exceptions.UnsupportedSolverException;
 import io.github.brayandm.matching.core.interfaces.MatchingAlgorithm;
 import io.github.brayandm.matching.core.options.NodeOptions;
@@ -37,7 +38,7 @@ class SolverBundleTest {
       assertEquals(
           Set.of(AlgorithmPolicy.SCIP.id(), OtherSolver.class.getName()),
           plan.alternatives().stream()
-              .map(alternative -> alternative.solverId())
+              .map(MatchingPlan.Alternative::solverId)
               .collect(Collectors.toSet()));
 
       options.onlySolvers(OtherSolver.class);
@@ -46,8 +47,7 @@ class SolverBundleTest {
       assertTrue(options.isAutomaticSolverSelection());
       var extended = session.plan(options);
       assertEquals(fast.solverId(), extended.solverId());
-      var ids =
-          extended.alternatives().stream().map(alternative -> alternative.solverId()).toList();
+      var ids = extended.alternatives().stream().map(MatchingPlan.Alternative::solverId).toList();
       assertTrue(ids.containsAll(Set.of("hungarian", "example.discovered")));
       assertFalse(ids.contains(OtherSolver.class.getName()));
 
@@ -61,7 +61,7 @@ class SolverBundleTest {
       assertFalse(
           Stream.concat(
                   Stream.of(defaultPlan.solverId()),
-                  defaultPlan.alternatives().stream().map(alternative -> alternative.solverId()))
+                  defaultPlan.alternatives().stream().map(MatchingPlan.Alternative::solverId))
               .anyMatch(fast.solverId()::equals));
 
       try (var result = session.solve(options).result().orElseThrow()) {

@@ -5,8 +5,6 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonSerializer;
 import io.github.brayandm.matching.benchmark.delivery.BarcelonaMap.Point;
-import io.github.brayandm.matching.benchmark.delivery.BarcelonaRecording.Dispatch;
-import io.github.brayandm.matching.benchmark.delivery.BarcelonaRecording.RecordedCell;
 import io.github.brayandm.matching.benchmark.delivery.BarcelonaRoutes.Order;
 import io.github.brayandm.matching.benchmark.delivery.BarcelonaRoutes.Route;
 import io.github.brayandm.matching.benchmark.delivery.BarcelonaScenario.Profile;

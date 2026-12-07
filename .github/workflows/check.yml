@@ -22,3 +22,13 @@ jobs:
       - run: ./gradlew --no-daemon --warning-mode=fail check documentationSite publishToMavenLocal
       - run: python3 .github/verify-pages.py
       - run: python3 .github/smoke-test.py
+      - name: Test signed Maven Central archive
+        run: |
+          export GNUPGHOME
+          GNUPGHOME=$(mktemp -d)
+          trap 'gpgconf --kill gpg-agent; rm -rf "$GNUPGHOME"' EXIT
+          identity='Maven release smoke test <smoke@example.invalid>'
+          gpg --batch --pinentry-mode loopback --passphrase '' --quick-generate-key "$identity" rsa2048 sign 1d
+          MATCHING_OPTIMIZATION_ENGINE_SIGNING_KEY="$(gpg --batch --armor --export-secret-keys "$identity")" \
+            ./gradlew --no-daemon --no-configuration-cache --warning-mode=fail centralBundle -PreleaseVersion=0.0.0
+          python3 .github/verify-central-bundle.py 0.0.0

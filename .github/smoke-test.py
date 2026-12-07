@@ -17,7 +17,11 @@ ADAPTERS = (
     "matching-optimization-engine-highs",
 )
 BUNDLE_CONSUMER = """
+import io.github.brayandm.matching.core.MatchingEngine;
 import io.github.brayandm.matching.core.interfaces.MatchingAlgorithm;
+import io.github.brayandm.matching.core.options.NodeOptions;
+import io.github.brayandm.matching.core.options.SolveOptions;
+import java.util.Map;
 import java.util.ServiceLoader;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -29,6 +33,25 @@ class Smoke {
             .collect(Collectors.toSet());
         if (!installed.equals(Set.of("hopcroft-karp", "hungarian", "min-cost-max-flow", "scip", "cp-sat", "highs"))) {
             throw new AssertionError("Unexpected installed solvers: " + installed);
+        }
+        for (String id : installed) {
+            var engine = new MatchingEngine<Integer, String, Integer, String, String>(v -> v, v -> v);
+            engine.addLeftNode(1, "left", new NodeOptions());
+            engine.addRightNode(2, "right", new NodeOptions());
+            engine.addPairNode("pair", 1, 2);
+            try (var session = engine.createMatchingSession()) {
+                var options = new SolveOptions().setSolverId(id);
+                if (!session.plan(options).solverId().equals(id)) {
+                    throw new AssertionError("Unexpected solver selected for " + id);
+                }
+                var solved = session.solve(options);
+                try (var result = solved.result().orElseThrow()) {
+                    if (solved.status() != MatchingAlgorithm.Status.OPTIMAL
+                            || !result.selectedAssignmentCounts().equals(Map.of("pair", 1))) {
+                        throw new AssertionError("Unexpected matching result from " + id);
+                    }
+                }
+            }
         }
     }
 }
@@ -43,7 +66,7 @@ def verify_bundle_provider(app, classpath):
 
 def verify_library(artifact):
     properties = (ROOT / "gradle.properties").read_text(encoding="utf-8")
-    version = next(
+    version = os.environ.get("SMOKE_TEST_VERSION") or next(
         line.split("=", 1)[1].strip()
         for line in properties.splitlines()
         if line.startswith("developmentVersion=")

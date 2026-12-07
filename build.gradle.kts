@@ -1,6 +1,7 @@
 import org.gradle.api.plugins.JavaPluginExtension
 import org.gradle.api.publish.PublishingExtension
 import org.gradle.api.publish.maven.MavenPublication
+import org.gradle.api.publish.maven.tasks.PublishToMavenRepository
 import org.gradle.plugins.signing.SigningExtension
 import org.gradle.external.javadoc.StandardJavadocDocletOptions
 
@@ -210,10 +211,14 @@ subprojects {
 tasks.register<Zip>("centralBundle") {
     group = "publishing"
     description = "Builds a signed release bundle for manual upload to Maven Central."
-    dependsOn(subprojects.map { "${it.path}:publishMavenJavaPublicationToReleaseBundleRepository" })
+    dependsOn(subprojects.map { module ->
+        module.tasks.withType<PublishToMavenRepository>().matching {
+            it.name == "publishMavenJavaPublicationToReleaseBundleRepository"
+        }
+    })
     val release = publicationVersion.get()
     from(releaseRepository) {
-        include("io/github/brayandm/*/$release/**")
+        include("io/github/brayandm/matching-optimization-engine-*/$release/**")
         exclude("**/*.module*", "**/*.asc.*")
     }
     archiveFileName.set("matching-optimization-engine-$release.zip")

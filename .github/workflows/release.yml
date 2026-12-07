@@ -64,6 +64,14 @@ jobs:
         run: |
           : "${MATCHING_OPTIMIZATION_ENGINE_SIGNING_KEY:?Configure the release signing key}"
           ./gradlew --no-daemon --no-configuration-cache --warning-mode=fail check centralBundle "-PreleaseVersion=$RELEASE_VERSION"
+          python3 .github/verify-central-bundle.py "$RELEASE_VERSION"
+      - name: Test the packaged release as a consumer
+        if: inputs.deployment_id == ''
+        run: |
+          repository=$(mktemp -d)
+          trap 'rm -rf "$repository"' EXIT
+          unzip -q "build/distributions/matching-optimization-engine-$RELEASE_VERSION.zip" -d "$repository"
+          MAVEN_LOCAL_REPO="$repository" SMOKE_TEST_VERSION="$RELEASE_VERSION" python3 .github/smoke-test.py
       - name: Upload or select the Central deployment
         id: deployment
         env:

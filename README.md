@@ -50,7 +50,7 @@ class MatchingEngineExample {
 }
 ```
 
-**Dependency version:** `0.1.0-SNAPSHOT`
+**Dependency version:** `0.1.0`
 
 For a `SNAPSHOT` build, first publish it to your local Maven repository and
 configure your application to use that repository. [Local build instructions](#try-a-local-development-build)
@@ -67,7 +67,7 @@ repositories {
 }
 
 dependencies {
-    implementation("io.github.brayandm:matching-optimization-engine-solver:0.1.0-SNAPSHOT")
+    implementation("io.github.brayandm:matching-optimization-engine-solver:0.1.0")
 }
 ```
 
@@ -79,7 +79,7 @@ Add the bundle to the dependencies in your application's `pom.xml`.
 <dependency>
     <groupId>io.github.brayandm</groupId>
     <artifactId>matching-optimization-engine-solver</artifactId>
-    <version>0.1.0-SNAPSHOT</version>
+    <version>0.1.0</version>
 </dependency>
 ```
 
@@ -115,13 +115,13 @@ repositories {
 }
 
 dependencies {
-    implementation("io.github.brayandm:matching-optimization-engine-core:0.1.0-SNAPSHOT")
-    implementation("io.github.brayandm:matching-optimization-engine-hopcroft-karp:0.1.0-SNAPSHOT")
-    implementation("io.github.brayandm:matching-optimization-engine-hungarian:0.1.0-SNAPSHOT")
-    implementation("io.github.brayandm:matching-optimization-engine-mincost-maxflow:0.1.0-SNAPSHOT")
-    implementation("io.github.brayandm:matching-optimization-engine-scip:0.1.0-SNAPSHOT")
-    implementation("io.github.brayandm:matching-optimization-engine-cp-sat:0.1.0-SNAPSHOT")
-    implementation("io.github.brayandm:matching-optimization-engine-highs:0.1.0-SNAPSHOT")
+    implementation("io.github.brayandm:matching-optimization-engine-core:0.1.0")
+    implementation("io.github.brayandm:matching-optimization-engine-hopcroft-karp:0.1.0")
+    implementation("io.github.brayandm:matching-optimization-engine-hungarian:0.1.0")
+    implementation("io.github.brayandm:matching-optimization-engine-mincost-maxflow:0.1.0")
+    implementation("io.github.brayandm:matching-optimization-engine-scip:0.1.0")
+    implementation("io.github.brayandm:matching-optimization-engine-cp-sat:0.1.0")
+    implementation("io.github.brayandm:matching-optimization-engine-highs:0.1.0")
 }
 ```
 
@@ -134,37 +134,37 @@ Add the modules you need to your application's `pom.xml`.
     <dependency>
         <groupId>io.github.brayandm</groupId>
         <artifactId>matching-optimization-engine-core</artifactId>
-        <version>0.1.0-SNAPSHOT</version>
+        <version>0.1.0</version>
     </dependency>
     <dependency>
         <groupId>io.github.brayandm</groupId>
         <artifactId>matching-optimization-engine-hopcroft-karp</artifactId>
-        <version>0.1.0-SNAPSHOT</version>
+        <version>0.1.0</version>
     </dependency>
     <dependency>
         <groupId>io.github.brayandm</groupId>
         <artifactId>matching-optimization-engine-hungarian</artifactId>
-        <version>0.1.0-SNAPSHOT</version>
+        <version>0.1.0</version>
     </dependency>
     <dependency>
         <groupId>io.github.brayandm</groupId>
         <artifactId>matching-optimization-engine-mincost-maxflow</artifactId>
-        <version>0.1.0-SNAPSHOT</version>
+        <version>0.1.0</version>
     </dependency>
     <dependency>
         <groupId>io.github.brayandm</groupId>
         <artifactId>matching-optimization-engine-scip</artifactId>
-        <version>0.1.0-SNAPSHOT</version>
+        <version>0.1.0</version>
     </dependency>
     <dependency>
         <groupId>io.github.brayandm</groupId>
         <artifactId>matching-optimization-engine-cp-sat</artifactId>
-        <version>0.1.0-SNAPSHOT</version>
+        <version>0.1.0</version>
     </dependency>
     <dependency>
         <groupId>io.github.brayandm</groupId>
         <artifactId>matching-optimization-engine-highs</artifactId>
-        <version>0.1.0-SNAPSHOT</version>
+        <version>0.1.0</version>
     </dependency>
 </dependencies>
 ```

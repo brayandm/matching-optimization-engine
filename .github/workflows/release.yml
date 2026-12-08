@@ -110,6 +110,9 @@ jobs:
         with:
           #noinspection UndefinedParamsPresent
           fetch-depth: 0
+          # For tags on commits that require Workflows: write, set RELEASE_TAG_TOKEN
+          # to a repository-scoped token with Contents and Workflows write access.
+          token: ${{ secrets.RELEASE_TAG_TOKEN || github.token }}
       - name: Tag the published commit
         env:
           RELEASE_SHA: ${{ needs.publish.outputs.release_sha }}

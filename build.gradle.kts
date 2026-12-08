@@ -37,7 +37,8 @@ fun productHeader(root: String, current: String, tag: String): String {
         "<a href=\"$href\"$active>$title</a>"
     }
     return "<$tag class=\"product-header\"><div class=\"product-header__inner\">" +
-        "<a class=\"product-header__brand\" href=\"$root\">Matching Optimization Engine</a>" +
+        "<a class=\"product-header__brand\" href=\"$root\">" +
+        "<img src=\"${root}favicon.png\" width=\"48\" height=\"48\" alt=\"\">Matching Optimization Engine</a>" +
         "<nav class=\"product-header__menu\" aria-label=\"Documentation\">$menu</nav></div></$tag>"
 }
 
@@ -104,7 +105,8 @@ tasks.register<Sync>("documentationSite") {
             filter { line: String ->
                 when (line.trim()) {
                     apiBanner -> "$line\n${productHeader(root, "api", "div")}"
-                    "</head>" -> "<link rel=\"stylesheet\" href=\"${root}site-nav.css\">\n$line"
+                    "</head>" -> "<link rel=\"icon\" type=\"image/png\" href=\"${root}favicon.png\">\n" +
+                        "<link rel=\"stylesheet\" href=\"${root}site-nav.css\">\n$line"
                     else -> line
                 }
             }

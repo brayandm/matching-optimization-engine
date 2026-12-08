@@ -6,6 +6,8 @@ minimum participation, and cost optimization. A session captures the inputs
 for one run. The engine can select a solver automatically and manage the
 capacity reserved by its result.
 
+**[Project website](https://brayandm.github.io/matching-optimization-engine/)**
+
 - [First match](#write-your-first-match)
 - [Installation](#install-with-gradle)
 - [Public API](#public-api-reference)

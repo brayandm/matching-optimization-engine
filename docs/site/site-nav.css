@@ -18,7 +18,7 @@
   --block-text-color: var(--site-muted);
   --section-background-color: var(--site-background);
   --detail-background-color: var(--site-surface);
-  --navbar-background-color: var(--site-accent);
+  --navbar-background-color: #30465b;
   --subnav-background-color: #e7eef8;
   --selected-background-color: #dbe8fb;
   --selected-text-color: var(--site-ink);

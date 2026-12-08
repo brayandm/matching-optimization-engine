@@ -1,7 +1,6 @@
 <component name="InspectionProjectProfileManager">
   <profile version="1.0">
     <option name="myName" value="Project Default" />
-    <!-- Leaflet includes browser fallbacks and selectors for optional controls. -->
     <inspection_tool class="CssInvalidPropertyValue" enabled="true" level="ERROR" enabled_by_default="true">
       <scope name="Replay vendor" level="ERROR" enabled="false" />
     </inspection_tool>
@@ -10,24 +9,31 @@
     </inspection_tool>
     <inspection_tool class="CssUnknownProperty" enabled="true" level="WARNING" enabled_by_default="true">
       <scope name="Replay vendor" level="WARNING" enabled="false" />
+      <option name="myCustomPropertiesEnabled" value="false" />
+      <option name="myIgnoreVendorSpecificProperties" value="false" />
+      <option name="myCustomPropertiesList">
+        <value>
+          <list size="0" />
+        </value>
+      </option>
     </inspection_tool>
     <inspection_tool class="CssUnknownTarget" enabled="true" level="ERROR" enabled_by_default="true">
       <scope name="Replay vendor" level="ERROR" enabled="false" />
     </inspection_tool>
-    <!-- Replay styles also target elements assembled by JavaScript at runtime. -->
     <inspection_tool class="CssUnusedSymbol" enabled="true" level="WARNING" enabled_by_default="true">
       <scope name="Replay vendor" level="WARNING" enabled="false" />
       <scope name="Replay styles" level="WARNING" enabled="false" />
     </inspection_tool>
-    <!-- Leaflet calls the map marker's update hook dynamically. -->
     <inspection_tool class="JSUnusedGlobalSymbols" enabled="true" level="WARNING" enabled_by_default="true">
       <scope name="Replay map" level="WARNING" enabled="false" />
     </inspection_tool>
     <inspection_tool class="SpellCheckingInspection" enabled="true" level="TYPO" enabled_by_default="true">
       <scope name="Replay vendor" level="TYPO" enabled="false" />
       <scope name="Gradle wrapper" level="TYPO" enabled="false" />
+      <option name="processCode" value="true" />
+      <option name="processLiterals" value="true" />
+      <option name="processComments" value="true" />
     </inspection_tool>
-    <!-- IntelliJ cannot infer dependencies supplied by Gradle or discovered via ServiceLoader. -->
     <inspection_tool class="UnnecessaryModuleDependencyInspection" enabled="false" level="WARNING" enabled_by_default="false" />
   </profile>
 </component>

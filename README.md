@@ -18,7 +18,8 @@ capacity reserved by its result.
 
 ## Write your first match
 
-Publish the local snapshot and add the solver bundle as shown below. Then add a class named
+Install the solver bundle from Maven Central using
+[Gradle](#install-with-gradle) or [Maven](#install-with-maven). Then add a class named
 `MatchingEngineExample.java`. This example selects the cheaper candidate
 between two equally good coverage options. The default session consumes the
 selected capacity automatically.
@@ -52,17 +53,13 @@ class MatchingEngineExample {
 
 **Dependency version:** `0.1.0`
 
-For a `SNAPSHOT` build, first publish it to your local Maven repository and
-configure your application to use that repository. [Local build instructions](#try-a-local-development-build)
-
 ## Install with Gradle
 
-Add the bundle dependency to your application's `build.gradle.kts`.
+Add the Maven Central bundle dependency to your application's `build.gradle.kts`.
 Use Java 21 or newer.
 
 ```kotlin
 repositories {
-    mavenLocal()
     mavenCentral()
 }
 
@@ -110,7 +107,6 @@ Add the modules you need to your application's `build.gradle.kts`.
 
 ```kotlin
 repositories {
-    mavenLocal()
     mavenCentral()
 }
 
@@ -1192,6 +1188,8 @@ See the [benchmark module](matching-optimization-engine-benchmark/README.md#repr
 for reproduction commands.
 
 ## Try a local development build
+
+Use these steps when contributing to the library or testing changes from your checkout.
 
 With JDK 21, run `./gradlew check publishToMavenLocal` from this checkout.
 Use `developmentVersion` from `gradle.properties` in your application's

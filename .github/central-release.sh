@@ -38,7 +38,7 @@ case "$1" in
     version=$2
     deployment_id=$3
     prefix="matching-optimization-engine-$version-"
-    deadline=$((SECONDS + 900))
+    deadline=$((SECONDS + 3600))
     previous_state=''
     while (( SECONDS < deadline )); do
       response=$("${request[@]}" --retry 3 --retry-max-time 30 "$portal/status?id=$deployment_id")
@@ -52,6 +52,9 @@ case "$1" in
       state=$(jq -er '.deploymentState' <<< "$response")
       if [[ "$state" != "$previous_state" ]]; then
         echo "Maven Central deployment $deployment_id: $state" >&2
+        if [[ "$state" == VALIDATED ]]; then
+          echo "If manual publication was selected, click Publish in Central Portal." >&2
+        fi
         previous_state=$state
       fi
       case "$state" in
@@ -65,10 +68,7 @@ case "$1" in
           printf 'Sonatype validation errors: %s\n' "$(jq -c '.errors // {}' <<< "$response")" >&2
           exit 1
           ;;
-        VALIDATED)
-          echo "If manual publication was selected, click Publish in Central Portal." >&2
-          ;;
-        PENDING|VALIDATING|PUBLISHING) ;;
+        PENDING|VALIDATING|VALIDATED|PUBLISHING) ;;
         *)
           echo "Unexpected Sonatype deployment state: $state" >&2
           exit 1

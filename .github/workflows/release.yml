@@ -30,7 +30,7 @@ jobs:
   publish:
     if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/')
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 60
     environment: release
     outputs:
       release_sha: ${{ steps.published.outputs.release_sha }}

@@ -18,12 +18,12 @@ capacity reserved by its result.
 
 ## Write your first match
 
-Install the solver bundle below, then add a class named
+Publish the local snapshot and add the solver bundle as shown below. Then add a class named
 `MatchingEngineExample.java`. This example selects the cheaper candidate
 between two equally good coverage options. The default session consumes the
 selected capacity automatically.
 
-```text
+```java
 import io.github.brayandm.matching.core.MatchingEngine;
 import io.github.brayandm.matching.core.options.NodeOptions;
 import io.github.brayandm.matching.core.options.SolveOptions;
@@ -62,6 +62,7 @@ Use Java 21 or newer.
 
 ```kotlin
 repositories {
+    mavenLocal()
     mavenCentral()
 }
 
@@ -109,6 +110,7 @@ Add the modules you need to your application's `build.gradle.kts`.
 
 ```kotlin
 repositories {
+    mavenLocal()
     mavenCentral()
 }
 
@@ -273,7 +275,7 @@ signed cost for the entire group or pair.
 Register any number of named indexes on either side. Each name is unique
 within its side. Both sides can use `"hexagon"` independently.
 
-```text
+```java
 record HexagonId(int q, int r) {}
 record Courier(HexagonId hexagonId, String vehicle, String zone) {}
 record Order(HexagonId hexagonId, int priority, Instant createdAt) {}
@@ -293,7 +295,7 @@ indexes, including when the engine deletes an exhausted node. Each key can
 have several node IDs. Extractors must be side effect free and return nonnull,
 stable keys.
 
-```text
+```java
 var center = new HexagonId(0, 0);
 var east = new HexagonId(1, 0);
 engine.addLeftNode(42L, new Courier(center, "bike", "north"), new NodeOptions());
@@ -322,7 +324,7 @@ for range selection. The result set has no ordering guarantee.
 An immutable record works as a composite hash key. Its fields define the
 combination matched by an exact query. Use as many fields as the query needs.
 
-```text
+```java
 record HexagonVehicle(HexagonId hexagon, String vehicle) {}
 record HexagonVehicleZone(HexagonId hexagon, String vehicle, String zone) {}
 
@@ -343,7 +345,7 @@ var northZoneBikes = engine.findLeftIdsByIndex("hexagonVehicleZone",
 Keep a separate `"hexagon"` index if you also search by that single field.
 For an ordered composite key, pass a comparator to define the field order:
 
-```text
+```java
 record PriorityTime(int priority, Instant createdAt) {}
 
 engine.createRightOrderedIndex("priorityTime",
@@ -358,7 +360,7 @@ var recentPriority8 = engine.findRightIdsByIndex("priorityTime",
 
 #### Prepare a match from index results
 
-```text
+```java
 var courierIds = engine.findLeftIdsByIndex("hexagon", courierHexagons);
 var orderIds = engine.findRightIdsByIndex("hexagon", Set.of(center));
 
@@ -551,7 +553,7 @@ Consuming decreases remaining capacity. Releasing frees reserved units and
 discards the selection. The default engine policy is `DELETE`. Pass engine
 options with `KEEP` to retain nodes with zero remaining capacity:
 
-```text
+```java
 var engine = new MatchingEngine<Integer, Worker, Long, Job, String>(
     workerCopy, jobCopy,
     new MatchingEngineOptions().setExhaustedNodePolicy(ExhaustedNodePolicy.KEEP));
@@ -782,7 +784,7 @@ any, come from the bundled adapter's feature set. All options missing required
 capabilities appear last. An explicit selection limits planning to the requested algorithm, solver ID, or
 solver instance.
 
-```text
+```java
 var options = new SolveOptions()
     .setObjective(ObjectivePolicy.MAXIMIZE_COVERAGE_THEN_MINIMIZE_COST);
 var plan = session.plan(options);
@@ -857,7 +859,7 @@ The example uses recursion and is intended for small graphs. It inherits
 the default estimate of `Double.MAX_VALUE` and does not accept a finite
 deadline.
 
-```text
+```java
 package com.example.matching;
 
 import io.github.brayandm.matching.core.exceptions.UnsupportedSolverException;
@@ -927,7 +929,7 @@ public final class UnitPairSolver implements MatchingAlgorithm {
 Pass a solver instance directly to plan and solve with that instance. This
 mode needs only `core` and the custom implementation.
 
-```text
+```java
 var options = new SolveOptions().setSolver(new UnitPairSolver());
 System.out.println(session.plan(options));
 var solved = session.solve(options);
@@ -1002,7 +1004,7 @@ and minimums before applying results.
 Assume `matchingEngine` has type
 `MatchingEngine<Integer, Worker, Long, Job, String>`.
 
-```text
+```java
 void prepareJobMatch(MatchingEngine<Integer, Worker, Long, Job, String> matchingEngine,
                Worker ana, Job job1, Job job2) {
     matchingEngine.addLeftNode(1, ana, new NodeOptions().setCapacity(2).setPriority(25));
@@ -1029,7 +1031,7 @@ void prepareJobMatch(MatchingEngine<Integer, Worker, Long, Job, String> matching
 To replace a node value, prepare a per-element snapshot, and then remove the node
 from the shared structure:
 
-```text
+```java
 void matchBeforeRemoval(MatchingEngine<Integer, Worker, Long, Job, String> matchingEngine,
                         Worker updatedAna) {
     matchingEngine.updateLeftNode(1, updatedAna);
@@ -1052,7 +1054,7 @@ A dispatch engine reuses its workers, jobs and default assignment candidates
 across several prepared matches. The example shows updates, local assignment
 candidates and a snapshot that survives deletions.
 
-```text
+```java
 import io.github.brayandm.matching.core.AssignmentCandidate;
 import io.github.brayandm.matching.core.MatchingEngine;
 import io.github.brayandm.matching.core.options.MatchPreparationOptions;

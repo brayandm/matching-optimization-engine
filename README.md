@@ -53,7 +53,7 @@ class MatchingEngineExample {
 }
 ```
 
-**Dependency version:** `0.1.1`
+**Dependency version:** `0.1.2`
 
 ## Install with Gradle
 
@@ -66,7 +66,7 @@ repositories {
 }
 
 dependencies {
-    implementation("io.github.brayandm:matching-optimization-engine-solver:0.1.1")
+    implementation("io.github.brayandm:matching-optimization-engine-solver:0.1.2")
 }
 ```
 
@@ -78,7 +78,7 @@ Add the bundle to the dependencies in your application's `pom.xml`.
 <dependency>
     <groupId>io.github.brayandm</groupId>
     <artifactId>matching-optimization-engine-solver</artifactId>
-    <version>0.1.1</version>
+    <version>0.1.2</version>
 </dependency>
 ```
 
@@ -113,13 +113,13 @@ repositories {
 }
 
 dependencies {
-    implementation("io.github.brayandm:matching-optimization-engine-core:0.1.1")
-    implementation("io.github.brayandm:matching-optimization-engine-hopcroft-karp:0.1.1")
-    implementation("io.github.brayandm:matching-optimization-engine-hungarian:0.1.1")
-    implementation("io.github.brayandm:matching-optimization-engine-mincost-maxflow:0.1.1")
-    implementation("io.github.brayandm:matching-optimization-engine-scip:0.1.1")
-    implementation("io.github.brayandm:matching-optimization-engine-cp-sat:0.1.1")
-    implementation("io.github.brayandm:matching-optimization-engine-highs:0.1.1")
+    implementation("io.github.brayandm:matching-optimization-engine-core:0.1.2")
+    implementation("io.github.brayandm:matching-optimization-engine-hopcroft-karp:0.1.2")
+    implementation("io.github.brayandm:matching-optimization-engine-hungarian:0.1.2")
+    implementation("io.github.brayandm:matching-optimization-engine-mincost-maxflow:0.1.2")
+    implementation("io.github.brayandm:matching-optimization-engine-scip:0.1.2")
+    implementation("io.github.brayandm:matching-optimization-engine-cp-sat:0.1.2")
+    implementation("io.github.brayandm:matching-optimization-engine-highs:0.1.2")
 }
 ```
 
@@ -132,37 +132,37 @@ Add the modules you need to your application's `pom.xml`.
     <dependency>
         <groupId>io.github.brayandm</groupId>
         <artifactId>matching-optimization-engine-core</artifactId>
-        <version>0.1.1</version>
+        <version>0.1.2</version>
     </dependency>
     <dependency>
         <groupId>io.github.brayandm</groupId>
         <artifactId>matching-optimization-engine-hopcroft-karp</artifactId>
-        <version>0.1.1</version>
+        <version>0.1.2</version>
     </dependency>
     <dependency>
         <groupId>io.github.brayandm</groupId>
         <artifactId>matching-optimization-engine-hungarian</artifactId>
-        <version>0.1.1</version>
+        <version>0.1.2</version>
     </dependency>
     <dependency>
         <groupId>io.github.brayandm</groupId>
         <artifactId>matching-optimization-engine-mincost-maxflow</artifactId>
-        <version>0.1.1</version>
+        <version>0.1.2</version>
     </dependency>
     <dependency>
         <groupId>io.github.brayandm</groupId>
         <artifactId>matching-optimization-engine-scip</artifactId>
-        <version>0.1.1</version>
+        <version>0.1.2</version>
     </dependency>
     <dependency>
         <groupId>io.github.brayandm</groupId>
         <artifactId>matching-optimization-engine-cp-sat</artifactId>
-        <version>0.1.1</version>
+        <version>0.1.2</version>
     </dependency>
     <dependency>
         <groupId>io.github.brayandm</groupId>
         <artifactId>matching-optimization-engine-highs</artifactId>
-        <version>0.1.1</version>
+        <version>0.1.2</version>
     </dependency>
 </dependencies>
 ```

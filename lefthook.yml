@@ -1,7 +1,7 @@
 colors: false
-output: false
 
 pre-commit:
+  follow: true
   jobs:
     - name: format-staged-java
       glob: "*.java"
@@ -25,6 +25,7 @@ pre-commit:
       run: ./gradlew --no-daemon check documentationSite publishToMavenLocal
 
 pre-push:
+  follow: true
   commands:
     java-checks:
       run: ./gradlew check

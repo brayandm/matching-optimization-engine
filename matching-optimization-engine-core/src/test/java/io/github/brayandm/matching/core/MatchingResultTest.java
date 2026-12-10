@@ -275,6 +275,10 @@ class MatchingResultTest {
           List.of("first", "second"),
           result.selectedAssignmentCandidates().stream().map(AssignmentCandidate::id).toList());
       assertEquals(0, manualSnapshot(engine).left().get(1).capacity());
+      assertThrows(IllegalArgumentException.class, () -> result.consume("unknown"));
+      assertThrows(IllegalArgumentException.class, () -> result.release("unknown"));
+      result.release("first");
+      assertFalse(result.consume("first"));
       result.release("first");
       assertEquals(1, manualSnapshot(engine).left().get(1).capacity());
       assertTrue(result.consume("second"));

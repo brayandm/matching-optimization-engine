@@ -17,6 +17,7 @@ import java.util.function.BiPredicate;
 public final class MatchingResult<LID, RID, CID> implements AutoCloseable {
   private final List<AssignmentCandidate<LID, RID, CID>> selected;
   private final Map<CID, Integer> selectedCounts;
+  private final Map<CID, AssignmentCandidate<LID, RID, CID>> selectedById;
   private final Map<AssignmentCandidate<LID, RID, CID>, Integer> pending = new LinkedHashMap<>();
   private final BiPredicate<Capacity<LID, RID, CID>, CapacityChange> change;
   private final boolean reserved;
@@ -30,7 +31,14 @@ public final class MatchingResult<LID, RID, CID> implements AutoCloseable {
     this.change = change;
     this.reserved = reserved;
     var counts = new LinkedHashMap<CID, Integer>();
-    selected.forEach((candidate, count) -> counts.put(candidate.id(), count));
+    var candidatesById =
+        HashMap.<CID, AssignmentCandidate<LID, RID, CID>>newHashMap(selected.size());
+    selected.forEach(
+        (candidate, count) -> {
+          counts.put(candidate.id(), count);
+          candidatesById.put(candidate.id(), candidate);
+        });
+    selectedById = candidatesById;
     selectedCounts = Collections.unmodifiableMap(counts);
     pending.putAll(selected);
   }
@@ -105,10 +113,11 @@ public final class MatchingResult<LID, RID, CID> implements AutoCloseable {
   }
 
   private AssignmentCandidate<LID, RID, CID> pendingAssignmentCandidate(CID id) {
-    for (var candidate : selected) {
-      if (candidate.id().equals(id)) return pending.containsKey(candidate) ? candidate : null;
+    var candidate = selectedById.get(id);
+    if (candidate == null) {
+      throw new IllegalArgumentException("Unknown selected assignment candidate: " + id);
     }
-    throw new IllegalArgumentException("Unknown selected assignment candidate: " + id);
+    return pending.containsKey(candidate) ? candidate : null;
   }
 
   private boolean consumePending(Map<AssignmentCandidate<LID, RID, CID>, Integer> assignments) {

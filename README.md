@@ -671,9 +671,9 @@ cannot meet an in-scope minimum, the solver returns `INFEASIBLE`.
 Adjusted cost equals the total cost of the selected assignment candidates minus
 the priority of each covered node, counted once.
 
-For solver planning and execution, integer candidate costs and node priorities
-must be representable exactly at the solver interface. Values outside
-`[-2^53, 2^53]` are rejected before conversion.
+For objectives that minimize adjusted cost, solver planning and execution reject
+integer candidate costs and node priorities outside `[-2^53, 2^53]`.
+Coverage-only objectives ignore those out-of-range values.
 SCIP and HiGHS normalize their cost tie-break to bounded integer coefficients.
 If the exact coefficients cannot fit within their supported numerical range,
 the planner marks that adapter as incompatible with the cost objective.

@@ -482,15 +482,15 @@ public final class MatchingSession<LID, A, RID, B, CID> implements AutoCloseable
    * @param options the algorithm and objective to use
    * @return the solver status and the session-owned result when available
    * @throws IllegalStateException if the session is closed or already has a result
-   * @throws IllegalArgumentException if a captured candidate cost or node priority exceeds the
-   *     exactly representable integer range from −2^53 to 2^53
+   * @throws IllegalArgumentException if the objective minimizes cost and a captured candidate cost
+   *     or node priority exceeds the exactly representable integer range from −2^53 to 2^53
    * @throws UnsupportedSolverException if the requested algorithm is unavailable or incompatible
    * @throws CapacityReservationException if shared assignment uses could not be reserved
    */
   public synchronized MatchingSolveResult<LID, RID, CID> solve(SolveOptions options) {
     ensureOpen();
-    var problem = optimizationProblem();
     var objective = options.getObjective();
+    var problem = optimizationProblem(objective.minimizesCost());
     var selection = solverPlanner.select(problem, options);
     var deadline =
         options.getTimeLimit().map(SolveDeadline::start).orElseGet(SolveDeadline::unlimited);
@@ -510,13 +510,14 @@ public final class MatchingSession<LID, A, RID, B, CID> implements AutoCloseable
    * @param options the algorithm policy and objective
    * @return the selected algorithm and its estimate
    * @throws IllegalStateException if the session is closed or already has a result
-   * @throws IllegalArgumentException if a captured candidate cost or node priority exceeds the
-   *     exactly representable integer range from −2^53 to 2^53
+   * @throws IllegalArgumentException if the objective minimizes cost and a captured candidate cost
+   *     or node priority exceeds the exactly representable integer range from −2^53 to 2^53
    * @throws UnsupportedSolverException if no eligible solver is installed
    */
   public synchronized MatchingPlan plan(SolveOptions options) {
     ensureOpen();
-    return solverPlanner.select(optimizationProblem(), options).plan();
+    var problem = optimizationProblem(options.getObjective().minimizesCost());
+    return solverPlanner.select(problem, options).plan();
   }
 
   private static <ID> void verifyMinimums(
@@ -530,21 +531,21 @@ public final class MatchingSession<LID, A, RID, B, CID> implements AutoCloseable
         });
   }
 
-  private MatchingAlgorithm.Problem<LID, RID, CID> optimizationProblem() {
+  private MatchingAlgorithm.Problem<LID, RID, CID> optimizationProblem(boolean minimizesCost) {
     return MatchingAlgorithm.Problem.fromCandidates(
-        optimizationNodes(snapshot.left()),
-        optimizationNodes(snapshot.right()),
+        optimizationNodes(snapshot.left(), minimizesCost),
+        optimizationNodes(snapshot.right(), minimizesCost),
         snapshot.assignmentCandidates(),
         edge ->
             new MatchingAlgorithm.AssignmentCandidate<>(
                 edge.leftIds(),
                 edge.rightIds(),
                 edge.availableUses(),
-                solverInteger(edge.cost(), "Candidate cost")));
+                solverCost(edge.cost(), "Candidate cost", minimizesCost)));
   }
 
   private static <ID> Map<ID, MatchingAlgorithm.Node> optimizationNodes(
-      Map<ID, ? extends MatchSnapshot.NodeValue<?>> nodes) {
+      Map<ID, ? extends MatchSnapshot.NodeValue<?>> nodes, boolean minimizesCost) {
     var model = new HashMap<ID, MatchingAlgorithm.Node>();
     nodes.forEach(
         (id, node) ->
@@ -552,14 +553,16 @@ public final class MatchingSession<LID, A, RID, B, CID> implements AutoCloseable
                 id,
                 new MatchingAlgorithm.Node(
                     node.capacity(),
-                    solverInteger(node.priority(), "Node priority"),
+                    solverCost(node.priority(), "Node priority", minimizesCost),
                     node.minParticipations())));
     return model;
   }
 
-  private static double solverInteger(long value, String field) {
+  private static double solverCost(long value, String field, boolean minimizesCost) {
     long limit = 1L << 53;
     if (value < -limit || value > limit) {
+      // Coverage-only objectives can omit values outside the solver's exact range.
+      if (!minimizesCost) return 0;
       throw new IllegalArgumentException(field + " must be between -" + limit + " and " + limit);
     }
     return value;

@@ -108,7 +108,9 @@ class CustomSolverTest {
   void rejectsCostsAndPrioritiesBeyondTheExactlyRepresentableIntegerRange() {
     long limit = 1L << 53;
     var options =
-        new SolveOptions().setSolver(new SinglePairSolver("example.precision", 10, false));
+        new SolveOptions()
+            .setSolver(new SinglePairSolver("example.precision", 10, false))
+            .setObjective(ObjectivePolicy.MAXIMIZE_COVERAGE_THEN_MINIMIZE_COST);
     for (long cost : new long[] {-limit, limit}) {
       var engine = engine();
       engine.addPairNode("boundary", 1, 1, cost);
@@ -128,6 +130,26 @@ class CustomSolverTest {
     engine.addLeftNode(2, "excess priority", new NodeOptions().setPriority(limit + 1));
     try (var session = engine.createMatchingSession()) {
       assertThrows(IllegalArgumentException.class, () -> session.solve(options));
+    }
+  }
+
+  @Test
+  void plansAndSolvesCoverageWithCostsAndPrioritiesBeyondTheSolverRange() {
+    var options = new SolveOptions().setSolver(new SinglePairSolver("example.coverage", 10, false));
+    for (var objective : ObjectivePolicy.values()) {
+      if (objective.minimizesCost()) continue;
+      var engine = engine();
+      engine.addLeftNode(2, "excess priority", new NodeOptions().setPriority(Long.MAX_VALUE));
+      engine.updateAssignmentCandidateCost("pair", Long.MIN_VALUE);
+      options.setObjective(objective);
+      try (var session = engine.createMatchingSession()) {
+        assertEquals("example.coverage", session.plan(options).solverId());
+        var solved = session.solve(options);
+        assertEquals(Status.OPTIMAL, solved.status());
+        try (var result = solved.result().orElseThrow()) {
+          assertEquals(Map.of("pair", 1), result.selectedAssignmentCounts());
+        }
+      }
     }
   }
 
@@ -175,7 +197,10 @@ class CustomSolverTest {
 
     @Override
     public Set<Capability> capabilities() {
-      return Set.of(Capability.NODE_MIN_PARTICIPATIONS);
+      return Set.of(
+          Capability.NODE_MIN_PARTICIPATIONS,
+          Capability.ASSIGNMENT_CANDIDATE_COSTS,
+          Capability.NODE_PRIORITIES);
     }
 
     @Override

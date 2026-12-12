@@ -277,12 +277,17 @@ class MatchingResultTest {
       assertEquals(0, manualSnapshot(engine).left().get(1).capacity());
       assertThrows(IllegalArgumentException.class, () -> result.consume("unknown"));
       assertThrows(IllegalArgumentException.class, () -> result.release("unknown"));
+      var pending = result.pendingAssignmentCounts();
+      assertThrows(UnsupportedOperationException.class, pending::clear);
       result.release("first");
+      assertEquals(Map.of("second", 1), result.pendingAssignmentCounts());
       assertFalse(result.consume("first"));
       result.release("first");
       assertEquals(1, manualSnapshot(engine).left().get(1).capacity());
       assertTrue(result.consume("second"));
       assertFalse(result.consume("second"));
+      assertTrue(result.pendingAssignmentCounts().isEmpty());
+      assertEquals(Map.of("first", 1, "second", 1), pending);
     }
     var snapshot = manualSnapshot(engine);
     assertEquals(1, snapshot.left().get(1).capacity());
@@ -343,6 +348,7 @@ class MatchingResultTest {
     try (var session = engine.createMatchingSession(options)) {
       var result = session.createResult(List.of("first"));
       assertFalse(result.consume("first"));
+      assertTrue(result.pendingAssignmentCounts().isEmpty());
     }
     var snapshot = manualSnapshot(engine);
     assertEquals(1, snapshot.left().get(1).capacity());
@@ -359,6 +365,7 @@ class MatchingResultTest {
           1, new NodeDeletionOptions().setDeleteReferencingAssignmentCandidates(true));
       engine.addRightNode(1, "replacement", new NodeOptions());
       assertFalse(result.consume());
+      assertEquals(Map.of("first", 1), result.pendingAssignmentCounts());
     }
     var snapshot = manualSnapshot(engine);
     assertEquals(1, snapshot.left().get(1).capacity());

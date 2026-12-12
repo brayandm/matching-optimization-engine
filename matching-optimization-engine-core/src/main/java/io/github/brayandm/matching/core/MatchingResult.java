@@ -54,6 +54,18 @@ public final class MatchingResult<LID, RID, CID> implements AutoCloseable {
   }
 
   /**
+   * {@return an immutable snapshot of the candidate use counts still pending consumption or
+   * release}
+   *
+   * <p>The map is empty after all uses are consumed or released, including after closing.
+   */
+  public synchronized Map<CID, Integer> pendingAssignmentCounts() {
+    var counts = new LinkedHashMap<CID, Integer>();
+    pending.forEach((candidate, count) -> counts.put(candidate.id(), count));
+    return Collections.unmodifiableMap(counts);
+  }
+
+  /**
    * {@return whether all remaining assignment candidates could be consumed together}
    *
    * @throws IllegalStateException if this result is closed

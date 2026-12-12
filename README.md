@@ -523,10 +523,15 @@ that ID. Each use counts against the capacity of every participating node.
 | -------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | `selectedAssignmentCandidates()` | Returns the selected candidates, including after closing the result.                                                    |
 | `selectedAssignmentCounts()`     | Returns the original positive use count per selected candidate ID.                                                      |
+| `pendingAssignmentCounts()`      | Returns an immutable snapshot of the use counts still pending consumption or release.                                    |
 | `consume()` / `consume(id)`      | Attempts to spend all pending uses or the pending uses of one candidate. Returns `false` if consumption cannot proceed. |
 | `release()` / `release(id)`      | Discards all pending uses or one candidate's pending uses, freeing any reservations.                                    |
 | `close()`                        | Releases pending uses and closes the result. Repeated calls have no effect.                                             |
 | `session.close()`                | Closes its result or releases the reservations of an abandoned session.                                                 |
+
+In manual consumption modes, call `pendingAssignmentCounts()` again after
+confirming or releasing assignments to see what remains. The map is empty after
+successful automatic consumption or after closing the result.
 
 A registered candidate has shared uses. On a captured candidate, `maxUses()`
 reports remaining uses including reservations, and `availableUses()` reports

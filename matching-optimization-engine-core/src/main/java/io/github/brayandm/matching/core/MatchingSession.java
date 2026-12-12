@@ -370,16 +370,34 @@ public final class MatchingSession<LID, A, RID, B, CID> implements AutoCloseable
    * @param assignmentCandidate the assignment candidate to add
    * @return this match
    */
-  public synchronized MatchingSession<LID, A, RID, B, CID> addAssignmentCandidate(
+  public MatchingSession<LID, A, RID, B, CID> addAssignmentCandidate(
       AssignmentCandidate<LID, RID, CID> assignmentCandidate) {
+    return addAssignmentCandidates(Collections.singletonList(assignmentCandidate));
+  }
+
+  /**
+   * Adds a batch of session-local candidates. If any candidate is invalid, none are added.
+   *
+   * @param candidates candidates whose participants are in the current session scope
+   * @return this session
+   * @throws IllegalArgumentException if a candidate ID is already in use, is repeated in the batch,
+   *     or a candidate references a participant outside the current scope
+   * @throws NullPointerException if the collection or any candidate is null
+   * @throws IllegalStateException if the session is closed or already has a result
+   */
+  public synchronized MatchingSession<LID, A, RID, B, CID> addAssignmentCandidates(
+      Collection<AssignmentCandidate<LID, RID, CID>> candidates) {
     ensureOpen();
-    Objects.requireNonNull(assignmentCandidate);
-    if (hasMissingParticipants(snapshot.left(), snapshot.right(), assignmentCandidate)) {
-      throw new IllegalArgumentException(
-          "Assignment candidate participants are outside the match: " + assignmentCandidate.id());
-    }
+    if (candidates.isEmpty()) return this;
     var assignmentCandidates = new HashMap<>(snapshot.assignmentCandidates());
-    addUnique(assignmentCandidates, assignmentCandidate.deepCopy());
+    for (var candidate : candidates) {
+      Objects.requireNonNull(candidate);
+      if (hasMissingParticipants(snapshot.left(), snapshot.right(), candidate)) {
+        throw new IllegalArgumentException(
+            "Assignment candidate participants are outside the match: " + candidate.id());
+      }
+      addUnique(assignmentCandidates, candidate.deepCopy());
+    }
     snapshot = new MatchSnapshot<>(snapshot.left(), snapshot.right(), assignmentCandidates);
     return this;
   }

@@ -167,6 +167,48 @@ class MatchingEngineTest {
   }
 
   @Test
+  void addingCandidatesInBulkValidatesTheEntireBatchBeforeAddingAny() {
+    var engine = new MatchingEngine<Integer, String, Integer, String, String>(v -> v, v -> v);
+    engine.addLeftNode(1, "worker", new NodeOptions());
+    engine.addRightNode(10, "job", new NodeOptions());
+    engine.addPairNode("registered", 1, 10);
+    var first = AssignmentCandidate.pair("first", 1, 10, 4);
+    var group = new AssignmentCandidate<>("group", Set.of(1), Set.of(10, 11));
+
+    try (var session = engine.createMatchingSession(manualOptions())) {
+      session.addAssignmentCandidateIdFilter(id -> false);
+      assertThrows(
+          IllegalArgumentException.class,
+          () -> session.addAssignmentCandidates(List.of(first, group)));
+      assertThrows(
+          IllegalArgumentException.class,
+          () -> session.addAssignmentCandidates(List.of(first, first)));
+      assertThrows(
+          IllegalArgumentException.class,
+          () ->
+              session.addAssignmentCandidates(
+                  List.of(first, AssignmentCandidate.pair("registered", 1, 10))));
+      assertTrue(session.snapshot().assignmentCandidates().isEmpty());
+
+      session.addRightNode(11, "local job", new NodeOptions());
+      session.addAssignmentCandidates(List.of(first, group));
+      first.setCost(99);
+      assertEquals(Set.of("first", "group"), session.snapshot().assignmentCandidates().keySet());
+      assertEquals(4, session.snapshot().assignmentCandidates().get("first").cost());
+      assertEquals(
+          Set.of(10, 11),
+          session
+              .createResult(List.of("group"))
+              .selectedAssignmentCandidates()
+              .getFirst()
+              .rightIds());
+    }
+    try (var fresh = engine.createMatchingSession(manualOptions())) {
+      assertEquals(Set.of("registered"), fresh.snapshot().assignmentCandidates().keySet());
+    }
+  }
+
+  @Test
   void pairGenerationAppliesBothNodeFiltersAndThePairFilter() {
     var engine = new MatchingEngine<Integer, String, Integer, String, String>(v -> v, v -> v);
     engine.addLeftNode(1, "keep", new NodeOptions());

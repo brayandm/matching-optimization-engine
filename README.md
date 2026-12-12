@@ -449,7 +449,17 @@ participant, including previously generated pairs.
 | Method                                                                                          | Behavior                                                                                    |
 | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
 | `addAssignmentCandidate(AssignmentCandidate<LID, RID, CID> assignmentCandidate)`                | Adds a pair or group. All participants must be in the current node scope.                   |
+| `addAssignmentCandidates(Collection<AssignmentCandidate<LID, RID, CID>> candidates)`           | Adds a batch of pairs or groups to the session. If any entry is invalid, the batch adds nothing. |
 | `generatePairAssignmentCandidates(PairAssignmentCandidateOptions<LID, A, RID, B, CID> options)` | Generates pair assignment candidates using the filters, cost and ID functions in `options`. |
+
+Use the batch method when your application already has a list of eligible pairs,
+for example from a routing service:
+
+```java
+session.addAssignmentCandidates(List.of(
+    AssignmentCandidate.pair("route-1", 1, 10, 12),
+    AssignmentCandidate.pair("route-2", 2, 10, 8)));
+```
 
 Create generation options with `new PairAssignmentCandidateOptions<>()`.
 

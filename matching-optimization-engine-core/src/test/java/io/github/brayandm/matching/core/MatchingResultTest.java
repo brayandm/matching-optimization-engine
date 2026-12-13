@@ -30,6 +30,42 @@ import org.junit.jupiter.params.provider.EnumSource;
 
 class MatchingResultTest {
   @Test
+  void summaryIncludesGroupUsesAndUnassignedNodesFromTheFinalSessionScope() {
+    var engine = engine(3);
+    engine.addRightNodeCapacity(1, 1);
+    engine.addRightNode(4, "no capacity", new NodeOptions().setCapacity(0));
+    MatchingResult<Integer, Integer, String> result;
+    try (var session = engine.createMatchingSession(manualOptions())) {
+      session.addRightNodeIdFilter(id -> id != 2);
+      session.addLeftNode(2, "local worker", new NodeOptions().setCapacity(2));
+      session.addRightNode(3, "unassigned job", new NodeOptions());
+      session.addAssignmentCandidate(
+          new AssignmentCandidate<>(
+              "group", Set.of(1, 2), Set.of(1), new AssignmentCandidateOptions().setMaxUses(2)));
+
+      result = session.createResult(Map.of("group", 2));
+      assertEquals(Map.of("group", 2), result.pendingAssignmentCounts());
+    }
+
+    engine.addLeftNodeCapacity(1, 5);
+    var summary = result.summary();
+    var worker = summary.leftNodes().get(1);
+    assertEquals(3, worker.capturedCapacity());
+    assertEquals(2, worker.assignedCapacity());
+    assertEquals(1, worker.unusedCapacity());
+    assertEquals(Map.of(result.selectedAssignmentCandidates().getFirst(), 2), worker.assignments());
+    assertEquals(0, summary.leftNodes().get(2).unusedCapacity());
+    assertEquals(2, summary.rightNodes().get(1).assignedCapacity());
+    assertEquals(0, summary.rightNodes().get(4).capturedCapacity());
+    assertEquals(Set.of(1, 3, 4), summary.rightNodes().keySet());
+    assertEquals(Set.of(3, 4), summary.unassignedRightIds());
+    assertTrue(summary.unassignedLeftIds().isEmpty());
+    assertTrue(result.pendingAssignmentCounts().isEmpty());
+    assertThrows(UnsupportedOperationException.class, () -> summary.leftNodes().clear());
+    assertThrows(UnsupportedOperationException.class, () -> worker.assignments().clear());
+  }
+
+  @Test
   void competingManualResultsCannotConsumeTheSameEdgeUseWithSpareNodeCapacity() throws Exception {
     var engine = engine(3);
     engine.addRightNodeCapacity(1, 2);

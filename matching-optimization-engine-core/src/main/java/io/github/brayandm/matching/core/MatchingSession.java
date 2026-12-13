@@ -65,7 +65,9 @@ public final class MatchingSession<LID, A, RID, B, CID> implements AutoCloseable
     } else {
       reservation =
           new Capacity<>(
-              capturedCapacity(snapshot.left()), capturedCapacity(snapshot.right()), Map.of());
+              capturedCapacity(snapshot.left(), false),
+              capturedCapacity(snapshot.right(), false),
+              Map.of());
       if (!changeCapacity.test(reservation, CapacityChange.RESERVE)) {
         throw new CapacityReservationException("Could not reserve the captured node capacity");
       }
@@ -123,14 +125,16 @@ public final class MatchingSession<LID, A, RID, B, CID> implements AutoCloseable
     var used = Capacity.count(selected);
     var captured =
         new Capacity<LID, RID, CID>(
-            capturedCapacity(snapshot.left()), capturedCapacity(snapshot.right()), Map.of());
+            capturedCapacity(snapshot.left(), true),
+            capturedCapacity(snapshot.right(), true),
+            Map.of());
     captured.minus(used); // Validate both shared and local node capacity.
     if (verifyMinimums) {
       verifyMinimums(snapshot.left(), used.left());
       verifyMinimums(snapshot.right(), used.right());
     }
     boolean reserved = consumptionPolicy != NodeConsumptionPolicy.MANUAL_CONSUME;
-    var result = new MatchingResult<>(selected, changeCapacity, reserved);
+    var result = new MatchingResult<>(selected, captured, changeCapacity, reserved);
     if (reserved) {
       var unused = reservation.minus(used.sharedWithin(sharedSnapshot));
       var edges = new Capacity<LID, RID, CID>(Map.of(), Map.of(), used.edges());
@@ -175,11 +179,11 @@ public final class MatchingSession<LID, A, RID, B, CID> implements AutoCloseable
   }
 
   private static <ID, T> Map<ID, Integer> capturedCapacity(
-      Map<ID, MatchSnapshot.NodeValue<T>> nodes) {
+      Map<ID, MatchSnapshot.NodeValue<T>> nodes, boolean includeExhausted) {
     var capacities = new HashMap<ID, Integer>();
     nodes.forEach(
         (id, node) -> {
-          if (node.capacity() > 0) capacities.put(id, node.capacity());
+          if (includeExhausted || node.capacity() > 0) capacities.put(id, node.capacity());
         });
     return capacities;
   }

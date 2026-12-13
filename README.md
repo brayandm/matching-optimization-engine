@@ -441,6 +441,9 @@ Updates and deletions after capture leave the prepared run's snapshot intact.
 
 ### Add assignment candidates for this run
 
+The batch method, result summary, and pending counts described below are
+available in the `0.2.0-SNAPSHOT` development build.
+
 Each call uses the nodes currently in the prepared match. You can add explicit
 assignment candidates and generate pairs multiple times, before or after
 filtering. A later node filter removes any assignment candidate that loses a
@@ -523,11 +526,31 @@ that ID. Each use counts against the capacity of every participating node.
 | -------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | `selectedAssignmentCandidates()` | Returns the selected candidates, including after closing the result.                                                    |
 | `selectedAssignmentCounts()`     | Returns the original positive use count per selected candidate ID.                                                      |
+| `summary()`                      | Returns the original selection grouped by left and right node, including nodes with no assignments.                      |
 | `pendingAssignmentCounts()`      | Returns an immutable snapshot of the use counts still pending consumption or release.                                    |
 | `consume()` / `consume(id)`      | Attempts to spend all pending uses or the pending uses of one candidate. Returns `false` if consumption cannot proceed. |
 | `release()` / `release(id)`      | Discards all pending uses or one candidate's pending uses, freeing any reservations.                                    |
 | `close()`                        | Releases pending uses and closes the result. Repeated calls have no effect.                                             |
 | `session.close()`                | Closes its result or releases the reservations of an abandoned session.                                                 |
+
+The summary uses the session scope after filtering and adding local nodes. Each
+node reports its captured, assigned, and unused capacity, plus the selected
+candidates and their use counts. A group uses one unit from each participant per
+selected use. The summary remains available after consumption, release, or close.
+
+```java
+var solved = session.solve(new SolveOptions());
+solved.result().ifPresent(result -> {
+  var summary = result.summary();
+  System.out.println("Unassigned orders: " + summary.unassignedRightIds());
+  summary.leftNodes().forEach((workerId, node) -> {
+    System.out.printf("%s: %d of %d units assigned%n",
+        workerId, node.assignedCapacity(), node.capturedCapacity());
+    node.assignments().forEach((candidate, count) ->
+        System.out.printf("  Orders %s, selected uses: %d%n", candidate.rightIds(), count));
+  });
+});
+```
 
 In manual consumption modes, call `pendingAssignmentCounts()` again after
 confirming or releasing assignments to see what remains. The map is empty after

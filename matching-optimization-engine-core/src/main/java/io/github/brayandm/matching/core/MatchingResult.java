@@ -21,13 +21,17 @@ public final class MatchingResult<LID, RID, CID> implements AutoCloseable {
   private final Map<AssignmentCandidate<LID, RID, CID>, Integer> pending = new LinkedHashMap<>();
   private final BiPredicate<Capacity<LID, RID, CID>, CapacityChange> change;
   private final boolean reserved;
+  private final Capacity<LID, RID, CID> captured;
+  private MatchingSummary<LID, RID, CID> summary;
   private boolean closed;
 
   MatchingResult(
       Map<AssignmentCandidate<LID, RID, CID>, Integer> selected,
+      Capacity<LID, RID, CID> captured,
       BiPredicate<Capacity<LID, RID, CID>, CapacityChange> change,
       boolean reserved) {
     this.selected = List.copyOf(selected.keySet());
+    this.captured = captured;
     this.change = change;
     this.reserved = reserved;
     var counts = new LinkedHashMap<CID, Integer>();
@@ -51,6 +55,14 @@ public final class MatchingResult<LID, RID, CID> implements AutoCloseable {
   /** {@return a map from assignment candidate IDs to selected use counts, even after closing} */
   public Map<CID, Integer> selectedAssignmentCounts() {
     return selectedCounts;
+  }
+
+  /** {@return an immutable summary of the original selection and captured node capacities} */
+  public synchronized MatchingSummary<LID, RID, CID> summary() {
+    if (summary == null) {
+      summary = MatchingSummary.from(captured.left(), captured.right(), selected, selectedCounts);
+    }
+    return summary;
   }
 
   /**

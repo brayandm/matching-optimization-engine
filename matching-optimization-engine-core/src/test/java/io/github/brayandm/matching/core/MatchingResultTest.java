@@ -3,6 +3,7 @@ package io.github.brayandm.matching.core;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -314,15 +315,19 @@ class MatchingResultTest {
       assertThrows(IllegalArgumentException.class, () -> result.consume("unknown"));
       assertThrows(IllegalArgumentException.class, () -> result.release("unknown"));
       var pending = result.pendingAssignmentCounts();
+      assertSame(pending, result.pendingAssignmentCounts());
       assertThrows(UnsupportedOperationException.class, pending::clear);
       result.release("first");
-      assertEquals(Map.of("second", 1), result.pendingAssignmentCounts());
+      var afterRelease = result.pendingAssignmentCounts();
+      assertEquals(Map.of("second", 1), afterRelease);
       assertFalse(result.consume("first"));
       result.release("first");
+      assertSame(afterRelease, result.pendingAssignmentCounts());
       assertEquals(1, manualSnapshot(engine).left().get(1).capacity());
       assertTrue(result.consume("second"));
       assertFalse(result.consume("second"));
       assertTrue(result.pendingAssignmentCounts().isEmpty());
+      assertEquals(Map.of("second", 1), afterRelease);
       assertEquals(Map.of("first", 1, "second", 1), pending);
     }
     var snapshot = manualSnapshot(engine);
@@ -397,11 +402,13 @@ class MatchingResultTest {
     var engine = engine(1);
     try (var session = engine.createMatchingSession(manualOptions());
         var result = session.createResult(List.of("first"))) {
+      var pending = result.pendingAssignmentCounts();
       engine.deleteRightNode(
           1, new NodeDeletionOptions().setDeleteReferencingAssignmentCandidates(true));
       engine.addRightNode(1, "replacement", new NodeOptions());
       assertFalse(result.consume());
-      assertEquals(Map.of("first", 1), result.pendingAssignmentCounts());
+      assertSame(pending, result.pendingAssignmentCounts());
+      assertEquals(Map.of("first", 1), pending);
     }
     var snapshot = manualSnapshot(engine);
     assertEquals(1, snapshot.left().get(1).capacity());

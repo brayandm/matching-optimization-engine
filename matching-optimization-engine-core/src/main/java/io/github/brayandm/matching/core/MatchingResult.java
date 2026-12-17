@@ -22,6 +22,7 @@ public final class MatchingResult<LID, RID, CID> implements AutoCloseable {
   private final BiPredicate<Capacity<LID, RID, CID>, CapacityChange> change;
   private final boolean reserved;
   private final Capacity<LID, RID, CID> captured;
+  private Map<CID, Integer> pendingCounts;
   private MatchingSummary<LID, RID, CID> summary;
   private boolean closed;
 
@@ -44,6 +45,7 @@ public final class MatchingResult<LID, RID, CID> implements AutoCloseable {
         });
     selectedById = candidatesById;
     selectedCounts = Collections.unmodifiableMap(counts);
+    pendingCounts = selectedCounts;
     pending.putAll(selected);
   }
 
@@ -72,9 +74,12 @@ public final class MatchingResult<LID, RID, CID> implements AutoCloseable {
    * <p>The map is empty after all uses are consumed or released, including after closing.
    */
   public synchronized Map<CID, Integer> pendingAssignmentCounts() {
-    var counts = new LinkedHashMap<CID, Integer>();
-    pending.forEach((candidate, count) -> counts.put(candidate.id(), count));
-    return Collections.unmodifiableMap(counts);
+    if (pendingCounts == null) {
+      var counts = new LinkedHashMap<CID, Integer>();
+      pending.forEach((candidate, count) -> counts.put(candidate.id(), count));
+      pendingCounts = Collections.unmodifiableMap(counts);
+    }
+    return pendingCounts;
   }
 
   /**
@@ -162,8 +167,10 @@ public final class MatchingResult<LID, RID, CID> implements AutoCloseable {
   }
 
   private void discard(Map<AssignmentCandidate<LID, RID, CID>, Integer> assignments) {
+    if (assignments.isEmpty()) return;
     if (assignments == pending) pending.clear();
     else pending.keySet().removeAll(assignments.keySet());
+    pendingCounts = null;
   }
 
   enum CapacityChange {

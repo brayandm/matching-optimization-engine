@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.github.brayandm.matching.core.exceptions.UnsupportedSolverException;
 import io.github.brayandm.matching.core.interfaces.MatchingAlgorithm;
 import io.github.brayandm.matching.core.interfaces.MatchingAlgorithm.AssignmentCandidate;
+import io.github.brayandm.matching.core.interfaces.MatchingAlgorithm.Capability;
 import io.github.brayandm.matching.core.interfaces.MatchingAlgorithm.Node;
 import io.github.brayandm.matching.core.interfaces.MatchingAlgorithm.Problem;
 import io.github.brayandm.matching.core.interfaces.MatchingAlgorithm.Solution;
@@ -131,6 +132,21 @@ class CustomSolverTest {
     try (var session = engine.createMatchingSession()) {
       assertThrows(IllegalArgumentException.class, () -> session.solve(options));
     }
+  }
+
+  @Test
+  void onlyRequiresPrioritySupportForOptionalNodes() {
+    var required = Map.of(1, new Node(1, 5, 1));
+    var optional = Map.of(1, new Node(1, 5, 0));
+    var candidates = Map.of("pair", new AssignmentCandidate<>(Set.of(1), Set.of(1), 1, 0));
+    var objective = ObjectivePolicy.MAXIMIZE_COVERAGE_THEN_MINIMIZE_COST;
+
+    assertEquals(
+        Set.of(Capability.NODE_MIN_PARTICIPATIONS),
+        new Problem<>(required, required, candidates).requiredCapabilities(objective));
+    assertEquals(
+        Set.of(Capability.NODE_MIN_PARTICIPATIONS, Capability.NODE_PRIORITIES),
+        new Problem<>(required, optional, candidates).requiredCapabilities(objective));
   }
 
   @Test

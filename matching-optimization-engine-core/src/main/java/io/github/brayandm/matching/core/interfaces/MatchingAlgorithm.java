@@ -309,7 +309,11 @@ public interface MatchingAlgorithm {
           node -> {
             if (node.capacity() > 1) required.add(Capability.NODE_CAPACITY);
             if (node.minParticipations() > 0) required.add(Capability.NODE_MIN_PARTICIPATIONS);
-            if (objective.minimizesCost() && node.capacity() > 0 && node.priority() != 0) {
+            // A mandatory node's bonus is constant across feasible selections.
+            if (objective.minimizesCost()
+                && node.capacity() > 0
+                && node.minParticipations() == 0
+                && node.priority() != 0) {
               required.add(Capability.NODE_PRIORITIES);
             }
           });
